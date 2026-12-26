@@ -287,7 +287,10 @@ func TestDraftCheckWarnsModuleOverlap(t *testing.T) {
 	if err := os.Remove(filepath.Join(e.home, "inbox", "R-foreman-2.json")); err != nil {
 		t.Fatal(err)
 	}
-	quiet("after names it", draftFile(e.t, "R-foreman-2", []string{"internal/api"}, "R-foreman-1"))
+	// The bundle suggestion (D-638) is about the chain itself, not the modules.
+	if _, out, _ := draftCheck(t, draftFile(e.t, "R-foreman-2", []string{"internal/api"}, "R-foreman-1")); strings.Contains(out, "module overlap") {
+		t.Errorf("after names it: %q", out)
+	}
 	quiet("other module", draftFile(e.t, "R-foreman-2", []string{"internal/apiclient"}))
 	again := draftFile(e.t, "R-foreman-2", []string{"internal/api"})
 	e.exec(`UPDATE requirements SET dropped_reason = 'no' WHERE id = 'R-foreman-1'`)

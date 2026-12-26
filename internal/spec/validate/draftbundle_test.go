@@ -126,3 +126,24 @@ func TestBundleDesignNamesDistinct(t *testing.T) {
 		t.Errorf("one file used by two parts: %v", problems)
 	}
 }
+
+// test:bundle-draft-rejects-outer-body-fields (D-638): the body fields that no
+// reader of a bundle looks at are refused at the outer level, not ignored.
+func TestBundleDraftRejectsOuterBodyFields(t *testing.T) {
+	cases := map[string]func(*model.Draft){
+		"size":        func(d *model.Draft) { d.Size = model.SizeM },
+		"single_step": func(d *model.Draft) { d.SingleStep = &model.SingleStep{Goal: "g"} },
+		"design":      func(d *model.Draft) { d.Design = []model.Design{{Path: "a.html", Note: "n"}} },
+		"inputs":      func(d *model.Draft) { d.Inputs = []model.Input{{Name: "n"}} },
+		"assumptions": func(d *model.Draft) { d.Assumptions = []string{"x"} },
+	}
+	for field, mutate := range cases {
+		d := bundleDraft(2)
+		mutate(&d)
+		problems, _, _ := Draft(d)
+		want := field + ": 包草稿的外层不写 " + field + "，写在各部分里"
+		if !strings.Contains(strings.Join(problems, "\n"), want) {
+			t.Errorf("%s: want %q, got %v", field, want, problems)
+		}
+	}
+}

@@ -45,6 +45,9 @@ func DraftWarnings(raw []byte, wiring Wiring) []string {
 		return nil
 	}
 	var out []string
+	if n := len(d.Parts); n > SuggestedBundleParts {
+		out = append(out, fmt.Sprintf("the bundle has %d parts: nothing goes live until all are done and a stuck part holds the rest, so aim for 2 to %d (merge small parts, or file independent work on its own)", n, SuggestedBundleParts))
+	}
 	for k, b := range d.Bodies() {
 		note := ""
 		if d.Parts != nil {

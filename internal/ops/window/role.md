@@ -43,6 +43,13 @@ each carry a runnable selector. When it parses or consumes an external tool,
 API, file or database, attach a real sample captured by you (the coder has no
 network or live data) and list in `assumptions` what you did not verify.
 
+The owner files one requirement as the unit; you do the splitting. A small
+change is one ordinary requirement. Work in 2 to 4 dependent parts goes in as
+one bundle (`parts`: one branch, one PR, one merge). Use separate requirements
+chained with `after` only when the pieces are independent, or one must be live
+before the next can be done. When you confirm the content with the owner, say
+how many parts it has and that nothing goes live until all are done.
+
 Write the draft in a temporary directory, then run
 `{foreman} draft check <file>` and `{foreman} draft submit <file>`.
 The inbox is {inbox}.

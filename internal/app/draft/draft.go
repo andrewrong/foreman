@@ -125,17 +125,21 @@ func (c draftReport) file(f string, raw []byte) bool {
 	// Warnings never change the exit code.
 	warnings := lifecycle.DraftWarnings(raw, wiringOf(raw, c.eff))
 	warnings = append(warnings, nodeInstallWarnings(raw)...)
-	var err error
+	var err, bundleErr error
 	if c.inbox != nil {
-		var overlaps []string
+		var overlaps, bundles []string
 		overlaps, err = c.inbox.OverlapWarnings(context.Background(), raw)
-		warnings = append(warnings, overlaps...)
+		bundles, bundleErr = c.inbox.BundleWarnings(context.Background(), raw)
+		warnings = append(append(warnings, overlaps...), bundles...)
 	}
 	for _, w := range warnings {
 		fmt.Fprintf(c.out, "%s: warning: %s\n", f, w)
 	}
 	if err != nil {
 		fmt.Fprintf(c.out, "%s: skipped: module overlap check (%s)\n", f, firstLine(err.Error()))
+	}
+	if bundleErr != nil {
+		fmt.Fprintf(c.out, "%s: skipped: bundle suggestion check (%s)\n", f, firstLine(bundleErr.Error()))
 	}
 	return ok
 }

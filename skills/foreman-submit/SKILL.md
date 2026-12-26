@@ -10,7 +10,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 ## Setup
 
 - `$FOREMAN_HOME` must be set. If it is not, ask the owner for it.
-- One requirement is one behavior change. Split anything bigger before writing (limits below): into several requirements or the parts of one [bundle](#one-big-requirement-in-several-parts-bundle).
+- The requirement you file is the unit of work, and you split it yourself. A small change is one ordinary requirement (one behavior change). Work in 2 to 4 dependent parts is one [bundle](#one-big-requirement-in-several-parts-bundle). Use separate requirements with `after` only when the pieces are independent, or one must be live before the next can be done.
 - Copy [example-draft.json](example-draft.json) (size m) or [example-single-step.json](example-single-step.json) (size s) and edit it. [example-with-inputs.json](example-with-inputs.json) shows a draft that carries real samples of external input. All three pass the validator as shipped.
 
 ## Draft fields
@@ -25,7 +25,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 | `open_questions` | `[]`. Ask the owner first; submit only when nothing is open. |
 | `size` | `s`, `m` or `l`. `s` = one small change; the rest are built as one session. |
 | `single_step` | Object when `size` is `s`, otherwise `null`. See Size s. |
-| `kind` | One of `behavior`, `refactor`, `migration`. Never mix them in one requirement. |
+| `kind` | One of `behavior`, `refactor`, `migration`. One value per requirement; in a bundle each part has its own and parts may differ. Never mix kinds within one requirement or part. |
 | `layers` | 1 or 2 distinct names of layers touched (data model, compute, API, page). 3 or more: split by layer (see Bundle). |
 | `est_lines` | Positive integer, estimated non-test lines. Over 800 is rejected; 400 to 800 is accepted and recorded as large. |
 | `priority` | Optional `P0`..`P3`, default `P2`. |
@@ -105,17 +105,20 @@ Sizes `m` and `l` need `single_step: null`.
 
 ## One big requirement in several parts (bundle)
 
-For one piece of work that is too big for one requirement (more than 800 lines, 8 acceptance items or 2 layers) or comes in dependent steps, submit a bundle: one file, one `req_id`, several `parts`. foreman builds the parts in order on one branch (part 2 continues from part 1's commits), checks and reviews each part on its own, runs CI on the whole branch after the last part and merges once. [example-bundle.json](example-bundle.json) shows the shape and passes the validator.
+For one piece of work that comes in dependent parts, or is too big for one requirement (more than 800 lines, 8 acceptance items or 2 layers), submit a bundle: one file, one `req_id`, several `parts`. foreman builds the parts in order on one branch (part 2 continues from part 1's commits), checks and reviews each part on its own, runs CI on the whole branch after the last part and merges once. [example-bundle.json](example-bundle.json) shows the shape and passes the validator.
 
 - The outer level has only `schema_version`, `req_id`, `ready`, `open_questions`, `priority`, `after` and `parts`. It has no `spec`, `kind`, `layers` or `est_lines`.
 - Each part is an ordinary draft body: `spec`, `size`, `single_step`, `kind`, `layers`, `est_lines`, optional `inputs`, `assumptions`, `design`. A part has no `req_id`, `after`, `priority` and no nested `parts`.
 - Every part obeys the single-requirement limits on its own (at most 800 lines, 8 acceptance items, 2 layers). Acceptance ids `A1`.. are numbered inside each part.
-- At most 20 parts. Order them so each part builds on the earlier ones; nothing is merged or deployed before the last part is done.
+- Aim for 2 to 4 parts; `draft check` warns above 4. The hard limit is 20 parts. Order them so each part builds on the earlier ones; nothing is merged or deployed before the last part is done.
+- `kind` is per part and parts may differ. A new table or data migration is a part of its own.
 - `foreman draft check` and the inbox use the same check; every message starts with `部分 k：` (part k). Design files of all parts are attached together, so two parts may not use different files with the same base name.
 
 When foreman hands a part back to you (a part's coder reported a spec conflict or an unclear requirement), the note names the part. Revise that part and the ones after it, then submit a bundle file with the SAME `req_id` that holds only those remaining parts, in order. foreman replaces the parts from the blocked one onward, keeps the finished parts and their commits, and continues on the same branch. Together the finished and the resubmitted parts may not exceed 20. If a part cannot be done at all, say so in the hand-back answer so the owner can decide; if the owner drops the requirement the whole bundle stops and nothing is merged.
 
-Bundle or separate requirements: when the pieces come from one piece of work, depend on each other in order, and none needs to go live before the last one is done, prefer a bundle. Use separate requirements with `after` when the pieces are independent, or when each should go live on its own (for example each changes live behaviour and you want to see it work before the next). Before writing the drafts for work that fits a bundle, ask the owner once, in Chinese, whether to submit it as one bundle, stating the trade-off in one sentence (one branch and one merge, but nothing goes live until every part is done and a stuck part holds the rest). The owner decides; if the owner already said which, do not ask again.
+Bundle or separate requirements: when the pieces come from one piece of work, depend on each other in order, and none needs to go live before the last one is done, use a bundle. Use separate requirements with `after` when the pieces are independent, or when one must be live before the next can be done (for example it changes live behaviour you need to see working first). You decide by this rule; do not ask the owner which form to use. When you confirm the requirement's content with the owner (still required), say in one Chinese sentence how many parts it has and that nothing goes live until all parts are done.
+
+If you do chain a requirement after one that has not started coding yet, add an `assumptions` entry that starts with `独立提交：` and gives the reason, for example `独立提交：前一个要先上线才能验证这个`.
 
 ## Checklist before delivery
 
@@ -124,6 +127,8 @@ Tick every line against the file you wrote.
 - [ ] `ready` is true, `open_questions` is empty, `schema_version` is 1
 - [ ] `req_id` is unused and starts with the project prefix
 - [ ] `title` ≤ 80 characters, `goal` ≤ 500 characters (count them)
+- [ ] 2 to 4 dependent parts are one bundle, not an `after` chain; a chain kept on purpose says why in `assumptions` (`独立提交：…`)
+- [ ] bundle: 4 parts or fewer, each part with its own single `kind`, a new table or data migration in its own part; the owner was told the part count and that nothing goes live until all are done
 - [ ] `kind` is one of the three values, `layers` has 1 or 2 entries, `est_lines` is 1 to 800
 - [ ] 1 to 8 acceptance items, ids `A1`, `A2`, …
 - [ ] every `ears` starts with one of the five EARS forms, one line
@@ -136,7 +141,7 @@ Tick every line against the file you wrote.
 - [ ] the change consumes external data: `inputs` hold real samples (or `sample_unavailable` with the reason) and `assumptions` name what is unverified; otherwise no `inputs`
 - [ ] file is valid JSON, no comments, no extra fields, under 256 KiB
 
-Then run `foreman draft check <file>` before delivering. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Another: when the project configures wiring and input module prefixes, a `current` that lists an input (page or compute) module but no production wiring module warns that the new input changes nothing in production until wired; add the wiring module to `current`, name the wiring file in `change`, and add an outcome item that tests the wiring. Another: the draft text says it parses an external tool, API or format but `inputs` is empty; capture a real sample. A third: the draft's modules overlap those of an unfinished requirement of the project (submitted and not merged, or still pending in the inbox) that `after` does not name; add it to `after` so the two are built in order (a pending one only once it is accepted). Every `command` item is also run, as the pipeline would, on a clean checkout of the project's base branch (tools from the repo's `mise.toml` through `mise exec`): it prints `acceptance <id>: passes on the base branch`, or `fails on the base branch` with the last 10 lines of output. A base failure is expected when the change is not made yet and does not reject the draft; but if it is unrelated to the change (a compile error on a clean checkout, a missing generated file), the command lacks a setup step (generating a file, running a script): put it in the command. Never put a dependency install (`pnpm install`, `npm ci`, `yarn add`) there: foreman installs the dependencies itself, and in the checking stage `node_modules` is a shared read-only tree, so an install in a command fails there (ERR_PNPM_EPERM) although it passes here in a clean clone. A `command` item that runs one draws a `warning:` naming the item; delete the install part. `acceptance: could not run: <why>` means the tool environment could not be built (`mise.toml` present but no `mise`, no clone, a command that cannot be started) and fails the check; a base branch without `mise.toml` is not an error: the commands run on the plain PATH and one line says so; without `FOREMAN_HOME` or a matching project the items are reported skipped. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
+Then run `foreman draft check <file>` before delivering. It runs the inbox's own validation read-only and prints every problem with its error code and a hint. Exit 0 means the inbox will accept the file's contents; 1 means fix the listed problems and run it again. It names any check it skipped (for example req_id reuse when `FOREMAN_HOME` or its database is not reachable). It also prints `warning:` lines that never change the exit code: for example a requirement that only adds tests for behavior that already shipped cannot go red first, so the coder cannot show red first; rewrite it around new behavior or do not submit it. Another: when the project configures wiring and input module prefixes, a `current` that lists an input (page or compute) module but no production wiring module warns that the new input changes nothing in production until wired; add the wiring module to `current`, name the wiring file in `change`, and add an outcome item that tests the wiring. Another: the draft text says it parses an external tool, API or format but `inputs` is empty; capture a real sample. Two are about splitting: a plain draft whose `after` names a requirement that has not started coding (or is still pending) could be one bundle with it, unless an `assumptions` entry `独立提交：<reason>` says why not; and a bundle of more than 4 parts should use fewer. A third: the draft's modules overlap those of an unfinished requirement of the project (submitted and not merged, or still pending in the inbox) that `after` does not name; add it to `after` so the two are built in order (a pending one only once it is accepted). Every `command` item is also run, as the pipeline would, on a clean checkout of the project's base branch (tools from the repo's `mise.toml` through `mise exec`): it prints `acceptance <id>: passes on the base branch`, or `fails on the base branch` with the last 10 lines of output. A base failure is expected when the change is not made yet and does not reject the draft; but if it is unrelated to the change (a compile error on a clean checkout, a missing generated file), the command lacks a setup step (generating a file, running a script): put it in the command. Never put a dependency install (`pnpm install`, `npm ci`, `yarn add`) there: foreman installs the dependencies itself, and in the checking stage `node_modules` is a shared read-only tree, so an install in a command fails there (ERR_PNPM_EPERM) although it passes here in a clean clone. A `command` item that runs one draws a `warning:` naming the item; delete the install part. `acceptance: could not run: <why>` means the tool environment could not be built (`mise.toml` present but no `mise`, no clone, a command that cannot be started) and fails the check; a base branch without `mise.toml` is not an error: the commands run on the plain PATH and one line says so; without `FOREMAN_HOME` or a matching project the items are reported skipped. Lengths count characters, not bytes. The checklist still covers what no validator can see (for example that every selector names a test the requirement creates).
 
 ## Deliver
 
@@ -151,7 +156,7 @@ foreman draft submit "$TMPDIR/R-myproj-12.json"
 
 It runs the same validation as `draft check`, then delivers the file as `$FOREMAN_HOME/inbox/<req_id>.json` in one step: foreman never reads a half-written draft and no pending file is ever replaced. A non-zero exit means nothing was delivered: fix the printed problems, or take another number if the `req_id` is already pending or used. Do not write, copy or `mv` files into the inbox yourself: that can overwrite another window's requirement.
 
-Deliver one requirement per file. Foreman reads the inbox every scheduler tick.
+One file holds one requirement: an ordinary draft or a bundle. Foreman reads the inbox every scheduler tick.
 
 ## Follow up
 
@@ -179,7 +184,7 @@ If neither directory holds the file after a few minutes, run `foreman status`: t
 | `E-SPEC.input.size` | A sample is over 32 KiB, or all samples over 128 KiB. Cut to a representative excerpt. |
 | `不可执行` (not executable) | Fill `verify_detail`; mark read-only items `reading`. |
 | `层数未声明` / `层数 N > 2` | Declare 1 or 2 layers; split by layer (see Bundle; inside a bundle, into more parts). |
-| `kind ... 不是单一取值` | Use `behavior`, `refactor` or `migration`; split mixed work. |
+| `kind ... 不是单一取值` | Use `behavior`, `refactor` or `migration`; split mixed work into bundle parts or separate requirements. |
 | `估计行数` | `est_lines` positive and at most 800; otherwise split (see Bundle; inside a bundle, into more parts). |
 | `验收项 N > 8` | Split (see Bundle; inside a bundle, into more parts), 8 acceptance items each at most. |
 | `single_step: required when size is s` | Add `single_step`, or change `size` to `m`. |
