@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
@@ -33,14 +32,7 @@ func TestDaemonLoadsGuardrails(t *testing.T) {
 		"projects/b-plain.toml":  l0 + "repo_path = \"/srv/p\"\ngithub_repo = \"acme/plain\"\ndefault_branch = \"main\"\n",
 		"projects/c-self.toml":   l0 + "repo_path = \"/srv/f\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"main\"\n[guardrails]\nforeman_repo = true\n",
 	})
-	eff, err := schema.Load(home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := configFromFiles(home, "/srv/home", eff)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := loadConfig(t, home)
 	got := map[string][]model.Guardrail{}
 	for _, pc := range cfg.projectConfigs() {
 		got[pc.Name] = cfg.forProject(pc).Guardrails

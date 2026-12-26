@@ -715,6 +715,7 @@ tests:
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
 - {"name":"test:go-cache-trim-brings-cache-under-cap","covers":["D-606"]}
+- {"name":"test:go-cache-trim-clears-pressure-backlog-in-one-pass","covers":["D-629"]}
 - {"name":"test:go-cache-trim-runs-when-idle","covers":["D-629"]}
 - {"name":"test:go-cache-trim-skip-warns-on-tick","covers":["D-629"]}
 - {"name":"test:go-cache-trim-skips-while-in-use","covers":["D-629"]}
@@ -751,6 +752,7 @@ tests:
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
 - {"name":"test:headless-shell-config","covers":["D-524"]}
+- {"name":"test:health-check-dir-marked-in-use","covers":["D-629"]}
 - {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
 - {"name":"test:health-check-log-is-bounded","covers":["D-501"]}
 - {"name":"test:health-check-sees-packages-added-to-warm-cache","covers":["D-359"]}
@@ -1846,6 +1848,7 @@ tests:
 - {"name":"test:tick-sweeps-gate-and-health-leftovers","covers":["D-601"]}
 - {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569","D-570"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
+- {"name":"test:tmp-gocache-alert-uses-effective-cap","covers":["D-629"]}
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}
 - {"name":"test:tmp-gocache-over-limit-notifies","covers":["D-569","D-606"]}
 - {"name":"test:tmp-gocache-trim-by-age","covers":["D-570"]}
@@ -1855,8 +1858,17 @@ tests:
 - {"name":"test:tmp-gocache-trim-low-water-on-tick","covers":["D-584"]}
 - {"name":"test:tmp-gocache-trim-needs-file-time","covers":["D-575"]}
 - {"name":"test:tmp-gocache-trim-to-low-water","covers":["D-584"]}
+- {"name":"test:tmp-gotmp-idle-reclaimed","covers":["D-629"]}
+- {"name":"test:tmp-held-dir-not-deleted","covers":["D-629"]}
+- {"name":"test:tmp-hold-during-removal-recreates-dir","covers":["D-629"]}
+- {"name":"test:tmp-low-hold-lifts-after-cleaning","covers":["D-629"]}
 - {"name":"test:tmp-low-holds-new-sessions","covers":["D-569"]}
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}
+- {"name":"test:tmp-pressure-cap-governs-stuck-warning","covers":["D-629"]}
+- {"name":"test:tmp-pressure-logs-largest-entries","covers":["D-629"]}
+- {"name":"test:tmp-pressure-lowers-go-cache-cap","covers":["D-629"]}
+- {"name":"test:tmp-pressure-off-outside-ram-disk","covers":["D-629"]}
+- {"name":"test:tmp-pressure-reclaims-idle-temp-dirs","covers":["D-629"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-keeps-registered-windows","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-takes-gate-and-health-leftovers","covers":["D-601"]}

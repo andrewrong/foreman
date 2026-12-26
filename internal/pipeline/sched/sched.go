@@ -47,6 +47,8 @@ type Deps struct {
 	// GoCacheMaxBytes caps the Go build cache under TmpRoot (D-580); zero is the
 	// production default, 6 GiB.
 	GoCacheMaxBytes int64
+	// TmpFree overrides the reading of TmpRoot's own volume (D-629); tests only.
+	TmpFree func() (int, bool)
 	// Project and the project-bound fields below (Slots, Forge, Workspace,
 	// Code ... Merge) describe the first project; Projects adds more (D-100).
 	Project string

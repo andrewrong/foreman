@@ -147,13 +147,13 @@ func Sweep(root string, now time.Time, judge func(Entry) Verdict) ([]string, err
 		if v == Keep || (v == Undecided && en.Age < MaxAge) {
 			continue
 		}
-		if err := RemoveAll(p); err != nil {
-			if first == nil {
-				first = err
-			}
-			continue
+		gone, err := removeUnheld(p, func() bool { return true }) // a held directory stays whatever its age (D-629)
+		if first == nil {
+			first = err
 		}
-		removed = append(removed, e.Name())
+		if gone {
+			removed = append(removed, e.Name())
+		}
 	}
 	return removed, first
 }

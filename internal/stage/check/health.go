@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -58,6 +59,7 @@ type HealthRequest struct {
 // could not be made at all and says nothing about the project.
 func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	env = env.withScanner()
+	defer launch.HoldTmp(r.RunDir)() // the tmp sweep leaves a running check alone (D-629)
 	var failed []string
 	var failing []PkgFailure
 	var envSig string
