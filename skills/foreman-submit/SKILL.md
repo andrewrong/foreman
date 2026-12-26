@@ -10,7 +10,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 ## Setup
 
 - `$FOREMAN_HOME` must be set. If it is not, ask the owner for it.
-- One requirement is one behavior change. Split anything bigger before writing (limits below).
+- One requirement is one behavior change. Split anything bigger before writing (limits below): into several requirements or the parts of one [bundle](#one-big-requirement-in-several-parts-bundle).
 - Copy [example-draft.json](example-draft.json) (size m) or [example-single-step.json](example-single-step.json) (size s) and edit it. [example-with-inputs.json](example-with-inputs.json) shows a draft that carries real samples of external input. All three pass the validator as shipped.
 
 ## Draft fields
@@ -26,7 +26,7 @@ Foreman builds a requirement end to end from one JSON file, the draft. You write
 | `size` | `s`, `m` or `l`. `s` = one small change; the rest are built as one session. |
 | `single_step` | Object when `size` is `s`, otherwise `null`. See Size s. |
 | `kind` | One of `behavior`, `refactor`, `migration`. Never mix them in one requirement. |
-| `layers` | 1 or 2 distinct names of layers touched (data model, compute, API, page). 3 or more: split by layer. |
+| `layers` | 1 or 2 distinct names of layers touched (data model, compute, API, page). 3 or more: split by layer (see Bundle). |
 | `est_lines` | Positive integer, estimated non-test lines. Over 800 is rejected; 400 to 800 is accepted and recorded as large. |
 | `priority` | Optional `P0`..`P3`, default `P2`. |
 | `after` | Optional list `[{"req": "R-<project>-<n>"}]`, at most 8, same project, each already submitted (not draft, not dropped), no cycles. The requirement starts after they merge. When several requirements touch the same module, order them with `after`. |
@@ -105,7 +105,7 @@ Sizes `m` and `l` need `single_step: null`.
 
 ## One big requirement in several parts (bundle)
 
-When one requirement is too big for the split limits below (more than 800 lines, 8 acceptance items or 2 layers) but is still one piece of work that should be reviewed and merged as one pull request, submit a bundle: one file, one `req_id`, several `parts`. foreman builds the parts in order on one branch (part 2 continues from part 1's commits), checks and reviews each part on its own, runs CI on the whole branch after the last part and merges once. [example-bundle.json](example-bundle.json) shows the shape and passes the validator.
+For one piece of work that is too big for one requirement (more than 800 lines, 8 acceptance items or 2 layers) or comes in dependent steps, submit a bundle: one file, one `req_id`, several `parts`. foreman builds the parts in order on one branch (part 2 continues from part 1's commits), checks and reviews each part on its own, runs CI on the whole branch after the last part and merges once. [example-bundle.json](example-bundle.json) shows the shape and passes the validator.
 
 - The outer level has only `schema_version`, `req_id`, `ready`, `open_questions`, `priority`, `after` and `parts`. It has no `spec`, `kind`, `layers` or `est_lines`.
 - Each part is an ordinary draft body: `spec`, `size`, `single_step`, `kind`, `layers`, `est_lines`, optional `inputs`, `assumptions`, `design`. A part has no `req_id`, `after`, `priority` and no nested `parts`.
@@ -115,7 +115,7 @@ When one requirement is too big for the split limits below (more than 800 lines,
 
 When foreman hands a part back to you (a part's coder reported a spec conflict or an unclear requirement), the note names the part. Revise that part and the ones after it, then submit a bundle file with the SAME `req_id` that holds only those remaining parts, in order. foreman replaces the parts from the blocked one onward, keeps the finished parts and their commits, and continues on the same branch. Together the finished and the resubmitted parts may not exceed 20. If a part cannot be done at all, say so in the hand-back answer so the owner can decide; if the owner drops the requirement the whole bundle stops and nothing is merged.
 
-If a split into independent requirements works (each one useful and mergeable alone), prefer separate requirements with `after`; use a bundle only when the parts make sense together.
+Bundle or separate requirements: when the pieces come from one piece of work, depend on each other in order, and none needs to go live before the last one is done, prefer a bundle. Use separate requirements with `after` when the pieces are independent, or when each should go live on its own (for example each changes live behaviour and you want to see it work before the next). Before writing the drafts for work that fits a bundle, ask the owner once, in Chinese, whether to submit it as one bundle, stating the trade-off in one sentence (one branch and one merge, but nothing goes live until every part is done and a stuck part holds the rest). The owner decides; if the owner already said which, do not ask again.
 
 ## Checklist before delivery
 
@@ -178,10 +178,10 @@ If neither directory holds the file after a few minutes, run `foreman status`: t
 | `E-SPEC.input.sample` | An `inputs` entry has neither `sample` nor `sample_unavailable`. Paste the real sample, or give the reason there is none. |
 | `E-SPEC.input.size` | A sample is over 32 KiB, or all samples over 128 KiB. Cut to a representative excerpt. |
 | `不可执行` (not executable) | Fill `verify_detail`; mark read-only items `reading`. |
-| `层数未声明` / `层数 N > 2` | Declare 1 or 2 layers; split the requirement by layer. |
+| `层数未声明` / `层数 N > 2` | Declare 1 or 2 layers; split by layer (see Bundle; inside a bundle, into more parts). |
 | `kind ... 不是单一取值` | Use `behavior`, `refactor` or `migration`; split mixed work. |
-| `估计行数` | `est_lines` positive and at most 800; otherwise split. |
-| `验收项 N > 8` | Split into several requirements, 8 acceptance items each at most. |
+| `估计行数` | `est_lines` positive and at most 800; otherwise split (see Bundle; inside a bundle, into more parts). |
+| `验收项 N > 8` | Split (see Bundle; inside a bundle, into more parts), 8 acceptance items each at most. |
 | `single_step: required when size is s` | Add `single_step`, or change `size` to `m`. |
 | `single_step.acceptance ... is not an id in spec.outcome` | List ids that exist. |
 | `req_id: ... already used` / `must start with` | Pick an unused id with the project prefix. |

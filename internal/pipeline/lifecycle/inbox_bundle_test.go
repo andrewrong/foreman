@@ -112,3 +112,30 @@ func TestDraftModulesOfBundle(t *testing.T) {
 		t.Errorf("modules of a bundle = %q, want api,calc", got)
 	}
 }
+
+// test:inbox-rejection-names-bundle (D-630): the .err.txt of an oversized draft
+// offers a bundle; that of an oversized bundle part asks for more parts.
+func TestInboxRejectionNamesBundle(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	plain := inboxDraft("R-p-1", "m")
+	plain["est_lines"] = 950
+	bundle := bundleInboxDraft("R-p-2")
+	bundle["parts"].([]any)[1].(map[string]any)["est_lines"] = 950
+	putInbox(t, e.home, "plain.json", plain)
+	putInbox(t, e.home, "bundle.json", bundle)
+	for range 2 {
+		if _, err := e.s.Inbox(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for file, want := range map[string]string{
+		"plain.json":  "估计行数 950 > 800（拆分准则 f）：请拆成多个需求（或用 parts 打成一个包）后重新提交",
+		"bundle.json": "部分 2：估计行数 950 > 800（拆分准则 f）：请把这个部分拆成同一个包里的更多部分后重新提交",
+	} {
+		txt, err := os.ReadFile(filepath.Join(InboxDir(e.home), "rejected", file+".err.txt"))
+		if err != nil || !strings.Contains(string(txt), want) {
+			t.Errorf("%s: want %q in %q %v", file, want, txt, err)
+		}
+	}
+}

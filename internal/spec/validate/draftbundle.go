@@ -62,7 +62,7 @@ func bundleFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []mode
 		pd := part
 		pd.SchemaVersion, pd.ReqID, pd.Ready, pd.OpenQuestions = DraftSchemaVersion, d.ReqID, true, nil
 		pd.After, pd.Priority, pd.Parts = nil, "", nil
-		ps, preq, psteps := DraftFor(pd, env)
+		ps, preq, psteps := draftFor(pd, env, splitPart)
 		for _, p := range ps {
 			partf("%s", p)
 		}

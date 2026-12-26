@@ -23,22 +23,29 @@ const (
 	LargeEstLines = 400
 )
 
+// What a size rejection tells the drafter to do (D-630): a plain draft can
+// become several requirements or a bundle, a bundle part only more parts.
+const (
+	splitDraft = "拆成多个需求（或用 parts 打成一个包）"
+	splitPart  = "把这个部分拆成同一个包里的更多部分"
+)
+
 func kinds() []string { return []string{"behavior", "refactor", "migration"} }
 
 // splitProblems checks criteria b to f and the executability of every
 // acceptance item. Criteria a and g cannot be decided mechanically; the
 // drafter owns them and the reviewer sees them.
-func splitProblems(d model.Draft) []string {
+func splitProblems(d model.Draft, split string) []string {
 	var p []string
 	if n := len(d.Spec.Outcome); n > MaxAcceptance {
-		p = append(p, fmt.Sprintf("验收项 %d > %d（拆分准则 b）：请拆成多个需求，每个不超过 %d 条", n, MaxAcceptance, MaxAcceptance))
+		p = append(p, fmt.Sprintf("验收项 %d > %d（拆分准则 b）：请%s，每个不超过 %d 条", n, MaxAcceptance, split, MaxAcceptance))
 	}
 	layers := distinct(d.Layers)
 	switch {
 	case len(layers) == 0:
 		p = append(p, "层数未声明（拆分准则 c）：layers 须列出触及的层（数据模型 / 计算 / API / 页面），至少 1 个")
 	case len(layers) > MaxLayers:
-		p = append(p, fmt.Sprintf("层数 %d > %d（拆分准则 c）：触及 %s；请按层拆分", len(layers), MaxLayers, strings.Join(layers, "、")))
+		p = append(p, fmt.Sprintf("层数 %d > %d（拆分准则 c）：触及 %s；请按层%s", len(layers), MaxLayers, strings.Join(layers, "、"), split))
 	}
 	if !slices.Contains(kinds(), d.Kind) {
 		p = append(p, fmt.Sprintf("kind %q 不是单一取值（拆分准则 d、e）：须为 %s 之一；重构、迁移与新行为不得混在一个需求里", d.Kind, strings.Join(kinds(), "、")))
@@ -47,7 +54,7 @@ func splitProblems(d model.Draft) []string {
 	case d.EstLines <= 0:
 		p = append(p, fmt.Sprintf("估计行数 %d 无效（拆分准则 f）：est_lines 须为正整数", d.EstLines))
 	case d.EstLines > MaxEstLines:
-		p = append(p, fmt.Sprintf("估计行数 %d > %d（拆分准则 f）：请拆分后重新提交，不会自动拆分", d.EstLines, MaxEstLines))
+		p = append(p, fmt.Sprintf("估计行数 %d > %d（拆分准则 f）：请%s后重新提交，不会自动拆分", d.EstLines, MaxEstLines, split))
 	}
 	for _, a := range d.Spec.Outcome {
 		if !executable(a) {
