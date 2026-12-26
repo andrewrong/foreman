@@ -1239,10 +1239,10 @@ tests:
 - {"name":"test:priority-aging-raises-p2-p3-up-to-p1","covers":["D-187"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
 - {"name":"test:privguard-allows-web-source-files","covers":["D-496"]}
-- {"name":"test:privguard-bare-path-prefix-is-not-a-hit","covers":["D-637"]}
 - {"name":"test:privguard-approved-image-exact-only","covers":["D-636"]}
 - {"name":"test:privguard-approved-image-images-only","covers":["D-636"]}
 - {"name":"test:privguard-approved-image-passes","covers":["D-636"]}
+- {"name":"test:privguard-bare-path-prefix-is-not-a-hit","covers":["D-637"]}
 - {"name":"test:privguard-binary-rejected","covers":["privguard:P3"]}
 - {"name":"test:privguard-cidr-network-is-not-a-hit","covers":["D-637"]}
 - {"name":"test:privguard-commit-metadata","covers":["privguard:P4"]}
