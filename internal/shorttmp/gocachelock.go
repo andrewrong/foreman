@@ -101,45 +101,18 @@ func ShareGoCache(cmd *exec.Cmd) (release func()) {
 	return func() { f.Close() }
 }
 
-// HoldExclusiveExit is the exit status of RunHold --exclusive when the cache is
-// in use and the command did not run (EX_TEMPFAIL).
-const HoldExclusiveExit = 75
-
-// RunHold serves "foreman gocache hold [--exclusive] -- <cmd...>": it runs cmd
-// with the caller's streams and environment while holding the shared in-use
-// lock of $GOCACHE, and returns cmd's exit status (2 for bad usage, 127 when it
-// cannot start). With --exclusive it is for a deleter: cmd runs only when the
-// exclusive lock is free (no user), holding it meanwhile; otherwise it exits
-// HoldExclusiveExit without running cmd.
+// RunHold serves "foreman gocache hold -- <cmd...>": it runs cmd with the
+// caller's streams and environment while holding the shared in-use lock of
+// $GOCACHE, and returns cmd's exit status (2 for bad usage, 127 when it cannot
+// start). A deleter takes the exclusive lock with the system lockf (D-629).
 func RunHold(args []string, stdout, stderr io.Writer) int {
-	exclusive := len(args) > 0 && args[0] == "--exclusive"
-	if exclusive {
-		args = args[1:]
-	}
 	if len(args) < 2 || args[0] != "--" {
-		fmt.Fprintln(stderr, "usage: foreman gocache hold [--exclusive] -- <command> [args...]")
+		fmt.Fprintln(stderr, "usage: foreman gocache hold -- <command> [args...]")
 		return 2
 	}
 	cmd := exec.Command(args[1], args[2:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
-	if exclusive {
-		dir := goCacheOf(cmd)
-		if dir == "" {
-			fmt.Fprintln(stderr, "foreman gocache hold: GOCACHE is not an absolute path")
-			return 2
-		}
-		f, busy, err := lockGoCacheExclusive(dir)
-		if busy {
-			fmt.Fprintf(stderr, "foreman gocache hold: %s is in use; not running the command\n", dir)
-			return HoldExclusiveExit
-		} else if err != nil {
-			fmt.Fprintf(stderr, "foreman gocache hold: %v\n", err)
-			return 1
-		}
-		defer f.Close()
-	} else {
-		defer ShareGoCache(cmd)()
-	}
+	defer ShareGoCache(cmd)()
 	if err := cmd.Run(); err != nil {
 		var ee *exec.ExitError
 		if errors.As(err, &ee) {

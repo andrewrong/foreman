@@ -706,8 +706,8 @@ tests:
 - {"name":"test:github-merge-refusals-reach-owner","covers":["D-196"]}
 - {"name":"test:github-pr-closed-while-waiting-for-ci","covers":["D-196","D-266"]}
 - {"name":"test:github-secondary-rate-limit-backs-off","covers":["D-196"]}
-- {"name":"test:go-cache-hold-exclusive-yields-to-users","covers":["D-599"]}
-- {"name":"test:go-cache-hold-runs-command","covers":["D-599"]}
+- {"name":"test:go-cache-hold-exclusive-yields-to-users","covers":["D-629"]}
+- {"name":"test:go-cache-hold-runs-command","covers":["D-629"]}
 - {"name":"test:go-cache-in-tmp-decision","covers":["D-543"]}
 - {"name":"test:go-cache-in-tmp-needs-free-space","covers":["D-543"]}
 - {"name":"test:go-cache-prog-concurrent-puts-of-one-entry-stay-valid","covers":["D-178"]}
@@ -715,10 +715,10 @@ tests:
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
 - {"name":"test:go-cache-trim-brings-cache-under-cap","covers":["D-606"]}
-- {"name":"test:go-cache-trim-runs-when-idle","covers":["D-599"]}
-- {"name":"test:go-cache-trim-skip-warns-on-tick","covers":["D-599"]}
-- {"name":"test:go-cache-trim-skips-while-in-use","covers":["D-599"]}
-- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-599","D-606"]}
+- {"name":"test:go-cache-trim-runs-when-idle","covers":["D-629"]}
+- {"name":"test:go-cache-trim-skip-warns-on-tick","covers":["D-629"]}
+- {"name":"test:go-cache-trim-skips-while-in-use","covers":["D-629"]}
+- {"name":"test:go-cache-trim-spares-recent-entries","covers":["D-606","D-629"]}
 - {"name":"test:go-cache-trim-under-cap-on-tick","covers":["D-606"]}
 - {"name":"test:go-tmpdir-follows-run-tmpdir","covers":["D-499"]}
 - {"name":"test:guardrail-diff-needs-h6","covers":["D-053","D-061","D-063","D-555","guardrails:GR-1"]}
@@ -984,7 +984,7 @@ tests:
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
 - {"name":"test:lang-warms-fetch-only-for-pnpm","covers":["D-549"]}
 - {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545","D-550"]}
-- {"name":"test:launch-holds-go-cache-lock","covers":["D-599"]}
+- {"name":"test:launch-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607"]}
@@ -1642,7 +1642,7 @@ tests:
 - {"name":"test:ship-gate-failure-exit","covers":["D-267"]}
 - {"name":"test:ship-gate-fast","covers":["D-267"]}
 - {"name":"test:ship-gate-go-commands-use-cpu-budget","covers":["D-604"]}
-- {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-599"]}
+- {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
 - {"name":"test:ship-gate-removes-read-only-tmp","covers":["D-601"]}
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
@@ -1835,7 +1835,7 @@ tests:
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
-- {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-599"]}
+- {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-629"]}
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}
 - {"name":"test:testkit-short-root","covers":["D-529"]}
@@ -1951,7 +1951,7 @@ tests:
 - {"name":"test:user-ns-refused-reads-sysctls","covers":["D-503"]}
 - {"name":"test:verify-cli-passes-flags","covers":["D-469"]}
 - {"name":"test:verify-conditional-suite-triggers","covers":["D-225"]}
-- {"name":"test:verify-holds-go-cache-lock","covers":["D-599"]}
+- {"name":"test:verify-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}
 - {"name":"test:verify-output-bounded","covers":["D-225"]}
 - {"name":"test:verify-privacy-violation-fails","covers":["D-225"]}
