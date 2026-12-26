@@ -7,9 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/spec/model"
-
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )

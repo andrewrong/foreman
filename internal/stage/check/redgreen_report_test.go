@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
-
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 

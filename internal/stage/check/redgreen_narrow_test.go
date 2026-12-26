@@ -9,15 +9,6 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-func replayLog(t *testing.T, r Request) string {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(r.RunDir, L0LogFile))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
-}
-
 // test:red-green-replay-narrowed (D-640): a replayed test commit runs only the
 // added tests, with the command's own flags and the other commands unchanged;
 // the final head still runs the whole suite.
@@ -34,7 +25,7 @@ func TestRedGreenReplayNarrowed(t *testing.T) {
 	if strings.Contains(ev.Note, RedGreenWarning) {
 		t.Fatalf("note %q; want the narrowed run judged red", ev.Note)
 	}
-	log := replayLog(t, r)
+	log := readLog(t, r)
 	for _, want := range []string{"$ go vet ./...\n", "$ go test -v -run ^(TestSum)$ -count=1 -tags pg .\n", "# red-green replay: narrowed to the added tests TestSum\n"} {
 		if !strings.Contains(log, want) {
 			t.Errorf("replay log lacks %q:\n%s", want, log)
@@ -106,7 +97,7 @@ func TestRedGreenReplayVerdicts(t *testing.T) {
 			case ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning):
 				t.Fatalf("event %+v; want a clean check_pass", ev)
 			}
-			if log := replayLog(t, r); !strings.Contains(log, tc.log) {
+			if log := readLog(t, r); !strings.Contains(log, tc.log) {
 				t.Errorf("replay log lacks %q:\n%s", tc.log, log)
 			}
 		})

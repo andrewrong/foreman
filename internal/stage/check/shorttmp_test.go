@@ -6,10 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/spec/model"
-
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 

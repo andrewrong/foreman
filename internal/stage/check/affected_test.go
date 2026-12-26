@@ -67,8 +67,7 @@ func TestL0AffectedPackages(t *testing.T) {
 	}
 	run := func() model.Event {
 		t.Helper()
-		ev := checkRun(t, w.env, req())
-		return ev
+		return checkRun(t, w.env, req())
 	}
 
 	ev := run()

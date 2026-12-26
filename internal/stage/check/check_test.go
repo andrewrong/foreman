@@ -211,7 +211,6 @@ func TestLogTailLimits(t *testing.T) {
 	}
 }
 
-// mustPass fails the test unless the run ended in check_pass.
 // checkRun is Run for a check that must reach a verdict.
 func checkRun(t *testing.T, env Env, r Request) model.Event {
 	t.Helper()
@@ -222,6 +221,7 @@ func checkRun(t *testing.T, env Env, r Request) model.Event {
 	return ev
 }
 
+// checkWant is checkRun for a check that must end in the event want.
 func checkWant(t *testing.T, env Env, r Request, want string) model.Event {
 	t.Helper()
 	ev := checkRun(t, env, r)
@@ -231,6 +231,7 @@ func checkWant(t *testing.T, env Env, r Request, want string) model.Event {
 	return ev
 }
 
+// mustPass fails the test unless the run ended in check_pass.
 func mustPass(t *testing.T, ev model.Event, err error) {
 	t.Helper()
 	if err != nil || ev.Name != model.EventCheckPass {
