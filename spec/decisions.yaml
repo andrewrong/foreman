@@ -1352,3 +1352,9 @@ decisions:
     enforced_by: "test:reviewer-context-carries-change；test:blueprint-review-findings-reach-coder；test:bundle-builds-parts-in-order-on-one-branch"
     status: active
     # end D-632
+  - id: D-633
+    date: 2026-12-26
+    statement: "（任务 645；事因：2026-12-26 接入检查对一个有 PR 触发 CI 的项目报 S3/OB-14 未通过并自动提了整改需求；推断原因是 token 无权访问私有仓库时 GitHub 对 .github/workflows 同样回 404，而读取把 404 当成没有 workflow；实际的 workflows 响应未抓取）D-633 补充 D-127 ④ 与 D-145，只在文本里引用：OP-15 读 .github/workflows 得到 404 时，只有同一 token 能列出该分支的仓库根目录（GET /repos/{o}/{r}/contents/?ref=，一次调用同时证明仓库内容可读且分支存在）才按没有 workflow 处理；否则是读取失败。S3 走既有的“无法读取 .github/workflows，PR 触发未检查”警告，不因此提整改需求；OB-7 报读取失败。可读仓库确实没有该目录时行为不变（OB-14 照旧未通过并提整改需求）。限制：根目录为空的仓库（没有任何提交）也按读取失败。"
+    enforced_by: "test:forge-workflows-read；test:forge-workflows-read-unreadable-repo；test:onboard-unreadable-repo-files-no-rectification"
+    status: active
+    # end D-633

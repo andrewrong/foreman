@@ -91,3 +91,49 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 		t.Errorf("the owner was pushed an admission gap: %q", got)
 	}
 }
+
+// test:onboard-unreadable-repo-files-no-rectification (D-633): a token that
+// cannot read the repository gets 404 on the workflows; S3 says the PR trigger
+// was not checked and asks no session to add one. A readable repository without
+// workflows still fails OB-14 and files the requirement.
+func TestOnboardUnreadableRepoFilesNoRectification(t *testing.T) {
+	t.Parallel()
+	const notChecked, missing = "无法读取 .github/workflows，PR 触发未检查", "没有在 PR 上触发的 CI workflow"
+	for _, noAccess := range []bool{true, false} {
+		s := NewScenarioTuned(t, NoSeed, nil) // no profile yet, so no admission requirement is open
+		s.Gh.Set(func() {
+			s.Gh.NoAccess = noAccess
+			s.Gh.WorkflowFail = 404 // readable or not, the directory answers 404
+		})
+		if err := s.App.Close(); err != nil {
+			t.Fatal(err)
+		}
+		s.Cfg.Profiles = []model.Profile{{Lang: "go", Markers: []string{"go.mod"}, Exts: []string{".go"}, Tools: []string{"go"}, L0: [][]string{{"go", "test", "./..."}}}}
+		a, err := app.Compose(t.Context(), s.Cfg) // a profile makes the admission standard run
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { a.Close() })
+		s.App = a
+		report, err := s.App.OnboardCommand(t.Context(), "p")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(report, notChecked); got != noAccess {
+			t.Errorf("noAccess %v: report says not checked = %v:\n%s", noAccess, got, report)
+		}
+		if got := strings.Contains(report, missing); got == noAccess {
+			t.Errorf("noAccess %v: report has OB-14 = %v:\n%s", noAccess, got, report)
+		}
+		var n int
+		err = s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT COUNT(*) FROM requirements WHERE spec LIKE '%pull_request%'`).Scan(&n)
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (n > 0) == noAccess {
+			t.Errorf("noAccess %v: %d requirements ask for a PR trigger", noAccess, n)
+		}
+	}
+}
