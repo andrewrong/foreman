@@ -127,6 +127,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 		return WarmResult{}, err
 	}
 	defer removeAllWritable(scratch)
+	defer shorttmp.HoldDir(scratch)() // D-629: no sweep while the warm-up runs
 	dirs := map[string]string{"home": filepath.Join(scratch, "home"), "tmp": filepath.Join(scratch, "tmp")}
 	for _, n := range []string{goCacheName, goModCacheName} {
 		dirs[n] = filepath.Join(root, n)

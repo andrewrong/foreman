@@ -127,7 +127,8 @@ func TestTmpPressureCapGovernsStuckWarning(t *testing.T) {
 }
 
 // test:tmp-gotmp-idle-reclaimed (D-629): entries of gotmp with nothing changed
-// inside for 2 h go, 30 min below 15% free; gotmp and other shared dirs stay.
+// inside for 2 h go, at any free share: another process may sit quiet in one.
+// gotmp and other shared dirs stay.
 func TestTmpGotmpIdleReclaimed(t *testing.T) {
 	e := newPressureEnv(t)
 	old := e.file(t, "gotmp/go-build1/b001/x.a", 1, 3*time.Hour)
@@ -142,14 +143,29 @@ func TestTmpGotmpIdleReclaimed(t *testing.T) {
 
 	e.free = 14
 	e.sweep(t)
-	present(t, false, filepath.Dir(recent))
-	present(t, true, deep, fresh, filepath.Join(e.root, "gotmp"), cargo, keep)
+	present(t, true, recent, deep, fresh, filepath.Join(e.root, "gotmp"), cargo, keep)
+}
+
+// test:tmp-pressure-skips-linked-gotmp (D-629): a gotmp that is a link leads out
+// of the root; nothing behind it is deleted.
+func TestTmpPressureSkipsLinkedGotmp(t *testing.T) {
+	e := newPressureEnv(t)
+	outside := newPressureEnv(t)
+	old := outside.file(t, "go-build1/x.a", 1, 100*time.Hour)
+	if err := os.Symlink(outside.root, filepath.Join(e.root, "gotmp")); err != nil {
+		t.Fatal(err)
+	}
+	e.free = 14
+	e.sweep(t)
+	present(t, true, old)
 }
 
 // test:tmp-pressure-reclaims-idle-temp-dirs (D-629): below 30% free the health,
-// gate and test leftovers idle for 2 h (30 min below 15%) do not wait 48 h; a
-// live Run, a registered window, a running health check and anything with a
-// recent file inside are kept.
+// gate and test leftovers idle for 2 h do not wait 48 h. Below 15% those whose
+// user holds them (health, warm-up, checkout) go after 30 min; the dirs of
+// other processes (ship gate, tests) still after 2 h. A Run's dir that is not
+// live yet quiet for under an hour, a registered window, a running health check
+// and anything with a recent file inside are kept.
 func TestTmpPressureReclaimsIdleTempDirs(t *testing.T) {
 	e := newPressureEnv(t)
 	if err := os.MkdirAll(filepath.Join(e.home, "windows", "w1"), 0o700); err != nil {
@@ -159,7 +175,14 @@ func TestTmpPressureReclaimsIdleTempDirs(t *testing.T) {
 	for _, d := range []string{"fm-hl-0a0a0a", "fg.111", "fws-0a1b2c-9", "foreman-checkout-1234567", "bpr1234567890"} {
 		idle = append(idle, filepath.Dir(filepath.Dir(e.file(t, d+"/sub/f", 1, 3*time.Hour))))
 	}
-	recent := e.file(t, "fg.222/f", 1, 31*time.Minute)
+	var held, others []string // quiet 31 min
+	for _, d := range []string{"fm-hl-0c0c0c", "fws-0a1b2c-8", "foreman-checkout-7654321", "fw-1234567890"} {
+		held = append(held, e.file(t, d+"/f", 1, 31*time.Minute))
+	}
+	for _, d := range []string{"fg.222", "bpr9876543210"} {
+		others = append(others, e.file(t, d+"/f", 1, 31*time.Minute))
+	}
+	run := e.file(t, "fm-r1-0d0d0d/f", 1, 31*time.Minute) // a Run waiting to go on
 	deep := e.file(t, "fg.333/a/b/old", 1, 3*time.Hour)
 	fresh := e.file(t, "fg.333/a/b/new", 1, time.Minute)
 	window := e.file(t, shorttmp.WindowName(e.home, "w1")+"/f", 1, 100*time.Hour)
@@ -172,11 +195,13 @@ func TestTmpPressureReclaimsIdleTempDirs(t *testing.T) {
 	e.free = 29
 	e.sweep(t)
 	present(t, false, idle...)
-	present(t, true, recent, deep, fresh, window, busy, other)
+	present(t, true, deep, fresh, window, busy, other, run)
+	present(t, true, append(held, others...)...)
 	e.free = 14
 	e.sweep(t)
-	present(t, false, filepath.Dir(recent))
-	present(t, true, deep, fresh, window, busy, other)
+	present(t, false, held...)
+	present(t, true, others...)
+	present(t, true, deep, fresh, window, busy, other, run)
 }
 
 // test:tmp-pressure-logs-largest-entries (D-629): below 30% free each sweep logs

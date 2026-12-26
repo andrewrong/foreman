@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -115,38 +117,49 @@ func removeUnheld(p string, idle func() bool) (bool, error) {
 }
 
 // SweepPressure is the cleaning of a RAM disk that does not wait for MaxAge
-// (D-629). Entries of <root>/gotmp with nothing changed inside for 2 h (30 min
-// below CriticalFree) go at any fill level; below LowFree so do the temp
-// directories no Run or window owns, unless keep claims them. free is
-// VolumeFree's reading. It returns the names it removed, relative to root.
+// (D-629). Entries of <root>/gotmp with nothing changed inside for 2 h go at any
+// fill level; below LowFree so do the temp directories no Run or window owns,
+// unless keep claims them. Below CriticalFree those whose user holds them go
+// after 30 min; ship gate, test and gotmp entries belong to other processes,
+// which may be quiet longer, and keep the 2 h. A gotmp that is not a real
+// directory is left alone. free is VolumeFree's reading. It returns the names it
+// removed, relative to root.
 func SweepPressure(root string, now time.Time, free int, keep func(name string) bool) (removed []string, first error) {
-	bound := 2 * time.Hour
+	held := 2 * time.Hour
 	if free < CriticalFree {
-		bound = 30 * time.Minute
+		held = 30 * time.Minute
 	}
-	cut := now.Add(-bound)
-	names := []string{}
-	work, _ := os.ReadDir(filepath.Join(root, "gotmp"))
-	for _, e := range work {
-		names = append(names, filepath.Join("gotmp", e.Name()))
+	unheld := now.Add(-2 * time.Hour)
+	cuts := map[string]time.Time{} // name → newest change that still counts as idle
+	gotmp := filepath.Join(root, "gotmp")
+	if fi, err := os.Lstat(gotmp); err == nil && fi.IsDir() {
+		work, _ := os.ReadDir(gotmp)
+		for _, e := range work {
+			cuts[filepath.Join("gotmp", e.Name())] = unheld
+		}
 	}
 	if free < LowFree {
 		ents, _ := os.ReadDir(root)
 		for _, e := range ents {
+			cut := unheld
 			switch k, _, _ := Classify(e.Name()); k {
-			case KindHealth, KindGate, KindWarmScratch, KindLangWarm, KindCheckout, KindTest:
-				if e.IsDir() && !keep(e.Name()) {
-					names = append(names, e.Name())
-				}
+			case KindHealth, KindWarmScratch, KindLangWarm, KindCheckout:
+				cut = now.Add(-held)
+			case KindGate, KindTest:
+			default:
+				continue
+			}
+			if e.IsDir() && !keep(e.Name()) {
+				cuts[e.Name()] = cut
 			}
 		}
 	}
-	for _, name := range names {
+	for _, name := range slices.Sorted(maps.Keys(cuts)) {
 		p := filepath.Join(root, name)
 		if fi, err := os.Lstat(p); err != nil || fi.Mode()&os.ModeSymlink != 0 || int(fi.Sys().(*syscall.Stat_t).Uid) != os.Getuid() {
 			continue
 		}
-		gone, err := removeUnheld(p, func() bool { return idleSince(p, cut) })
+		gone, err := removeUnheld(p, func() bool { return idleSince(p, cuts[name]) })
 		if gone {
 			removed = append(removed, name)
 		}

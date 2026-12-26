@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // LangSandbox is what runs the language warm-ups (D-135): their commands run
@@ -125,7 +126,11 @@ func langPolicy(w Warm, stage string) (policy.Policy, func(), error) {
 	if err != nil {
 		return policy.Policy{}, noop, err
 	}
-	cleanup := func() { removeAllWritable(run) }
+	release := shorttmp.HoldDir(run) // D-629: no sweep while the commands run
+	cleanup := func() {
+		release()
+		removeAllWritable(run)
+	}
 	in := sb.Inputs
 	in.SessionRepo, in.RunTmp, in.CacheRoot, in.ShortTmp, in.ProjectCacheDir = w.Src, run, "", "", ""
 	in.CacheDirs = map[string]string{}

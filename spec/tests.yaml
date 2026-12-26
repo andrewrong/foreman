@@ -697,6 +697,7 @@ tests:
 - {"name":"test:forge-unknown-conclusion-warns-once","covers":["D-196"]}
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
+- {"name":"test:git-checkout-held","covers":["D-629"]}
 - {"name":"test:git-checkout-removes-read-only-tree","covers":["D-601"]}
 - {"name":"test:git-checkout-tmp-root","covers":["D-529"]}
 - {"name":"test:github-ci-action-required-reaches-owner","covers":["D-196","D-266"]}
@@ -1869,6 +1870,7 @@ tests:
 - {"name":"test:tmp-pressure-lowers-go-cache-cap","covers":["D-629"]}
 - {"name":"test:tmp-pressure-off-outside-ram-disk","covers":["D-629"]}
 - {"name":"test:tmp-pressure-reclaims-idle-temp-dirs","covers":["D-629"]}
+- {"name":"test:tmp-pressure-skips-linked-gotmp","covers":["D-629"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-keeps-registered-windows","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-takes-gate-and-health-leftovers","covers":["D-601"]}
@@ -1999,6 +2001,7 @@ tests:
 - {"name":"test:warm-suppresses-go-trim-in-shared-cache","covers":["D-178"]}
 - {"name":"test:warm-sweeps-scratch-residue-in-tmp-root","covers":["D-543"]}
 - {"name":"test:warm-trims-cache","covers":["D-385"]}
+- {"name":"test:warm-up-dirs-held","covers":["D-629"]}
 - {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
 - {"name":"test:warm-without-tool-record-is-rewarmed-once","covers":["D-553"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}

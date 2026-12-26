@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/shorttmp"
 )
@@ -69,5 +70,26 @@ func TestGitCheckoutRemovesReadOnlyTree(t *testing.T) {
 	if left, _ := os.ReadDir(root); len(left) != 0 {
 		t.Errorf("checkout left behind: %v", left)
 		_ = shorttmp.RemoveAll(dir)
+	}
+}
+
+// test:git-checkout-held (D-629): the checkout is held until its cleanup, so no
+// sweep takes it between two long commands of a rehearsal.
+func TestGitCheckoutHeld(t *testing.T) {
+	repo := gitRepo(t, map[string]string{"ok.txt": "fine\n"})
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("RAM_ROOT", "")
+	t.Setenv("FOREMAN_TMP_ROOT", root)
+	dir, cleanup, err := GitCheckout(context.Background(), []string{repo}, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+	removed, err := shorttmp.Sweep(root, time.Time{}, func(shorttmp.Entry) shorttmp.Verdict { return shorttmp.Reap })
+	if err != nil || len(removed) > 0 {
+		t.Errorf("swept a checkout in use (%s): %v, %v", dir, removed, err)
 	}
 }
