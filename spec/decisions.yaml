@@ -1345,3 +1345,10 @@ decisions:
     enforced_by: "test:keeper-restart-busy-check-failed；test:keeper-restart-busy-keeps-loop；test:keeper-restart-busy-max；test:keeper-restart-busy-ends-not-restarted；test:keeper-restart-lost-at-exit；test:keeper-busy-check-error-retried"
     status: active
     # end D-631
+  - id: D-632
+    date: 2026-12-26
+    amends: D-182
+    statement: "（任务 644；事因：R-optdesk-404 的 reviewer 材料没有需求的 Change 段，reviewer 把这当成 foreman 缺陷报 foreman_defect，需求被移交、白白停下。取代 D-182 中「reviewer 与 rescuer 的形式不变」里关于 reviewer 不含 change 的部分；D-358 重申的精简形式只就 spec.bug 而言，bug 仍只给 coder。）D-632：reviewer 的 context.md 在需求摘要一节带 spec.change 全文，内容与顺序同 coder，列表为空不渲染；需求包下是当前部分的 change。首轮与修复后的复审相同。给 coder 会话的那句多步骤说明不给 reviewer；prompts/reviewer.md 加一句：change 覆盖整个需求，对照本步骤的 acceptance 检查 diff 是否做了要求的改动，属于别的步骤的改动不算缺失，通过与否仍以 acceptance 与 outcome 为准。取舍：spec.change 是提需求的人写的，不是 coder 写的，不违反 ACR-15 / D-111 的防锚定规则；coder 写的内容仍不进 reviewer 材料。rescuer 形式与其余裁剪不变。"
+    enforced_by: "test:reviewer-context-carries-change；test:blueprint-review-findings-reach-coder；test:bundle-builds-parts-in-order-on-one-branch"
+    status: active
+    # end D-632
