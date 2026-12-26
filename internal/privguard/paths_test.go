@@ -18,8 +18,9 @@ func chromeAgent() string {
 func TestPushGateAppliesGitleaksRulePath(t *testing.T) {
 	r := newGateRepo(t, map[string]string{"a.ts": "x\n", "main.tf": "x\n"})
 	r.commit("ts", noreplyAddr, map[string]string{"a.ts": tfPasswordLine() + "\n"})
-	if err := r.check(""); err != nil {
-		t.Fatalf(".ts password line refused: %v", err)
+	// The line is still refused in a .ts file, by the password rule (D-635).
+	if got := describe(refusal(t, r.check(""))); strings.Contains(got, "hashicorp-tf-password") || !strings.Contains(got, pwKind) {
+		t.Fatalf(".ts findings = %q", got)
 	}
 	// '@' and '"' in a name: the second is quoted by git in the diff header.
 	for _, name := range []string{"main.tf", j("v@", "1.tf"), `q"uote.tf`} {
@@ -83,8 +84,12 @@ func TestScanTreeAppliesGitleaksRulePath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(hits) != 1 || hits[0].File != "a.tf" {
-		t.Fatalf("hits = %v, want a.tf only", hits)
+	kinds := map[string]string{}
+	for _, h := range hits {
+		kinds[h.File] += h.Kind
+	}
+	if kinds["a.tf"] != "hashicorp-tf-password" || kinds["a.ts"] != pwKind {
+		t.Fatalf("hits = %v", hits)
 	}
 }
 

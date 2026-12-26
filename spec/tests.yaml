@@ -1250,6 +1250,7 @@ tests:
 - {"name":"test:privguard-own-secret-blocks-push","covers":["D-287"]}
 - {"name":"test:privguard-own-secret-exact-match","covers":["D-287"]}
 - {"name":"test:privguard-pem-without-key-material-is-not-a-hit","covers":["D-589"]}
+- {"name":"test:privguard-redact-covers-password-literal","covers":["D-635"]}
 - {"name":"test:privguard-redact-still-covers-browser-version","covers":["D-634"]}
 - {"name":"test:privguard-refusal-explains-rules","covers":["D-160"]}
 - {"name":"test:privguard-relaxed-rules-through-push-gate","covers":["D-589"]}
@@ -1368,6 +1369,9 @@ tests:
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
 - {"name":"test:push-gate-applies-gitleaks-rule-path","covers":["D-634"]}
 - {"name":"test:push-gate-passes-browser-version-not-addresses","covers":["D-634"]}
+- {"name":"test:push-gate-passes-password-references","covers":["D-635"]}
+- {"name":"test:push-gate-password-literal-allow-marker","covers":["D-635"]}
+- {"name":"test:push-gate-refuses-password-literal","covers":["D-635"]}
 - {"name":"test:push-non-fast-forward-syncs-or-holds","covers":["D-151"]}
 - {"name":"test:push-refspec-only","covers":["D-050","D-056"]}
 - {"name":"test:push-refused-on-private-diff","covers":["D-126","D-132"]}
@@ -1434,6 +1438,7 @@ tests:
 - {"name":"test:rehearsal-keeper-scratch-build-artifacts","covers":["D-425"]}
 - {"name":"test:rehearsal-keeper-static-image-health","covers":["D-425"]}
 - {"name":"test:rehearsal-prepare-steps-real","covers":["D-425","D-550"]}
+- {"name":"test:rehearsal-privguard-password-literal","covers":["D-635"]}
 - {"name":"test:rehearsal-privguard-relaxed-rules","covers":["D-589"]}
 - {"name":"test:rehearsal-privguard-rule-paths","covers":["D-634"]}
 - {"name":"test:rehearsal-privguard-strict-tree","covers":["D-425"]}
@@ -1569,6 +1574,7 @@ tests:
 - {"name":"test:sandbox-read-allowlist","covers":["D-080","D-090"]}
 - {"name":"test:sandbox-sdk-root-default-on-darwin","covers":["D-366"]}
 - {"name":"test:scan-tree-applies-gitleaks-rule-path","covers":["D-634"]}
+- {"name":"test:scan-tree-refuses-password-literal","covers":["D-635"]}
 - {"name":"test:sched-observes-quota-windows","covers":["D-515"]}
 - {"name":"test:scheduler-drain-leaves-run-pending","covers":["D-148"]}
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}

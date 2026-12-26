@@ -27,7 +27,8 @@ func TestPrivguardRefusalExplainsRules(t *testing.T) {
 }
 
 // Every kind a rule can report has a hint; secrets and file rules never offer
-// the inline marker (it cannot exempt them).
+// the inline marker (it cannot exempt them), except the password rule, which
+// judges by shape and so honours it (D-635).
 func TestPrivguardEveryKindHasAHint(t *testing.T) {
 	kinds := map[string]string{}
 	for _, r := range builtinRules() {
@@ -51,7 +52,7 @@ func TestPrivguardEveryKindHasAHint(t *testing.T) {
 			t.Errorf("kind %q has no hint", k)
 			continue
 		}
-		if mentionsMarker := strings.Contains(h, "privguard:allow"); mentionsMarker != (rule == RuleIdentity) {
+		if mentionsMarker := strings.Contains(h, "privguard:allow"); mentionsMarker != (rule == RuleIdentity || k == passwordKind) {
 			t.Errorf("kind %q [%s]: hint mentions the marker = %v", k, rule, mentionsMarker)
 		}
 	}

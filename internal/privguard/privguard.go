@@ -76,6 +76,12 @@ type rule struct {
 	// mask blanks what a scan must not report, keeping offsets; redaction
 	// matches the line as it is.
 	mask func(line string) string
+	// span reads the reported span from a submatch index of re and may reject
+	// the match; nil reports group 1 (or the whole match).
+	span func(line string, m []int) (s, e int, ok bool)
+	// markable: a secret rule that judges by shape, so a registered
+	// "privguard:allow" reason exempts a line, as the gitleaks marker does.
+	markable bool
 }
 
 func (r rule) may(s string) bool { return r.pre == nil || r.pre(s) }
@@ -210,7 +216,7 @@ func (sc *Scanner) scanLine(path, name string, lineNo int, line string) []Findin
 		allowed = true
 	}
 	for _, h := range sc.find(path, line, true) {
-		if allowed && !h.secret {
+		if allowed && (!h.secret || h.markable) {
 			continue
 		}
 		if glAllowed && h.secret && !h.own {
@@ -249,6 +255,7 @@ type hit struct {
 	rule, kind string
 	secret     bool
 	own        bool // an own secret: no marker exempts it
+	markable   bool // see rule.markable
 	s, e       int
 }
 
@@ -262,23 +269,7 @@ func (sc *Scanner) hits(line string) []hit { return sc.find("", line, false) }
 func (sc *Scanner) find(path, line string, scanning bool) []hit {
 	var hs []hit
 	for _, r := range sc.rules {
-		if !r.may(line) {
-			continue
-		}
-		text := line
-		if scanning && r.mask != nil {
-			text = r.mask(line)
-		}
-		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
-			s, e := m[0], m[1]
-			if len(m) >= 4 && m[2] >= 0 {
-				s, e = m[2], m[3]
-			}
-			if r.keep != nil && !r.keep(line, s, e) {
-				continue
-			}
-			hs = append(hs, hit{rule: r.rule, kind: r.kind, secret: r.secret, s: s, e: e})
-		}
+		hs = append(hs, r.hits(line, scanning)...)
 	}
 	hs = append(hs, sc.gl.blockingHits(path, line)...)
 	for _, o := range sc.own {
@@ -291,17 +282,56 @@ func (sc *Scanner) find(path, line string, scanning bool) []hit {
 			from += i + len(o)
 		}
 	}
+	return mergeHits(hs)
+}
+
+// hits are one rule's matches in line.
+func (r rule) hits(line string, scanning bool) []hit {
+	if !r.may(line) {
+		return nil
+	}
+	text := line
+	if scanning && r.mask != nil {
+		text = r.mask(line)
+	}
+	var out []hit
+	for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
+		s, e, ok := r.matched(line, m)
+		if ok && (r.keep == nil || r.keep(line, s, e)) {
+			out = append(out, hit{rule: r.rule, kind: r.kind, secret: r.secret, markable: r.markable, s: s, e: e})
+		}
+	}
+	return out
+}
+
+// matched is the reported span of the submatch index m of r.re.
+func (r rule) matched(line string, m []int) (int, int, bool) {
+	switch {
+	case r.span != nil:
+		return r.span(line, m)
+	case len(m) >= 4 && m[2] >= 0:
+		return m[2], m[3], true
+	}
+	return m[0], m[1], true
+}
+
+// mergeHits sorts by start and merges overlapping matches.
+func mergeHits(hs []hit) []hit {
 	sort.SliceStable(hs, func(i, j int) bool { return hs[i].s < hs[j].s })
 	var out []hit
 	for _, h := range hs {
-		if n := len(out); n > 0 && h.s < out[n-1].e {
-			if h.e > out[n-1].e {
-				out[n-1].e = h.e
-			}
-			out[n-1].secret = out[n-1].secret || h.secret
+		n := len(out)
+		if n == 0 || h.s >= out[n-1].e {
+			out = append(out, h)
 			continue
 		}
-		out = append(out, h)
+		last := &out[n-1]
+		last.e = max(last.e, h.e)
+		last.secret = last.secret || h.secret
+		if last.markable && !h.markable {
+			// The more specific rule names the merged hit.
+			last.rule, last.kind, last.markable = h.rule, h.kind, false
+		}
 	}
 	return out
 }

@@ -28,6 +28,7 @@ func builtinRules() []rule {
 		{rule: RuleSecrets, kind: "private-key", secret: true, re: regexp.MustCompile(pemBegin), pre: contains(`-----BEG`), keep: keepPrivateKey},
 		{rule: RuleSecrets, kind: "url-credentials", secret: true, re: regexp.MustCompile(
 			`://[^/\s:@]+:([^/\s@]+)@`), pre: contains(`://`), keep: keepURLCredentials},
+		passwordRule(),
 
 		// P2: local identity.
 		{rule: RuleIdentity, kind: "abs-path", re: regexp.MustCompile(pathRe),
