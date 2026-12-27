@@ -1426,3 +1426,9 @@ decisions:
     enforced_by: "test:ci-log-go-dump-keeps-block；test:ci-log-long-dump-cuts-middle；test:ci-log-several-failures-keep-headers；test:ci-log-byte-limit-keeps-header；test:ci-log-go-dump-reaches-coder"
     status: active
     # end D-645
+  - id: D-646
+    date: 2026-12-27
+    statement: "（任务 657；补充 D-100、D-304、D-449 与 ACR-10，只在文本里引用。事因：CI 一个偶发失败，修复轮 coder 无可改（head 不变），check 与 review 通过后再进 ci_wait 立刻读到同一 sha 早已结束的旧 run，记为重复失败交给 owner，CI 从未重跑。）① ci_wait 读到失败时，若每个失败的 workflow run 的 updated_at 都早于本需求最近一次 check Run 的开始时刻（这次失败已被一轮处理过），且该 head 还没重跑过、也不是 base 红，则用 OP-09 重跑失败的 job，按新结果判定；重跑仍失败走原路径（修复次数、重复签名、交接）。② 每个 head 仍最多一次，与临时性失败的重跑合计。③ 重跑发起后、列表里的失败 run 仍早于发起时刻时按未完成处理，最多 5 分钟，之后按读到的结果判定。④ 只用已存数据（runs.started_at；l1_reruns 的 <head>@at 键记发起时刻），改动前已交接的需求 retry/continue 后同样适用（先照旧跑 coder、check、review，到 ci_wait 再重跑）。⑤ GitHub 拒绝重跑（422、409、404）时失败照旧成立，原因追加在失败日志末尾（不改变重复签名）；401/403 走已有的凭据交接。merging 阶段不做①③。"
+    enforced_by: "test:l1-stale-failure-rerun；test:l1-rerun-refused-reason；test:e2e-ci-stale-failure-reruns-unchanged-head；test:e2e-ci-stale-rerun-fails-hands-off；test:e2e-ci-stale-handed-off-retry-reruns"
+    status: active
+    # end D-646

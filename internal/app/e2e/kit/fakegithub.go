@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -45,6 +46,11 @@ type CiHead struct {
 	// Fixed: a head whose runs are long finished (the default branch's): it reads
 	// complete at once and no rerun touches it.
 	Fixed bool
+	// done is when the runs of attempt doneAttempt were first listed finished;
+	// lag counts the listings that still show the previous attempt after a rerun.
+	done        time.Time
+	doneAttempt int
+	lag         int
 }
 
 // FakeGitHub is an httptest GitHub for owner "acme", repo "widgets": it keeps
@@ -70,6 +76,12 @@ type FakeGitHub struct {
 	Plan func(head string, attempt int) CiOutcome
 	// pending keeps every L1 run in progress forever.
 	Pending bool
+	// Now, when set, gives workflow runs their updated_at (the time the fake
+	// finished them); HideTimes lists them without it. RerunLag listings after a
+	// rerun still show the finished previous attempt, as GitHub does briefly.
+	Now       func() time.Time
+	HideTimes bool
+	RerunLag  int
 	// NoRuns lists no check run and no workflow run for any head: the CI never started.
 	NoRuns bool
 	// limited answers the PR list with a primary rate limit (reset one hour
@@ -158,22 +170,6 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 		f.Logs[run.ID] = out.Log
 	}
 	return []ops.CheckRun{run}
-}
-
-// WorkflowRuns is OP-08 filtered by head sha: one workflow run per head.
-func (f *FakeGitHub) WorkflowRuns(head string) []ops.Run {
-	if f.NoRuns {
-		return []ops.Run{}
-	}
-	h, ok := f.Heads[head]
-	if !ok {
-		return []ops.Run{}
-	}
-	run := ops.Run{ID: 41, Name: "ci", Status: "in_progress", HeadSHA: head}
-	if h.Phase == 1 && !f.Pending {
-		run.Status, run.Conclusion = "completed", f.Outcome(head, h.Attempt).Conclusion
-	}
-	return []ops.Run{run}
 }
 
 func (f *FakeGitHub) RefreshPR() {
@@ -445,6 +441,7 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 			if h.Phase == 1 && !h.Fixed { // the failed jobs start again; the old check run lingers
 				h.Attempt++
 				h.Phase = -1
+				h.lag = f.RerunLag
 			}
 		}
 		w.WriteHeader(http.StatusCreated)

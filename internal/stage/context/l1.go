@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/privguard"
@@ -37,6 +38,11 @@ type L1Request struct {
 	// MarkRerun records the rerun for Head before the rerun is requested, so a
 	// crash in between cannot lead to a second rerun (at most one per head).
 	MarkRerun func(ctx context.Context, head string) error
+	// ReworkedAt is when the requirement's latest check run started: a failed run
+	// that ended before it was already handled by a repair round (D-646).
+	// RerunAt is when the rerun for Head was requested, Now the time of this
+	// reading. Zero values switch the D-646 judgements off.
+	ReworkedAt, RerunAt, Now time.Time
 	// CIJobs are the CI jobs the requirement's verify=ci acceptance items name
 	// (D-296): after every check passed, each must have concluded success on Head.
 	CIJobs []string
@@ -148,6 +154,11 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 			return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil
 		}
 	}
+	// D-646: GitHub lists the old attempt for a while after the rerun call.
+	// Bounded, so a rerun that was refused or lost does not wait for ever.
+	if r.Reruns > 0 && r.Now.Sub(r.RerunAt) < rerunShowsWithin && endedBefore(runs, r.RerunAt) {
+		return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil
+	}
 	failed := failedRuns(r.Checks)
 	baseNames, err := baseFailures(ctx, env, r)
 	if err != nil {
@@ -161,7 +172,11 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 	// The rerun count of a head is also the base_red marker (D-449): 1 the
 	// transient rerun is spent, 2 a base_red wait began, 3 the one rerun after
 	// the base turned green is spent.
-	rerun := transient && r.Reruns == 0
+	// D-646: a failure older than the latest repair round was handled by it;
+	// judged again it would only repeat, so the jobs are rerun instead.
+	stale := !baseRed && endedBefore(runs, r.ReworkedAt)
+	rerun := (transient || stale) && r.Reruns == 0
+	var refusal error
 	switch {
 	case baseRed && r.Reruns == 1:
 		if err := markRerun(ctx, r); err != nil {
@@ -174,11 +189,10 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		if err := markRerun(ctx, r); err != nil {
 			return L1Result{}, err
 		}
-		refused, err := rerunFailed(ctx, env, r, runs)
-		if err != nil {
+		if refusal, err = rerunFailed(ctx, env, r, runs); err != nil {
 			return L1Result{}, err
 		}
-		if !refused {
+		if refusal == nil {
 			return L1Result{State: L1Rerun}, nil
 		}
 		// GitHub will not rerun (too old, already running, run gone): the failure stands.
@@ -194,6 +208,9 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 	tail := "L1 check runs failed: " + strings.Join(labels, ", ")
 	if t := logTail(labelled(failed, runs), logs); t != "" {
 		tail = t // redacted job log lines, headed by the job names
+	}
+	if refusal != nil { // appended: the repeat signature reads the first failing line
+		tail += "\nforeman could not re-run the failed jobs of this head: " + refusal.Error()
 	}
 	return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: tests, FailedChecks: names, FailedWorkflows: files,
 		LogTail: tail, CI: ciTiming(runs), BaseRed: baseRed}}, nil
@@ -216,10 +233,30 @@ func allNamed(failed []ops.CheckRun, names []string) bool {
 	return true
 }
 
-// rerunFailed reruns the failed jobs of every failed run (OP-09). refused is
-// true when GitHub declined the rerun (422, 409, 404: the run is too old, is
+// rerunShowsWithin is how long after OP-09 a listing may still show the old
+// attempt.
+const rerunShowsWithin = 5 * time.Minute
+
+// endedBefore: some run failed, and every failed run is known to have ended
+// before t.
+func endedBefore(runs []ops.Run, t time.Time) bool {
+	found := false
+	for _, run := range runs {
+		if !conclusionFailed(run.Conclusion) {
+			continue
+		}
+		if run.UpdatedAt.IsZero() || !run.UpdatedAt.Before(t) {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// rerunFailed reruns the failed jobs of every failed run (OP-09). refusal is
+// set when GitHub declined the rerun (422, 409, 404: the run is too old, is
 // running again or is gone); any other error is returned.
-func rerunFailed(ctx context.Context, env L1Env, r L1Request, runs []ops.Run) (refused bool, err error) {
+func rerunFailed(ctx context.Context, env L1Env, r L1Request, runs []ops.Run) (refusal, err error) {
 	for _, run := range runs {
 		if !conclusionFailed(run.Conclusion) {
 			continue
@@ -228,12 +265,12 @@ func rerunFailed(ctx context.Context, env L1Env, r L1Request, runs []ops.Run) (r
 		switch {
 		case err == nil:
 		case ops.IsRefusal(err):
-			refused = true
+			refusal = err
 		default:
-			return false, err
+			return nil, err
 		}
 	}
-	return refused, nil
+	return refusal, nil
 }
 
 // transientConclusion: GitHub ended the job without a verdict on the code

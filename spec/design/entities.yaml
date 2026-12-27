@@ -139,7 +139,7 @@ entities:
       - { name: state, type: "enum unopened|open|merged|closed", required: true }
       - { name: last_reviewed_sha, type: string, required: false, note: "增量 review 的起点（ACR-15）" }
       - { name: guardrail_approved_sha, type: string, required: false, note: "owner 对 H6 选 grant 时记录当前 head；head 变化后需重新判定（S47）" }
-      - { name: l1_reruns, type: "map head_sha → int", required: true, default: {}, note: "每个 head 最多自动重跑 L1 一次（ACR-10）" }
+      - { name: l1_reruns, type: "map head_sha → int", required: true, default: {}, note: "每个 head 最多自动重跑 L1 一次（ACR-10）；键 <head>@at 记录发起重跑的时刻（unix 秒，D-646）" }
 
   - id: E-CNT
     name: Counters

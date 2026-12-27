@@ -629,6 +629,9 @@ tests:
 - {"name":"test:e2e-binary-tracks-short-tmp","covers":["D-569"]}
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}
 - {"name":"test:e2e-ci-fail-repeat-signature-hands-off","covers":["D-304"]}
+- {"name":"test:e2e-ci-stale-failure-reruns-unchanged-head","covers":["D-646"]}
+- {"name":"test:e2e-ci-stale-handed-off-retry-reruns","covers":["D-646"]}
+- {"name":"test:e2e-ci-stale-rerun-fails-hands-off","covers":["D-646"]}
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
@@ -1016,6 +1019,8 @@ tests:
 - {"name":"test:l1-ci-workflow-name-proves-acceptance","covers":["D-435"]}
 - {"name":"test:l1-failure-carries-redacted-log-tail","covers":["protocol-run:PF-CTX"]}
 - {"name":"test:l1-failure-classification","covers":["D-055"]}
+- {"name":"test:l1-rerun-refused-reason","covers":["D-646"]}
+- {"name":"test:l1-stale-failure-rerun","covers":["D-646"]}
 - {"name":"test:l1-verdict-ignores-superseded-attempt","covers":["D-114"]}
 - {"name":"test:lang-hash-covers-commands-caches-and-root-files","covers":["D-178"]}
 - {"name":"test:lang-warm-cache-with-only-npm-logs-counts-as-failed","covers":["D-359"]}
