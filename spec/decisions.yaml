@@ -1507,3 +1507,9 @@ decisions:
     enforced_by: "test:red-green-replay-verdicts；test:red-green-replay-narrowed；test:red-green-reports-lint-failure-as-lint"
     status: active
     # end D-655
+  - id: D-656
+    date: 2026-12-28
+    statement: "（任务 668；事因：go 项目没有设 GOLANGCI_LINT_CACHE，lint 缓存落在每次运行的 HOME 里、用完即丢；预热只做 build ./... 和测试编译，不含 go.mod 的 tool 依赖。实测（optdesk 临时克隆，CPU 秒）：lint 冷缓存 112.8，换路径、拷贝缓存并小改一个文件后 30.6（缓存 59MB）；CGO_ENABLED=0 的 generate.sh 在现有预热下 82.8–86.0（单次 GOCACHE 增 1GB），工具预编译后 1.7–3.8。）D-656：① golangci-lint 缓存由默认分支的预热产生：对 l0 与 profile 覆盖里直接以 golangci-lint（含 go tool golangci-lint、go run 形式）开头的命令，在沙箱里加 --allow-serial-runners --issues-exit-code=0 跑一遍（缓存键只含 linter 版本、settings、build tags 与 go.mod，输出参数不影响）（{base} 换为 HEAD，{packages} 换为 ./...），读同一次预热暂存的 Go 缓存。所有项目的 GOLANGCI_LINT_CACHE 指向每次运行的私有目录（克隆自预热版本），会话写不到预热版本。命令、范围与通过失败含义不变；缓存缺失或预热失败只是变慢。写成 sh -c 或脚本里间接调用的 lint 不识别、不预热。② Go 预热在编译 build 与测试之后加两步 go build -o /dev/null tool（默认 CGO 与 CGO_ENABLED=0 各一次，失败不使预热失败），不按项目配置、不探测命令实际用哪种；第二次实测只多 5.5 秒 CPU、缓存不增。代价：预热版本的 GOCACHE 由约 0.8GB 增至约 2.2GB（每项目一份，计入现有 gocache 上限与清理）。不改 warmFormat：已有缓存在默认分支下次前进时补上。"
+    enforced_by: "test:lint-cache-warmed-and-private；test:lint-warm-failure-only-slower；test:warm-builds-go-tools"
+    status: active
+    # end D-656

@@ -1,9 +1,10 @@
 package check
 
 import (
-	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // Linter output flags (D-224). The linters' own options give one line per
@@ -19,29 +20,6 @@ func golangciConcise() []string {
 }
 
 func archLintConcise() []string { return []string{"--output-color=false"} }
-
-// toolAt finds the linter command in argv: the index right after the tool's
-// subcommand (where flags may be inserted) and the tool's name; ok is false
-// when argv is not a golangci-lint run or go-arch-lint check. The tool may sit
-// behind a launcher ("go tool golangci-lint run", "mise exec -- ...").
-func toolAt(argv []string) (after int, tool string, ok bool) {
-	for i, a := range argv {
-		name := filepath.Base(a)
-		var subs []string
-		switch name {
-		case "golangci-lint":
-			subs = []string{"run"}
-		case "go-arch-lint":
-			subs = []string{"check", "c"}
-		default:
-			continue
-		}
-		if i+1 < len(argv) && slices.Contains(subs, argv[i+1]) {
-			return i + 2, name, true
-		}
-	}
-	return 0, "", false
-}
 
 // insertFlags returns argv with flags added after index at, leaving out those
 // whose name (before "=") argv already sets.
@@ -67,7 +45,7 @@ func insertFlags(argv []string, at int, flags []string) []string {
 // command alone. Used where the check stage and the coder's L0 script build
 // the command line, so both show the same issue list (D-224 4).
 func conciseArgv(argv []string) []string {
-	at, tool, ok := toolAt(argv)
+	at, tool, ok := model.LinterAt(argv)
 	if !ok {
 		return argv
 	}
@@ -81,7 +59,7 @@ func conciseArgv(argv []string) []string {
 // session only: it fixes mechanical findings in the session's worktree before
 // the read-only check runs (D-224 1). ok is false for any other command.
 func autofixArgv(argv []string) (fix []string, ok bool) {
-	at, tool, found := toolAt(argv)
+	at, tool, found := model.LinterAt(argv)
 	if !found || tool != "golangci-lint" {
 		return nil, false
 	}

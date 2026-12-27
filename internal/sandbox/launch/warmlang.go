@@ -46,6 +46,8 @@ type LangWarm struct {
 	Fetch [][]string
 	// ExtraEnv is added to the environment of every command of this value.
 	ExtraEnv map[string]string
+	// GoCaches: the commands read the staged Go caches as a session does (D-656).
+	GoCaches bool
 }
 
 // langCacheNames returns the distinct cache directory names of the roots.
@@ -91,7 +93,11 @@ func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]stri
 		}
 		err := perr
 		if err == nil {
-			err = runLangCommands(ctx, w, pol, l, log)
+			run := pol
+			if l.GoCaches {
+				run = pol.WithWarm(policy.Warm{Dir: stage, Shared: []string{goModCacheName}, ProgExe: w.Sandbox.Launcher.progExe()})
+			}
+			err = runLangCommands(ctx, w, run, l, log)
 		}
 		if err == nil {
 			err = checkLangFilled(stage, l)
@@ -168,7 +174,7 @@ func runLangCommands(ctx context.Context, w Warm, pol policy.Policy, l LangWarm,
 	}
 	for _, argv := range l.Commands {
 		fmt.Fprintf(log, "$ (%s) %s\n", l.Dir, strings.Join(argv, " "))
-		ex, err := w.Sandbox.Launcher.Run(ctx, pol, argv, IO{Stdout: log, Stderr: log, Dir: l.Dir, ExtraEnv: extra, NoGoCache: true, Nice: true})
+		ex, err := w.Sandbox.Launcher.Run(ctx, pol, argv, IO{Stdout: log, Stderr: log, Dir: l.Dir, ExtraEnv: extra, NoGoCache: !l.GoCaches, Nice: true})
 		if err == nil && ex.Code != 0 {
 			err = fmt.Errorf("exit %d", ex.Code)
 		}
@@ -199,9 +205,8 @@ func checkLangFilled(stage string, l LangWarm) error {
 }
 
 // stageLangDirs names the directory of every language cache under root.
-func stageLangDirs(w Warm, root string, dirs map[string]string) error {
+func stageLangDirs(w Warm, root string, dirs map[string]string) {
 	for _, n := range langCacheNames(w.Langs) {
 		dirs[n] = filepath.Join(root, n)
 	}
-	return nil
 }

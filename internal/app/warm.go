@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -83,7 +84,13 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 		}
 		in = in.WithToolchain(tc.Path, tc.Read).WithToolchainEnv(tc.Env)
 	}
-	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: stagecheck.LangWarms(cfg.Profiles, src),
+	langs := stagecheck.LangWarms(cfg.Profiles, src)
+	_, noMod := os.Stat(filepath.Join(src, "go.mod"))
+	if cmds := model.LintWarmCommands(cfg.L0, cfg.Profile); cmds != nil && noMod == nil { // D-656
+		langs = append(langs, launch.LangWarm{Lang: model.LintCacheDir, Dir: ".", GoCaches: true, Commands: cmds,
+			Caches: map[string]string{model.LintCacheEnv: model.LintCacheDir}})
+	}
+	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: langs,
 		Sandbox: &launch.LangSandbox{Launcher: a.checkEnv.Launcher, Inputs: in}})
 	if err != nil {
 		return warmBad("%v", err)

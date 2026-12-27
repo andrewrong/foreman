@@ -101,17 +101,20 @@ func (l Launcher) warmFor(pol policy.Policy, lease *Lease) policy.Warm {
 	if !isDir(filepath.Join(lease.Dir, goCacheName)) {
 		return w
 	}
+	w.ProgExe = l.progExe()
+	return w
+}
+
+// progExe is the program that serves GOCACHEPROG (D-178); "" when there is no
+// usable one.
+func (l Launcher) progExe() string {
 	exe := l.GoCacheProg
 	if exe == "" {
-		var err error
-		if exe, err = SelfExe(); err != nil {
-			exe = ""
-		}
+		exe, _ = SelfExe() // "" on error
 	}
 	if fi, err := os.Stat(exe); err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 || !filepath.IsAbs(exe) || strings.ContainsAny(exe, " \t\"'\\") {
 		slog.Warn("GOCACHEPROG helper unusable: the run starts with an empty GOCACHE", "exe", exe, "err", err)
-		return w
+		return ""
 	}
-	w.ProgExe = exe
-	return w
+	return exe
 }

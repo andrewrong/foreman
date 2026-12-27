@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -58,22 +59,26 @@ type WarmResult struct {
 // (no go generate, no cgo program is executed, cgo only invokes the C
 // compiler); `go test -run '^$' -exec true` compiles every test binary, and
 // its -exec wrapper means a test binary is handed to /usr/bin/true as an
-// argument, never started. A failing compile does not abort the warm-up (the
-// cache is still useful); a failing download does. The linked test binaries go
-// under the scratch TMPDIR, which follows the tmp root (D-543 ③: why not skip
-// the link).
-func warmSteps(execTrue string) []struct {
+// argument, never started; `go build tool` compiles the tools go.mod declares,
+// with cgo on and off, as a project command may use either (D-656). A failing
+// compile does not abort the warm-up (the cache is still useful); a failing
+// download does. The linked test binaries go under the scratch TMPDIR, which
+// follows the tmp root (D-543 ③: why not skip the link).
+func warmSteps(execTrue string) []warmStep {
+	tools := []string{"build", "-o", os.DevNull, "tool"}
+	return []warmStep{
+		{args: []string{"mod", "download"}, fatal: true},
+		{args: []string{"build", "./..."}},
+		{args: []string{"test", "-count=1", "-run", "^$", "-exec", execTrue, "./..."}},
+		{args: tools},
+		{args: tools, env: []string{"CGO_ENABLED=0"}},
+	}
+}
+
+type warmStep struct {
 	args  []string
 	fatal bool
-} {
-	return []struct {
-		args  []string
-		fatal bool
-	}{
-		{[]string{"mod", "download"}, true},
-		{[]string{"build", "./..."}, false},
-		{[]string{"test", "-count=1", "-run", "^$", "-exec", execTrue, "./..."}, false},
-	}
+	env   []string // added to the environment of the step
 }
 
 func forwardedEnv() []string {
@@ -132,9 +137,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	for _, n := range []string{goCacheName, goModCacheName} {
 		dirs[n] = filepath.Join(root, n)
 	}
-	if err := stageLangDirs(w, root, dirs); err != nil {
-		return WarmResult{}, err
-	}
+	stageLangDirs(w, root, dirs)
 	for _, d := range dirs {
 		if err := os.MkdirAll(d, 0o700); err != nil {
 			return WarmResult{}, err
@@ -193,12 +196,7 @@ func scratchPrefix(master string) string {
 }
 
 func failedLang(failed []string, l LangWarm) bool {
-	for _, f := range failed {
-		if strings.HasPrefix(f, langKey(l)+":") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(failed, func(f string) bool { return strings.HasPrefix(f, langKey(l)+":") })
 }
 
 // runWarmSteps runs warmSteps in w.Src with env, logging to log.
@@ -212,9 +210,9 @@ func runWarmSteps(ctx context.Context, w Warm, env []string, log *bytes.Buffer) 
 		execTrue = "/bin/true"
 	}
 	for _, s := range warmSteps(execTrue) {
-		fmt.Fprintf(log, "$ go %s\n", strings.Join(s.args, " "))
+		fmt.Fprintf(log, "$ %s\n", strings.Join(slices.Concat(s.env, []string{"go"}, s.args), " "))
 		cmd := exec.CommandContext(ctx, goBin, s.args...)
-		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = w.Src, env, log, log
+		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = w.Src, slices.Concat(env, s.env), log, log
 		if err := cmd.Run(); err != nil {
 			if ctx.Err() != nil || s.fatal {
 				return fmt.Errorf("launch: warm: go %s: %w", s.args[0], err)
@@ -313,10 +311,8 @@ func warmEnv(w Warm, dirs map[string]string) []string {
 	}
 	for _, kv := range environ() {
 		name, _, _ := strings.Cut(kv, "=")
-		for _, f := range forwardedEnv() {
-			if name == f {
-				env = append(env, kv)
-			}
+		if slices.Contains(forwardedEnv(), name) {
+			env = append(env, kv)
 		}
 	}
 	return env
