@@ -60,25 +60,28 @@ type WarmResult struct {
 // compiler); `go test -run '^$' -exec true` compiles every test binary, and
 // its -exec wrapper means a test binary is handed to /usr/bin/true as an
 // argument, never started; `go build tool` compiles the tools go.mod declares,
-// with cgo on and off, as a project command may use either (D-656). A failing
-// compile does not abort the warm-up (the cache is still useful); a failing
-// download does. The linked test binaries go under the scratch TMPDIR, which
-// follows the tmp root (D-543 ③: why not skip the link).
+// with cgo on and off (D-656). Those two run without -trimpath, as `go tool`
+// ignores that flag, and so only once the version is at its final path, which
+// their cache keys then carry (D-659). A failing compile does not abort the
+// warm-up (the cache is still useful); a failing download does. The linked test
+// binaries go under the scratch TMPDIR, which follows the tmp root (D-543 ③:
+// why not skip the link).
 func warmSteps(execTrue string) []warmStep {
 	tools := []string{"build", "-o", os.DevNull, "tool"}
+	flags := "GOFLAGS=-modcacherw -buildvcs=false"
 	return []warmStep{
 		{args: []string{"mod", "download"}, fatal: true},
 		{args: []string{"build", "./..."}},
 		{args: []string{"test", "-count=1", "-run", "^$", "-exec", execTrue, "./..."}},
-		{args: tools},
-		{args: tools, env: []string{"CGO_ENABLED=0"}},
+		{args: tools, env: []string{flags}, tool: true},
+		{args: tools, env: []string{flags, "CGO_ENABLED=0"}, tool: true},
 	}
 }
 
 type warmStep struct {
-	args  []string
-	fatal bool
-	env   []string // added to the environment of the step
+	args        []string
+	fatal, tool bool
+	env         []string // added to the environment of the step
 }
 
 func forwardedEnv() []string {
@@ -146,8 +149,9 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	suppressGoTrim(dirs[goCacheName])
 	env := warmEnv(w, dirs)
 	var log bytes.Buffer
-	if _, err := os.Stat(filepath.Join(w.Src, "go.mod")); err == nil {
-		if err := runWarmSteps(ctx, w, env, &log); err != nil {
+	_, noMod := os.Stat(filepath.Join(w.Src, "go.mod"))
+	if noMod == nil {
+		if err := runWarmSteps(ctx, w, env, false, &log); err != nil {
 			return WarmResult{Log: log.String()}, err
 		}
 	}
@@ -182,11 +186,24 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 			return WarmResult{}, err
 		}
 	}
-	res := WarmResult{Warmed: true, Log: log.String(), LangFailed: langFailed}
-	if stage == "" {
-		return res, nil
+	err = publishWarm(ctx, w, env, root, stage, noMod == nil, &log)
+	return WarmResult{Warmed: err == nil, Log: log.String(), LangFailed: langFailed}, err
+}
+
+// publishWarm swaps a staged version in and then, for a go module, builds its
+// tools with the Go caches at the version's final path (D-659).
+func publishWarm(ctx context.Context, w Warm, env []string, root, stage string, goMod bool, log *bytes.Buffer) error {
+	final := finalVersionDir(w.Master, root, stage)
+	if stage != "" {
+		if err := swapIn(w.Master, stage); err != nil {
+			return err
+		}
 	}
-	return res, swapIn(w.Master, stage)
+	if !goMod {
+		return nil
+	}
+	env = append(env, "GOCACHE="+filepath.Join(final, goCacheName), "GOMODCACHE="+filepath.Join(final, goModCacheName))
+	return runWarmSteps(ctx, w, env, true, log)
 }
 
 // scratchPrefix names the warm-up scratch directories of master in the tmp root.
@@ -199,8 +216,9 @@ func failedLang(failed []string, l LangWarm) bool {
 	return slices.ContainsFunc(failed, func(f string) bool { return strings.HasPrefix(f, langKey(l)+":") })
 }
 
-// runWarmSteps runs warmSteps in w.Src with env, logging to log.
-func runWarmSteps(ctx context.Context, w Warm, env []string, log *bytes.Buffer) error {
+// runWarmSteps runs the tool steps of warmSteps, or the others, in w.Src with
+// env, logging to log.
+func runWarmSteps(ctx context.Context, w Warm, env []string, tool bool, log *bytes.Buffer) error {
 	goBin, err := lookPath("go", w.Path)
 	if err != nil {
 		return err
@@ -210,6 +228,9 @@ func runWarmSteps(ctx context.Context, w Warm, env []string, log *bytes.Buffer) 
 		execTrue = "/bin/true"
 	}
 	for _, s := range warmSteps(execTrue) {
+		if s.tool != tool {
+			continue
+		}
 		fmt.Fprintf(log, "$ %s\n", strings.Join(slices.Concat(s.env, []string{"go"}, s.args), " "))
 		cmd := exec.CommandContext(ctx, goBin, s.args...)
 		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = w.Src, slices.Concat(env, s.env), log, log
@@ -218,6 +239,7 @@ func runWarmSteps(ctx context.Context, w Warm, env []string, log *bytes.Buffer) 
 				return fmt.Errorf("launch: warm: go %s: %w", s.args[0], err)
 			}
 			fmt.Fprintf(log, "(continuing: %v)\n", err)
+			slog.Warn("warm step failed: the cache is only slower", "master", w.Master, "step", s.args, "err", err)
 		}
 	}
 	return nil

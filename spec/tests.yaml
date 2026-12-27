@@ -1076,6 +1076,7 @@ tests:
 - {"name":"test:lint-cache-warmed-and-private","covers":["D-656"]}
 - {"name":"test:lint-decision-file-size-guard","covers":["D-576"]}
 - {"name":"test:lint-warm-failure-only-slower","covers":["D-656"]}
+- {"name":"test:lint-warm-uses-each-projects-l0","covers":["D-659"]}
 - {"name":"test:live-alarm-once-and-recovery","covers":["D-331","D-363"]}
 - {"name":"test:live-alarm-send-failure-retried","covers":["D-331"]}
 - {"name":"test:live-already-merged-gets-merge-sha","covers":["D-331"]}
@@ -2070,7 +2071,7 @@ tests:
 - {"name":"test:wake-sent-is-logged","covers":["D-457"]}
 - {"name":"test:wake-skips-when-mailbox-unreadable","covers":["D-457"]}
 - {"name":"test:warm-adds-uv-template-to-version-without-record","covers":["D-592"]}
-- {"name":"test:warm-builds-go-tools","covers":["D-656"]}
+- {"name":"test:warm-builds-go-tools","covers":["D-656","D-659"]}
 - {"name":"test:warm-builds-read-only-uv-template-keyed-by-lock","covers":["D-592"]}
 - {"name":"test:warm-cache-runs-no-project-code","covers":["D-089"]}
 - {"name":"test:warm-inputs-include-bun-lock","covers":["D-349"]}

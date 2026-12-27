@@ -86,7 +86,7 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 	}
 	langs := stagecheck.LangWarms(cfg.Profiles, src)
 	_, noMod := os.Stat(filepath.Join(src, "go.mod"))
-	if cmds := model.LintWarmCommands(cfg.L0, cfg.Profile); cmds != nil && noMod == nil { // D-656
+	if cmds := model.LintWarmCommands(a.l0, a.override); cmds != nil && noMod == nil { // D-656
 		langs = append(langs, launch.LangWarm{Lang: model.LintCacheDir, Dir: ".", GoCaches: true, Commands: cmds,
 			Caches: map[string]string{model.LintCacheEnv: model.LintCacheDir}})
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -138,5 +139,32 @@ func TestLintWarmFailureOnlySlower(t *testing.T) {
 	warm, runs := lintRuns(t, log)
 	if len(warm) == 0 || len(runs) == 0 {
 		t.Errorf("warm = %q, runs = %q", warm, runs)
+	}
+}
+
+// test:lint-warm-uses-each-projects-l0 (D-659): the daemon warms every project
+// from that project's own L0, so a project that is not the first one gets its
+// lint cache, and one that does not lint gets none.
+func TestLintWarmUsesEachProjectsL0(t *testing.T) {
+	t.Parallel()
+	s, log := lintScenario(t, "0", func(c *app.Config, argv []string) {
+		c.More = []app.ProjectConfig{{Name: "q", Remote: c.Remote, Repo: ops.Repo{Owner: "acme", Name: "gadgets"}, L0: [][]string{argv}}}
+	})
+	for i, want := range []string{"", "warm\n"} {
+		dir := s.App.Projects[i].CacheDir
+		live, err := launch.LiveVersion(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, live, "golangci-lint", "entry"))
+		if string(b) != want || (want != "" && err != nil) {
+			t.Errorf("project %s: warm lint cache entry = %q, %v, want %q", s.App.Projects[i].ProjectID, b, err, want)
+		}
+	}
+	warm, _ := lintRuns(t, log)
+	for _, l := range warm {
+		if !strings.HasPrefix(l, "cache="+s.App.Projects[1].CacheDir) {
+			t.Errorf("warm-up run = %q, want only q's", l)
+		}
 	}
 }

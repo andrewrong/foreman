@@ -24,21 +24,9 @@ func markerPath(master, base string) string {
 	return filepath.Join(master, runsDirName, hex.EncodeToString(h[:8]))
 }
 
-// writeMarker replaces the record with a temp file and a rename, so it never
-// writes through a link.
+// writeMarker replaces the record, never writing through a link.
 func writeMarker(master, base, name string) {
-	p := markerPath(master, base)
-	if os.MkdirAll(filepath.Dir(p), 0o700) != nil {
-		return
-	}
-	tmp, err := os.CreateTemp(filepath.Dir(p), ".tmp-")
-	if err != nil {
-		return
-	}
-	_, werr := tmp.WriteString(name)
-	if tmp.Close() != nil || werr != nil || os.Rename(tmp.Name(), p) != nil {
-		os.Remove(tmp.Name())
-	}
+	_ = writeAtomic(markerPath(master, base), []byte(name)) // no record: the live version is leased again
 }
 
 // leaseWarm leases the warm cache version for one process of a Run and returns
