@@ -147,7 +147,9 @@ func notYetChecked() []string {
 
 // Check runs OB-4..OB-8 for t, replaces the project's record and returns the
 // results. A failed record write is returned as the error; the in-memory
-// result, which decides Served, is kept regardless.
+// result, which decides Served, is kept regardless. When ctx is done once the
+// items have run, their failures may be the cancellation itself: it returns no
+// results and ctx's error, and nothing is kept, saved or dispatched (D-643).
 func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) {
 	run, _ := o.runs.LoadOrStore(t.Project, &sync.Mutex{})
 	run.(*sync.Mutex).Lock()
@@ -183,6 +185,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	}
 	if t.Workflows != nil && t.GoMod != nil {
 		res = append(res, goSetupItem(ctx, t))
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	st.results = res
 	o.mu.Lock()
