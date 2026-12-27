@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // Sender carries messages to the owner. Implementations never log message

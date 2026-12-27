@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 const gitleaksWorkflow = "on: push\njobs:\n  j:\n    steps:\n      - run: gitleaks detect\n"

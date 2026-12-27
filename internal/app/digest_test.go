@@ -12,13 +12,13 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/session"
+	"github.com/andrewrong/privguard"
 )
 
 const digestTimeLayout = "2006-01-02T15:04:05.000000000Z07:00"

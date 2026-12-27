@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/keeper/services"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // gitRepo makes a real repository with one commit holding files.

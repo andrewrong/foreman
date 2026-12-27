@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
+	"github.com/andrewrong/privguard"
 )
 
 func localTerm() string { return "zq" + "gateway-alias" }

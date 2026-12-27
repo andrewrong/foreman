@@ -11,9 +11,9 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 	"github.com/andrewrong/foreman/internal/pipeline/onboard"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/privguard"
 )
 
 // `foreman onboard rehearse <project>` (D-425): the rehearsal over the

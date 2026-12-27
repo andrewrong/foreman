@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/prod/audit"
 	"github.com/andrewrong/foreman/internal/prod/sqlx"
+	"github.com/andrewrong/privguard"
 )
 
 const defaultSQLTimeout = 10 * time.Second

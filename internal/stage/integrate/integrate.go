@@ -15,12 +15,12 @@ import (
 
 	"github.com/andrewrong/foreman/internal/forge/client"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/privguard"
 )
 
 // Env is what the stage needs.

@@ -12,8 +12,8 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/secrets"
+	"github.com/andrewrong/privguard"
 )
 
 // telegramTokenName is the secret file foreman.telegram.token in secrets_dir (D-026).

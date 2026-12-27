@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // mask masks text line by line, sends one owner notice when anything was

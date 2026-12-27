@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // test:rehearsal-privguard-approved-image (D-636): the rehearsal's tree scan

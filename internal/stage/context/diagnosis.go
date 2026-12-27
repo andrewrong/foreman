@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/privguard"
 )
 
 // SummaryMax bounds the session-written text that is copied into an event

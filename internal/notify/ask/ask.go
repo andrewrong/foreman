@@ -9,8 +9,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/privguard"
 )
 
 // MaxCallbackData is Telegram's limit for a button's callback data, in bytes.

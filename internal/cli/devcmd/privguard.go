@@ -13,7 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 const privguardUsage = "usage: foreman privguard scan <dir>"

@@ -11,7 +11,7 @@ import (
 	"github.com/google/go-github/v93/github"
 
 	"github.com/andrewrong/foreman/internal/forge/client"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // PR is the subset of a pull request foreman reads.

@@ -16,10 +16,10 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/cache"
 	"github.com/andrewrong/foreman/internal/forge/client"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/privguard"
 )
 
 // checked makes privguard.Checked the way production does: through a

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/privguard"
 )
 
 // Private strings are built at run time: this file must not contain what the
@@ -131,5 +131,64 @@ func TestPushGatePassesACleanDiff(t *testing.T) {
 	res, err := Run(context.Background(), w.env, w.req(false, 0))
 	if err != nil || res.Event != nil || !res.Pushed || !w.remoteHas("foreman/r1") {
 		t.Fatalf("a clean diff must push: %+v err %v", res, err)
+	}
+}
+
+// D-654: a value that only the resolution of a merge commit brings in is in no
+// parent's diff; the push is refused all the same.
+func TestPushRefusedWhenAMergeCommitBringsInTheValue(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t)
+	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	git := func(args ...string) {
+		t.Helper()
+		if _, err := w.git.Run(ctx, w.integ.Path, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(w.integ.Path, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		git("add", "-A")
+	}
+	git("checkout", "-q", "-b", "side", "foreman/r1")
+	write("side.txt", "side\n")
+	git("commit", "-q", "-m", "side")
+	git("checkout", "-q", "foreman/r1")
+	git("merge", "--no-ff", "--no-commit", "side")
+	write("resolved.txt", "see "+localTerm()+"\n")
+	git("commit", "-q", "-m", "merge side")
+
+	res, err := Run(ctx, w.env, w.req(false, 0))
+	if err != nil || res.Event == nil || res.Event.Name != model.EventL1Fail || res.Pushed || w.remoteHas("foreman/r1") {
+		t.Fatalf("result %+v err %v, want l1_fail and nothing pushed", res, err)
+	}
+	if !strings.Contains(res.Event.LogTail, "resolved.txt@") || strings.Contains(res.Event.LogTail, localTerm()) {
+		t.Errorf("finding:\n%s", res.Event.LogTail)
+	}
+}
+
+// D-654: a phone number in the PR text is masked before it reaches GitHub.
+func TestPrTextMasksPhoneNumber(t *testing.T) {
+	w := newWorld(t)
+	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	phone := "139" + "2468" + "1357" // invented, built at run time (P2)
+	r := w.req(false, 0)
+	r.Title, r.Body = "r1: call "+phone, "contact "+phone+" about it"
+	if res, err := Run(context.Background(), w.env, r); err != nil || res.PR == 0 {
+		t.Fatalf("%+v err %v", res, err)
+	}
+	sent := w.gh.pr.Title + "\n" + w.gh.createdBody
+	if strings.Count(sent, "[该行含敏感内容，已隐去]") != 2 {
+		t.Fatalf("PR text did not reach GitHub:\n%s", sent)
+	}
+	if strings.Contains(sent, phone) {
+		t.Errorf("the phone number reached GitHub:\n%s", sent)
 	}
 }

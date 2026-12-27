@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/pipeline/onboard"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 func ob19(res []onboard.ObResult) onboard.ObResult {

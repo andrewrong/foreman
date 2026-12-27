@@ -12,10 +12,10 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/privguard"
 )
 
 // inboxDraft is a valid draft.json (protocol-intake.yaml small_ready) as a map,

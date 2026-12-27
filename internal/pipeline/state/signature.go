@@ -6,7 +6,7 @@ import (
 	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/foreman/internal/pipeline/state/failures"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // Redact is privguard.Redact for callers that write findings outside this

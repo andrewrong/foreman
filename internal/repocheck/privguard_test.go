@@ -3,7 +3,7 @@
 // The whole-tree scan is too slow under the race detector; CI runs it without
 // -race in the lint job (.github/workflows/test.yml).
 
-package privguard
+package repocheck
 
 import (
 	"bytes"
@@ -14,36 +14,20 @@ import (
 	"strings"
 	"sync"
 	"testing"
-)
 
-func repoRoot(t *testing.T) string {
-	t.Helper()
-	dir, err := os.Getwd()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			t.Fatal("go.mod not found above working directory")
-		}
-		dir = parent
-	}
-}
+	"github.com/andrewrong/privguard"
+)
 
 // repoConfig has no owner-specific value. FOREMAN_PRIVGUARD_EXTRA (comma
 // separated literals) lets the owner run the strict version locally.
-func repoConfig(t *testing.T, root string) Config {
+func repoConfig(t *testing.T, root string) privguard.Config {
 	t.Helper()
-	cfg := Config{}
+	cfg := privguard.Config{}
 	data, err := os.ReadFile(filepath.Join(root, ".privguard", "allow.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.AllowReasons, err = ParseAllowReasons(data); err != nil {
+	if cfg.AllowReasons, err = privguard.ParseAllowReasons(data); err != nil {
 		t.Fatal(err)
 	}
 	for _, lit := range strings.Split(os.Getenv("FOREMAN_PRIVGUARD_EXTRA"), ",") {
@@ -58,7 +42,7 @@ func trackedFiles(t *testing.T, root string) []string {
 	t.Helper()
 	cmd := exec.Command("git", "ls-files", "-z")
 	cmd.Dir = root
-	cmd.Env = ScrubbedGitEnv()
+	cmd.Env = privguard.ScrubbedGitEnv()
 	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("git ls-files: %v", err)
@@ -76,7 +60,7 @@ func trackedFiles(t *testing.T, root string) []string {
 // P1-P3 rules, without directory or path exemptions (C-09).
 func TestPrivguard(t *testing.T) {
 	root := repoRoot(t)
-	sc, err := New(repoConfig(t, root))
+	sc, err := privguard.New(repoConfig(t, root))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +71,7 @@ func TestPrivguard(t *testing.T) {
 	// The files are scanned by one worker per CPU: matching every tracked
 	// file in one goroutine is slow.
 	type result struct {
-		findings []Finding
+		findings []privguard.Finding
 		err      error
 	}
 	work := make(chan string)

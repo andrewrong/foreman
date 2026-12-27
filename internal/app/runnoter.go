@@ -13,7 +13,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -21,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/shorttmp"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/prompts"
+	"github.com/andrewrong/privguard"
 )
 
 // The harness-backed runrecord.Noter (D-206): one short session of the

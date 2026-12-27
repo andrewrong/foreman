@@ -166,6 +166,6 @@ func (w *world) integLine(args ...string) string {
 }
 
 // allowAll is the guard of tests that are about something other than the
-// privacy scan (the scan itself is tested in internal/privguard and through
+// privacy scan (the scan itself is tested in github.com/andrewrong/privguard and through
 // the integrate stage).
 func allowAll(context.Context, string, string, string) error { return nil }
