@@ -98,11 +98,15 @@ func decodeStrict(rel string, data []byte, v any, ign *[]string) []error {
 	return undecoded(rel, md, ign)
 }
 
-// legacyIgnored reports whether key belongs to the planner/rescuer surface of
-// the retired runtime (D-262); the author role went with D-282: old config files keep loading with it ignored.
+// legacyIgnored reports whether key is retired, so that old config files keep
+// loading with it ignored: the planner/rescuer surface (D-262), the author role
+// (D-282) and the retry upgrade (D-651).
 func legacyIgnored(key string) bool {
 	switch key {
 	case "deadlines.rescue", "limits.planner_failures", "limits.req_rescues":
+		return true
+	}
+	if strings.HasPrefix(key, "role.") && strings.HasSuffix(key, ".retry_upgrade_model") { // removed by D-651
 		return true
 	}
 	for _, r := range legacyRoles() {
@@ -248,7 +252,7 @@ func LoadWith(home string, candidates map[string][]byte) (*Effective, error) {
 	}
 	if len(e.ignored) > 0 {
 		slices.Sort(e.ignored)
-		slog.Warn("config: ignoring keys of the retired planner/rescuer runtime; delete them (D-262)",
+		slog.Warn("config: ignoring retired keys; delete them (D-262, D-651)",
 			"keys", strings.Join(slices.Compact(e.ignored), ", "))
 	}
 	return e, nil

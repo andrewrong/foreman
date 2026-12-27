@@ -185,7 +185,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman, Logf: cfg.Logf}); err != nil {
 		return err
 	}
-	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
+	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
 	a.Engine.SetLog(cfg.Log)
 	if sh.launcher, err = newLauncher(cfg); err != nil {
 		return err

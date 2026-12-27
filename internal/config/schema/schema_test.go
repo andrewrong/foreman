@@ -50,8 +50,8 @@ func TestConfigRoleModelDefaults(t *testing.T) {
 		t.Error("coder and reviewer must default to different models (D-040)")
 	}
 	c := e.Roles["coder"]
-	if !c.Advisor || c.AdvisorModel != "opus" || c.RetryUpgradeModel != "none" || e.CoderRetryUpgrade() != "" {
-		t.Errorf("coder advisor/upgrade defaults: %+v", c)
+	if !c.Advisor || c.AdvisorModel != "opus" {
+		t.Errorf("coder advisor defaults: %+v", c)
 	}
 	if got := e.Models()["coder"]; got != "sonnet" {
 		t.Errorf("Models()[coder] = %q", got)
@@ -72,16 +72,16 @@ func TestConfigRoleModelDefaults(t *testing.T) {
 	}
 }
 
-// D-220: the coder's retry upgrade is off by default ("none") and a model name
-// switches it on.
-func TestCoderRetryUpgradeSwitch(t *testing.T) {
-	e := &Effective{Roles: map[string]Role{"coder": {RetryUpgradeModel: "none"}}}
-	if got := e.CoderRetryUpgrade(); got != "" {
-		t.Errorf("none gives %q, want no upgrade", got)
+// An owner file that still names the removed retry upgrade (D-651) loads.
+func TestRetiredRetryUpgradeKeyLoads(t *testing.T) {
+	home := t.TempDir()
+	writeOwner(t, home, map[string]string{"coder": "retry_upgrade_model = \"opus\""})
+	e, err := Load(home)
+	if err != nil {
+		t.Fatal(err)
 	}
-	e.Roles["coder"] = Role{RetryUpgradeModel: "opus"}
-	if got := e.CoderRetryUpgrade(); got != "opus" {
-		t.Errorf("opus gives %q", got)
+	if e.Roles["coder"].Model != "sonnet" {
+		t.Errorf("coder = %+v", e.Roles["coder"])
 	}
 }
 

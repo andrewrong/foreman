@@ -22,13 +22,12 @@ type Deadlines struct {
 
 // Config is what the writers of package state need beyond the database.
 type Config struct {
-	Models       map[string]string // role -> model; defaults follow skills.yaml
-	RetryUpgrade string            // coder model after check_fail/review_rounds reach cap-1 (D-044), default empty = no upgrade (D-220)
-	Harness      string            // Run.harness of AI roles, default claude
-	RunsDir      string            // Run.dir = RunsDir/<run id>, default "runs"
-	ConfigRev    int               // Run.config_rev
-	Deadlines    Deadlines
-	DefaultFlow  string // flow of a submitted requirement that names none: blueprint (default); legacy is refused (D-260)
+	Models      map[string]string // role -> model; defaults follow skills.yaml
+	Harness     string            // Run.harness of AI roles, default claude
+	RunsDir     string            // Run.dir = RunsDir/<run id>, default "runs"
+	ConfigRev   int               // Run.config_rev
+	Deadlines   Deadlines
+	DefaultFlow string // flow of a submitted requirement that names none: blueprint (default); legacy is refused (D-260)
 }
 
 // WithDefaults returns c with every zero field replaced by its default.

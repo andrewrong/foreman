@@ -205,6 +205,11 @@ tests:
 - {"name":"test:blueprint-no-planner-or-rescuer-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-no-stage-after-handoff","covers":["D-223"]}
 - {"name":"test:blueprint-non-conflict-retry-unchanged","covers":["D-298"]}
+- {"name":"test:blueprint-opus-cap-at-or-below-spend","covers":["D-651"]}
+- {"name":"test:blueprint-opus-cap-leaves-raised-cap","covers":["D-651"]}
+- {"name":"test:blueprint-opus-cap-per-part","covers":["D-651"]}
+- {"name":"test:blueprint-opus-cap-survives-set-budget","covers":["D-651"]}
+- {"name":"test:blueprint-opus-cap-widened-once","covers":["D-651"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
 - {"name":"test:blueprint-queued-repair-without-session-starts-fresh","covers":["D-509"]}
@@ -390,7 +395,6 @@ tests:
 - {"name":"test:coder-context-includes-project-files","covers":["D-224"]}
 - {"name":"test:coder-context-lists-acceptance-test-names","covers":["D-302"]}
 - {"name":"test:coder-l0-autofixes-before-lint","covers":["D-224"]}
-- {"name":"test:coder-retry-upgrade-switch","covers":["D-220"]}
 - {"name":"test:coder-round-adopts-remote-branch","covers":["D-333"]}
 - {"name":"test:coder-round-syncs-base-before-session","covers":["D-413"]}
 - {"name":"test:coder-session-falls-back-to-base-toolchain","covers":["D-183"]}
@@ -1142,6 +1146,8 @@ tests:
 - {"name":"test:model-map-reaches-oneshot-env","covers":["D-582"]}
 - {"name":"test:model-map-reaches-session-env","covers":["D-582"]}
 - {"name":"test:model-map-reaches-windows","covers":["D-582"]}
+- {"name":"test:model-tier-command-and-status","covers":["D-651"]}
+- {"name":"test:model-tier-launches","covers":["D-651"]}
 - {"name":"test:module-deps","covers":["C-04","C-10","D-002","D-027","D-030","D-041","D-064","D-075","D-078","D-093","D-099","D-169","forge:FG-1","forge:FG-6"]}
 - {"name":"test:modules-packages-exist-or-planned","covers":["modules:MD-15"]}
 - {"name":"test:netstat-listening-ports-parsed","covers":["D-650"]}
@@ -1565,6 +1571,7 @@ tests:
 - {"name":"test:resume-lost-ignores-tool-output","covers":["D-233"]}
 - {"name":"test:resumed-fix-step-shows-merge-instruction","covers":["D-197"]}
 - {"name":"test:resumed-run-records-own-cost","covers":["D-641"]}
+- {"name":"test:retired-retry-upgrade-key-loads","covers":["D-651"]}
 - {"name":"test:retired-test-needs-no-code","covers":["D-303"]}
 - {"name":"test:retires-tests-target-must-exist-earlier","covers":["D-303"]}
 - {"name":"test:retry-context-carries-prior-notes","covers":["protocol-run:PF-CTX"]}
@@ -1950,6 +1957,10 @@ tests:
 - {"name":"test:tick-error-notified-once","covers":["D-151"]}
 - {"name":"test:tick-sweeps-gate-and-health-leftovers","covers":["D-601"]}
 - {"name":"test:tick-sweeps-tmp-root-periodically","covers":["D-569","D-570"]}
+- {"name":"test:tier-applies-to-sessions-not-started","covers":["D-651"]}
+- {"name":"test:tier-auto","covers":["D-651"]}
+- {"name":"test:tier-auto-hysteresis","covers":["D-651"]}
+- {"name":"test:tier-mode-survives-restart","covers":["D-651"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
 - {"name":"test:tmp-gocache-alert-uses-effective-cap","covers":["D-629"]}
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}

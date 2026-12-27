@@ -157,7 +157,8 @@ entities:
       - { name: status, type: "enum pending|running|killing|killed|ended", required: true, default: pending }
       - { name: input, type: string, required: false, note: "planner/rescuer 的触发输入（append_trigger_to_*_input）" }
       - { name: role, type: "enum intake|planner|coder|reviewer|rescuer|diagnoser|improver|check|ci_watch|merge", required: true, note: "check/ci_watch/merge 是程序 Run，无会话" }
-      - { name: model, type: string, required_when: "role 为 AI 角色", note: "实际使用的模型；第 3 次重试升级为 Opus 时记录（D-044）" }
+      - { name: model, type: string, required_when: "role 为 AI 角色", note: "实际使用的模型" }
+      - { name: tier, type: "enum high|normal", required: false, note: "模型会话启动时的档位（D-651）" }
       - { name: scope, type: "enum step|requirement", required_when: "role == rescuer" }
       - { name: spec_version, type: int, required: true, note: "Run 基于的 spec 版本；入库时若所引用 acceptance 在此后变过 → bad_result(stale)（ACR-08）" }
       - { name: snapshot_id, type: string, required_when: "role == planner", note: "planner 输入的步骤快照（GEM-4）" }
