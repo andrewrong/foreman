@@ -27,21 +27,22 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 	for _, it := range items {
 		aj := j
 		cmd, log := it.Command, ""
-		if len(model.GoRunPatterns(cmd)) > 0 { // D-272: read which tests the -run pattern really ran
-			cmd, aj.Log = traceGoTests(cmd), &log
+		aj.Log = &log // D-272, D-644: read which tests a name selector really ran
+		if len(model.GoRunPatterns(cmd)) > 0 {
+			cmd = traceGoTests(cmd)
 		}
 		aj = acceptanceJob(aj, [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}})
 		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
 		ev, err := runL0(ctx, env, aj)
 		if err != nil || ev.Name != model.EventCheckFail {
 			if err == nil && ev.Name == model.EventCheckPass {
-				if miss := missingTests(it.Command, log); len(miss) > 0 {
+				if flag, miss := model.Unmatched(it.Command, log); len(miss) > 0 {
 					ev.Name = model.EventCheckFail
 					ev.FailingTests = []string{"acceptance-" + it.ID}
 					ev.Mechanical = true
 					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\nexit 0, but %s\n"+
-						"A -run pattern that matches no test passes vacuously.\n%s",
-						it.ID, it.Command, noMatch("-run "+strings.Join(miss, ", "), miss), env.redact(log)))
+						"A %s pattern that matches no test passes vacuously.\n%s",
+						it.ID, it.Command, noMatch(flag+" "+strings.Join(miss, ", "), miss), flag, env.redact(log)))
 					return ev, nil
 				}
 				note = append(note, model.AcceptancePassNote(it.ID))

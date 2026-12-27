@@ -280,3 +280,20 @@ func TestDraftCheckAcceptanceCleanCheckout(t *testing.T) {
 		t.Errorf("the checkout %q is left behind", seen.dir)
 	}
 }
+
+// test:draft-check-acceptance-no-match-not-passes (D-644): on the base branch a
+// vitest -t selector normally matches nothing and exits 0; the draft check says
+// so instead of "passes", and keeps the draft ok.
+func TestDraftCheckAcceptanceNoMatchNotPasses(t *testing.T) {
+	f := newAccFake(t)
+	wiringHome(t, plainProjectTOML)
+	const cmd = "pnpm exec vitest run -t 'adds phantom'"
+	f.results[cmd] = accResult{out: "      Tests  4 skipped (4)\n"}
+	code, out, _ := f.check(t, accDraft(t, cmd))
+	if code != 0 || !strings.Contains(out, ": ok") {
+		t.Fatalf("code %d, stdout %q", code, out)
+	}
+	if !strings.Contains(out, "acceptance A1: matches no test yet on the base branch (-t adds phantom)") || strings.Contains(out, "A1: passes") {
+		t.Errorf("output: %q", out)
+	}
+}

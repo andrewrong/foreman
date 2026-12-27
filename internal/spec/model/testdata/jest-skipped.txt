@@ -1,0 +1,5 @@
+
+Test Suites: 2 skipped, 0 of 2 total
+Tests:       3 skipped, 3 total
+Snapshots:   0 total
+Ran all test suites with tests matching "nomatch".

@@ -1414,3 +1414,9 @@ decisions:
     enforced_by: "test:blueprint-budget-by-size；test:blueprint-budget-tier-cap-raises-once；test:blueprint-budget-part-switch；test:blueprint-budget-keeps-in-flight；test:blueprint-budget-turn-ask；test:blueprint-sized-requirement-budget；test:blueprint-turns-ask-counts-the-last-run；test:blueprint-cost-guard-counts-the-last-run"
     status: active
     # end D-642
+  - id: D-644
+    date: 2026-12-27
+    statement: "（任务 655；补充 D-272、D-302、D-420，只在文本里引用。事因：verify=command 验收项跑 vitest run ... -t '<名>' 时，没有任何测试匹配名字，vitest 把全部测试记为 skipped 并 exit 0，检查阶段判通过；jest 30 相同；playwright 的 -g 无匹配本来就 exit 1。实测版本 vitest 5.0.5、jest 30.5.2、@playwright/test 1.64.1。）① 按名字选测试的 vitest/jest 命令（-t、--testNamePattern，可带 =；直接运行或经 npx、pnpm、npm、yarn、mise 启动），若输出里的汇总行（Tests ...）都只有 skipped/todo，即没有执行任何测试，验收项判失败，失败类型与提示和 go -run 无匹配相同（mechanical）。② 读不懂的输出（没有汇总行，如 json/tap reporter 或被管道吞掉）不判失败，仍按退出码。一条命令里多次运行时，只有全部没有执行测试才判失败。经 package.json 脚本间接启动的（pnpm test -- -t）不识别。③ coder 上下文的 selects tests 行同样列出这些名字。④ draft check 在基线分支上遇到无匹配时写『还匹配不到任何测试』（英文输出 matches no test yet），不写 passes，不拒稿。"
+    enforced_by: "test:acceptance-js-selector-parse；test:acceptance-js-no-test-ran-output；test:acceptance-vacuous-selector-is-mechanical；test:blueprint-acceptance-vitest-no-match-reaches-coder；test:draft-check-acceptance-no-match-not-passes"
+    status: active
+    # end D-644

@@ -98,7 +98,7 @@ func (n *replayNarrowing) pytest(argv []string) []string {
 func (n *replayNarrowing) proves(res model.Event, out string) bool {
 	switch res.Name {
 	case model.EventCheckPass:
-		ran := ranTests(out)
+		ran := model.RanGoTests(out)
 		return !slices.ContainsFunc(n.tests, func(t string) bool {
 			return !ran[t] && !regexp.MustCompile(`(?m)::`+regexp.QuoteMeta(t)+`(\[|\s|$)`).MatchString(out)
 		})
