@@ -1,6 +1,9 @@
 package policy
 
 import (
+	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -24,5 +27,20 @@ func TestPolicyAlwaysDeniesSystemRoots(t *testing.T) {
 	in.ReadPaths = []string{roots[0]}
 	if _, err := New(in); err == nil {
 		t.Errorf("read path %s covering a system root accepted", roots[0])
+	}
+}
+
+// D-650: the shared system log and data directories are not readable.
+func TestPolicyDeniesSystemLogDirs(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("darwin directories")
+	}
+	in := base(t)
+	in.DenyRoots = nil
+	have := mustNew(t, in).DenyReadPaths()
+	for _, d := range []string{"/private/var/log", "/Library/Logs", "/opt/homebrew/var"} {
+		if real, err := filepath.EvalSymlinks(d); err == nil && !slices.Contains(have, real) {
+			t.Errorf("%s not in denyRead", d)
+		}
 	}
 }

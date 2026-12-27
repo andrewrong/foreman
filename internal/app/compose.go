@@ -135,7 +135,9 @@ type Config struct {
 	// ProdSecretDirs are the directories sessions may neither read nor write
 	// (D-335 PR-11): secrets_dir and the dsn_from.dir of every project.
 	ProdSecretDirs []string
-	Workers        int
+	// LoopbackAddrs are the addresses of live services no sandbox may reach (D-650).
+	LoopbackAddrs []string
+	Workers       int
 	// ModelQuotaFloorPct and ModelQuotaWarnPct are runtime.toml
 	// resources.model_quota_floor_percent / _warn_percent (RES-MODEL); 0 keeps
 	// the registry default.

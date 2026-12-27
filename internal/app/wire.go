@@ -187,7 +187,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
 	a.Engine.SetLog(cfg.Log)
-	if sh.launcher, err = (launch.Launcher{SrtPath: cfg.SrtPath, SrtSysvPath: cfg.SrtSysvPath, NodeDir: cfg.NodeDir, PassThrough: cfg.SrtPath == ""}).Resolve(); err != nil {
+	if sh.launcher, err = newLauncher(cfg); err != nil {
 		return err
 	}
 	if cfg.Harness != "scripted" && cfg.Harness != "claude" {

@@ -20,7 +20,9 @@ func SystemDenyRoots() []string {
 	case "darwin":
 		// tmp and var are symlinks into the system's private tree; the
 		// candidates are resolved below, as srt matches real paths.
-		cands = []string{"/Users", "/Volumes", "/tmp", "/var/folders", "/var/tmp"}
+		cands = []string{"/Users", "/Volumes", "/tmp", "/var/folders", "/var/tmp",
+			// D-650: service logs and old database files other programs left.
+			"/var/log", "/Library/Logs", "/opt/homebrew/var"}
 	default:
 		cands = []string{"/home", "/root", "/mnt", "/media", "/tmp", "/var/tmp"}
 	}
