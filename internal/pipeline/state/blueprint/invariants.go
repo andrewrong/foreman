@@ -134,7 +134,7 @@ func inv7(prev Machine, out Outcome) error {
 	if out.To == HoldTurns && prev.State != HoldTurns && m.Turns < m.TurnCeiling {
 		return violation("inv7", "hold_turns at %d turns, ceiling %d", m.Turns, m.TurnCeiling)
 	}
-	if m.TurnCeiling < TurnCeilingMin || m.TurnCeiling < prev.TurnCeiling {
+	if m.TurnCeiling < BudgetOf(0).Turns || m.TurnCeiling < prev.TurnCeiling {
 		return violation("inv7", "turn ceiling %d (was %d)", m.TurnCeiling, prev.TurnCeiling)
 	}
 	return nil

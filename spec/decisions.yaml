@@ -1401,3 +1401,10 @@ decisions:
     enforced_by: "test:resumed-run-records-own-cost；test:session-usage-carries-cpu；test:run-end-stores-session-cpu；test:cmd-times-totals-not-cut；test:cmd-kind；test:exit-counts-grandchild-cpu；test:runs-time-cost-and-cpu"
     status: active
     # end D-641
+  - id: D-642
+    date: 2026-12-27
+    amends: D-283
+    statement: "（任务 653；owner 批准；需求的累计回合上限与费用上限按估计规模分档，不再是一个全局常数。修订 D-283 里“初始上限（5 美元）”的说法：提高步长固定为 5 美元；补充 D-223、D-299、D-593（它们本身是 amends 条目或已被 amends，F8，故只在文本里引用））D-642：① 分档按存库 spec 的 sizing.est_lines，只有一张表（blueprint.BudgetOf）：小于 200、缺失或为 0 → 100 回合、5 美元；200 至 399 → 150 回合、8 美元；400 及以上 → 250 回合、15 美元。不新增配置键。② 分档只决定起点上限（B01 draft_valid，effect set_budget）；到限后的行为不变：费用首次超限自动提高一次（max(当前上限, 累计) + 5 美元），之后问 owner；回合到限问 owner；owner 继续仍 +100 回合；单会话回合上限不变。③ 需求包：每个部分开始时按它自己的 est_lines 取档；回合上限 = max(旧上限, 已用回合 + 该档回合)，费用上限 = 已花费用 + 该档费用（预算按部分重置，D-593）。④ 在途需求不下调：已存的上限与已做过的提高保持原值，不按新分档回填，下一次部分切换起用新分档。机器记下起点费用档（base_cap），超过它才算提高过。⑤ 随会话结束的事件先记本次 Run 的行与费用、再做转移（同一事务，被拒则一起回滚），所以 hold_turns 询问、交接文字和费用守卫看到的累计都包含刚结束的这次 Run，且只计一次。"
+    enforced_by: "test:blueprint-budget-by-size；test:blueprint-budget-tier-cap-raises-once；test:blueprint-budget-part-switch；test:blueprint-budget-keeps-in-flight；test:blueprint-budget-turn-ask；test:blueprint-sized-requirement-budget；test:blueprint-turns-ask-counts-the-last-run；test:blueprint-cost-guard-counts-the-last-run"
+    status: active
+    # end D-642

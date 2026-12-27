@@ -58,6 +58,21 @@ func (b *Blueprint) Apply(ctx context.Context, reqID string, ev blueprint.Event)
 	return out, err
 }
 
+// ApplyRun is the transition a finished run ends with: book, the run's row and
+// its cost, lands first in the same transaction, so the cost guard, the asks and
+// the notices count that run (D-642). A refused event rolls both back.
+func (b *Blueprint) ApplyRun(ctx context.Context, reqID string, ev blueprint.Event, book func(tx *sql.Tx) error) (blueprint.Outcome, error) {
+	var out blueprint.Outcome
+	err := b.DB.Write(ctx, func(tx *sql.Tx) (e error) {
+		if e = book(tx); e != nil {
+			return e
+		}
+		out, e = b.applyTx(ctx, tx, reqID, ev)
+		return e
+	})
+	return out, err
+}
+
 // ApplyWith is Apply plus work that must land with the transition or not at
 // all: with runs inside the same transaction, after the row was taken (D-233:
 // a crash cannot leave the transition applied and its run still open).
@@ -77,17 +92,7 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 	if err != nil {
 		return blueprint.Outcome{}, err
 	}
-	// A hand-off records the branch head of that moment (B97/B101 compare the
-	// owner's retry with it); events that carry none (needs_action, ci and
-	// merge errors) would store an empty head and every retry would read as
-	// "moved" (task 334). Best effort: an unreadable head stays empty.
-	if ev.Head == "" && b.Head != nil && !strings.HasPrefix(ev.Name, "owner_") {
-		if head, herr := b.Head(ctx, reqID); herr == nil {
-			ev.Head = head
-		}
-	}
-	ev.Release = b.Release
-	if ev.SharedWith, err = sharedHandoff(ctx, tx, reqID, ev); err != nil {
+	if ev, err = b.completeEvent(ctx, tx, reqID, ev, before.PartIdx); err != nil {
 		return blueprint.Outcome{}, err
 	}
 	prevEntered, err := enteredAt(ctx, tx, reqID)
@@ -296,8 +301,8 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 			options: []map[string]string{opt("grant", "批准合并", "按当前分支 head 放行"), drop}, recommended: "grant"}
 	case "turns":
 		return holdAsk{h: "H5", what: fmt.Sprintf("coder 已用 %d 回合，达到上限 %d；修复轮 %d/%d，累计费用 $%.2f。", m.Turns, m.TurnCeiling, m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
-			changes: fmt.Sprintf("选继续再放 %d 回合；选放弃则需求结束（需求偏大时可放弃后拆分重提）", blueprint.TurnCeilingMin),
-			options: []map[string]string{opt("resume", fmt.Sprintf("再给 %d 回合", blueprint.TurnCeilingMin), "同一会话接着做"), drop}, recommended: "resume"}
+			changes: fmt.Sprintf("选继续再放 %d 回合；选放弃则需求结束（需求偏大时可放弃后拆分重提）", blueprint.TurnStep),
+			options: []map[string]string{opt("resume", fmt.Sprintf("再给 %d 回合", blueprint.TurnStep), "同一会话接着做"), drop}, recommended: "resume"}
 	}
 	return holdAsk{h: "H5", what: fmt.Sprintf("需求在 %s 状态等待决定（修复轮 %d/%d，累计费用 $%.2f）。", m.Hold, m.RepairRounds, blueprint.RepairCap, m.CostTotal()),
 		changes: "你回答之前不会有变化",
