@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -25,7 +26,7 @@ const (
 
 const (
 	modeKey = "model_tier"      // meta: the mode the owner set; absent means auto
-	autoKey = "model_tier_auto" // meta: the tier auto chose at the last launch
+	autoKey = "model_tier_auto" // meta: in auto, the tier of the last session started
 
 	// auto enters high when each window has at least autoEnterPct percent left
 	// and no less than the percentage of the window still to come; it stays
@@ -57,45 +58,80 @@ func ReadTier(ctx context.Context, tx *sql.Tx, now time.Time, windows []ModelWin
 	return TierState{Mode: ModeAuto, Tier: tier, Reason: reason}, nil
 }
 
-// autoTier compares what is left of each Claude window with the time left until
-// its reset; the worst account counts, and a window without a current reading
-// makes the tier normal.
+// autoTier compares what is left of each window of each Claude account with the
+// time left until its reset. An account without a current reading of a window
+// makes the tier normal, and every account in the way is named.
 func autoTier(now time.Time, windows []ModelWindow, wasHigh bool) (string, string) {
+	var accounts []string
+	for _, w := range windows {
+		if w.Harness == "claude" && !slices.Contains(accounts, w.Account) {
+			accounts = append(accounts, w.Account)
+		}
+	}
+	slices.Sort(accounts)
+	if len(accounts) == 0 {
+		accounts = []string{""} // no reading at all: every window is missing
+	}
 	tier := TierHigh
 	var reasons []string
-	for _, win := range []struct {
-		name string
-		span time.Duration
-	}{{"5h", 5 * time.Hour}, {"7d", 7 * 24 * time.Hour}} {
-		found, ok, why := false, true, ""
+	for _, win := range []tierWindow{{"5h", 5 * time.Hour}, {"7d", 7 * 24 * time.Hour}} {
+		var low string
+		var fails []string
 		lowest := int64(101)
-		for _, w := range windows {
-			if w.Harness != "claude" || w.Window != win.name || now.Sub(w.MeasuredAt) > StaleAfter || !w.ResetsAt.After(now) {
-				continue
+		for _, account := range accounts {
+			left, ok, why := win.read(now, windows, account, wasHigh)
+			if len(accounts) > 1 {
+				why = "账号 " + account + " " + why
 			}
-			left := 100 - w.UsedPct
-			if w.Status == "rejected" {
-				left = 0
-			}
-			toCome := int64(w.ResetsAt.Sub(now) * 100 / win.span)
-			enough := left >= autoEnterPct && left >= toCome
-			if wasHigh {
-				enough = left >= autoStayPct && left >= toCome-autoStayLag
-			}
-			found, ok = true, ok && enough
-			if left < lowest {
-				lowest, why = left, fmt.Sprintf("%s 剩余 %d%%，距重置还有 %s", win.name, max(left, 0), until(w.ResetsAt.Sub(now)))
+			switch {
+			case !ok:
+				fails = append(fails, why)
+			case left < lowest:
+				lowest, low = left, why
 			}
 		}
-		if !found {
-			ok, why = false, win.name+" 额度读数缺失或过期"
-		}
-		if !ok {
+		if len(fails) > 0 {
 			tier = TierNormal
+			reasons = append(reasons, fails...)
+		} else {
+			reasons = append(reasons, low)
 		}
-		reasons = append(reasons, why)
 	}
 	return tier, strings.Join(reasons, "；")
+}
+
+// tierWindow is one quota window auto looks at.
+type tierWindow struct {
+	name string
+	span time.Duration
+}
+
+// read is the worst current reading of the window for account: the percentage
+// left, whether it is enough for high, and the words for it.
+func (t tierWindow) read(now time.Time, windows []ModelWindow, account string, wasHigh bool) (left int64, enough bool, why string) {
+	found := false
+	for _, w := range windows {
+		if w.Harness != "claude" || w.Account != account || w.Window != t.name || now.Sub(w.MeasuredAt) > StaleAfter || !w.ResetsAt.After(now) {
+			continue
+		}
+		l := 100 - w.UsedPct
+		if w.Status == "rejected" {
+			l = 0
+		}
+		if found && l >= left {
+			continue
+		}
+		toCome := int64(w.ResetsAt.Sub(now) * 100 / t.span)
+		found, left, enough = true, l, l >= autoEnterPct && l >= toCome
+		if wasHigh {
+			enough = l >= autoStayPct && l >= toCome-autoStayLag
+		}
+		why = fmt.Sprintf("%s 剩余 %d%%，距重置还有 %s", t.name, max(l, 0), until(w.ResetsAt.Sub(now)))
+	}
+	if !found {
+		why = t.name + " 额度读数缺失或过期"
+	}
+	return left, enough, why
 }
 
 func until(d time.Duration) string {
@@ -120,16 +156,22 @@ type txWriter interface {
 	Write(ctx context.Context, fn func(*sql.Tx) error) error
 }
 
-// TierAtLaunch gives the tier a session starting now runs in, and remembers
-// what auto chose, which is the hysteresis of its next choice.
-func TierAtLaunch(now func() time.Time, windows func() []ModelWindow) func(context.Context, *sql.Tx) (string, error) {
+// TierNow gives the tier a session starting now runs in. It records nothing.
+func TierNow(now func() time.Time, windows func() []ModelWindow) func(context.Context, *sql.Tx) (string, error) {
 	return func(ctx context.Context, tx *sql.Tx) (string, error) {
 		s, err := ReadTier(ctx, tx, now(), windows())
-		if err != nil || s.Mode != ModeAuto {
-			return s.Tier, err
-		}
-		return s.Tier, setMeta(ctx, tx, autoKey, s.Tier)
+		return s.Tier, err
 	}
+}
+
+// TierStarted remembers, in auto, the tier of a session that started: the
+// hysteresis of the next choice.
+func TierStarted(ctx context.Context, tx *sql.Tx, tier string) error {
+	mode, err := metaValue(ctx, tx, modeKey)
+	if err != nil || mode == ModeHigh || mode == ModeNormal {
+		return err
+	}
+	return setMeta(ctx, tx, autoKey, tier)
 }
 
 // TierCommand sets the mode, or with an empty mode only reads it, and returns

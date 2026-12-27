@@ -2,20 +2,24 @@ package blueprint
 
 import "testing"
 
-// D-651: a dispatch that runs the coder on Opus doubles the current budget's
-// cap, once.
+// D-651: a coder session that starts on Opus doubles the current budget's cap,
+// once.
 
-func opus(e *Event) { e.OpusCoder = true }
+// opusStarted dispatches and then records that the session started on Opus.
+func (r *run) opusStarted(opts ...func(*Event)) {
+	r.dispatch(opts...)
+	r.m.Launched("opus", "high", true)
+}
 
 func TestBlueprintOpusCapWidenedOnce(t *testing.T) {
 	r := newRun(t)
-	r.dispatch(opus)
+	r.opusStarted()
 	if r.m.CostCap != 10 || r.m.Raised() {
 		t.Fatalf("cap %v raised %v, want 10 and not raised", r.m.CostCap, r.m.Raised())
 	}
 	r.toChecking()
 	r.do("check_fail", func(e *Event) { e.Signature = "a" })
-	r.dispatch(opus)
+	r.opusStarted()
 	if r.m.CostCap != 10 {
 		t.Fatalf("cap %v after a second Opus round, want 10", r.m.CostCap)
 	}
@@ -25,7 +29,7 @@ func TestBlueprintOpusCapWidenedOnce(t *testing.T) {
 func TestBlueprintOpusCapLeavesRaisedCap(t *testing.T) {
 	r := newRun(t)
 	r.m.CostCap, r.m.CostRaises = 10, 1
-	r.dispatch(opus)
+	r.opusStarted()
 	if r.m.CostCap != 10 {
 		t.Fatalf("cap %v, want the raised 10", r.m.CostCap)
 	}
@@ -35,7 +39,7 @@ func TestBlueprintOpusCapLeavesRaisedCap(t *testing.T) {
 func TestBlueprintOpusCapAtOrBelowSpend(t *testing.T) {
 	r := newRun(t)
 	r.m.CostByRole["coder"] = 12
-	r.dispatch(opus)
+	r.opusStarted()
 	if r.m.CostCap != 17 || r.m.OpusCap {
 		t.Fatalf("cap %v opus %v, want the automatic raise to 17 only", r.m.CostCap, r.m.OpusCap)
 	}
@@ -46,7 +50,7 @@ func TestBlueprintOpusCapAtOrBelowSpend(t *testing.T) {
 func TestBlueprintOpusCapPerPart(t *testing.T) {
 	r := &run{t: t, m: New()}
 	r.do("draft_valid", func(e *Event) { e.Branch, e.Parts = "br", 2 })
-	r.dispatch(opus)
+	r.opusStarted()
 	r.m.CostByRole["coder"] = 3
 	r.toChecking()
 	r.do("check_pass")
@@ -54,7 +58,7 @@ func TestBlueprintOpusCapPerPart(t *testing.T) {
 	if r.m.CostCap != 11 || r.m.OpusCap {
 		t.Fatalf("part 2 starts with cap %v opus %v, want 3+8 and unwidened", r.m.CostCap, r.m.OpusCap)
 	}
-	r.dispatch(func(e *Event) { e.SessionID, e.OpusCoder = "part-2", true })
+	r.opusStarted(func(e *Event) { e.SessionID = "part-2" })
 	if r.m.CostCap != 19 {
 		t.Fatalf("part 2 cap %v, want 3+2*8", r.m.CostCap)
 	}

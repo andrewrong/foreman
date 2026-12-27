@@ -1960,7 +1960,13 @@ tests:
 - {"name":"test:tier-applies-to-sessions-not-started","covers":["D-651"]}
 - {"name":"test:tier-auto","covers":["D-651"]}
 - {"name":"test:tier-auto-hysteresis","covers":["D-651"]}
+- {"name":"test:tier-auto-needs-every-account","covers":["D-651"]}
+- {"name":"test:tier-cap-follows-the-launched-session","covers":["D-651"]}
+- {"name":"test:tier-hysteresis-follows-started-sessions","covers":["D-651"]}
+- {"name":"test:tier-leaves-a-launched-run-alone","covers":["D-651"]}
 - {"name":"test:tier-mode-survives-restart","covers":["D-651"]}
+- {"name":"test:tier-retry-keeps-the-session-model","covers":["D-651"]}
+- {"name":"test:tier-session-start-recorded-once","covers":["D-651"]}
 - {"name":"test:tmp-gauge-reads-root","covers":["D-569"]}
 - {"name":"test:tmp-gocache-alert-uses-effective-cap","covers":["D-629"]}
 - {"name":"test:tmp-gocache-keeps-refreshed-entry","covers":["D-575"]}

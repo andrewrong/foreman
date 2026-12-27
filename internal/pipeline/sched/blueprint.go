@@ -3,6 +3,8 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -32,6 +34,13 @@ func (h BPHost) Serves(id string) bool                { return h.s.pj(id) != nil
 func (h BPHost) Model(role string) string             { return h.s.d.Models[role] }
 func (h BPHost) Dir(runID string) string              { return h.s.runDir(runID) }
 func (h BPHost) Finished(runID, outcome string) error { return h.s.removeRunFiles(runID, outcome) }
+
+// Launched reports whether the run's process was started (its launch lock is
+// there), its pid read or not.
+func (h BPHost) Launched(runID string) bool {
+	_, err := os.Stat(filepath.Join(h.s.runDir(runID), recover.LockFileName))
+	return err == nil
+}
 func (h BPHost) Release(ctx context.Context, id string) error {
 	return h.s.settle(ctx, h.s.takeLease(id+"/S1"))
 }

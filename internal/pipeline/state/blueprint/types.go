@@ -134,7 +134,16 @@ type Machine struct {
 	CostBase        float64            `json:"cost_base,omitempty"`    // D-593: the spend when the current part began; its cap starts there
 	BaseCap         float64            `json:"base_cap,omitempty"`     // D-642: the cap the current budget started with; a higher one was raised
 	OpusCap         bool               `json:"opus_cap,omitempty"`     // D-651: the current budget was widened for Opus coding
+	Started         Started            `json:"started,omitzero"`       // D-651: what the last started coder session runs on
 	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
+}
+
+// Started is the coder session a process was last started for, with the model
+// and tier it was started on.
+type Started struct {
+	Session string `json:"session"`
+	Model   string `json:"model"`
+	Tier    string `json:"tier"`
 }
 
 // Event is one event with the facts the guards need.
@@ -162,7 +171,6 @@ type Event struct {
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, read by Decide only to tell whether two infra errors are the same one (D-368)
 	Release      string        // the foreman release applying the event (D-368)
 	EstLines     int           // draft_valid and a part switch: the estimate of the work that starts (D-642)
-	OpusCoder    bool          // dispatch: the high tier runs this coder session on Opus (D-651)
 	Parts        int           // draft_valid: the number of parts of a requirement bundle (D-593), 0 for an ordinary one
 	SharedWith   string        // check_fail: another requirement whose open hand-off carries the same signature (D-382)
 }

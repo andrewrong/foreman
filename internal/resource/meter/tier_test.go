@@ -50,13 +50,12 @@ func (w *tierWorld) command(mode string) string {
 	return line
 }
 
-// launch is what a session starting now gets.
+// launch starts a session now and returns the tier it got.
 func (w *tierWorld) launch() (tier string) {
 	w.t.Helper()
-	at := TierAtLaunch(w.clk.Now, w.quota)
-	if err := w.stores.Work.Write(context.Background(), func(tx *sql.Tx) (err error) {
-		tier, err = at(context.Background(), tx)
-		return err
+	tier = w.peek()
+	if err := w.stores.Work.Write(context.Background(), func(tx *sql.Tx) error {
+		return TierStarted(context.Background(), tx, tier)
 	}); err != nil {
 		w.t.Fatal(err)
 	}
@@ -95,6 +94,71 @@ func TestTierAuto(t *testing.T) {
 			}
 		})
 	}
+}
+
+// test:tier-auto-needs-every-account (D-651): with several accounts, one
+// without a current reading means normal, and the line names each account that
+// is in the way.
+func TestTierAutoNeedsEveryAccount(t *testing.T) {
+	const d = 24 * time.Hour
+	other := func(window string, used int64, at time.Duration) ModelWindow {
+		w := win(window, used, time.Hour, at)
+		w.Account = "b"
+		return w
+	}
+	for name, c := range map[string]struct {
+		second []ModelWindow
+		want   []string
+	}{
+		"one window stale":   {[]ModelWindow{other("5h", 10, -31*time.Minute), other("7d", 10, 0)}, []string{"账号 b 5h 额度读数缺失或过期"}},
+		"one window missing": {[]ModelWindow{other("5h", 10, 0)}, []string{"账号 b 7d 额度读数缺失或过期"}},
+		"both tight":         {[]ModelWindow{other("5h", 95, 0), other("7d", 90, 0)}, []string{"账号 b 5h 剩余 5%", "账号 b 7d 剩余 10%", "账号 default 5h 剩余 4%"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newTierWorld(t)
+			w.readings(90, time.Hour, 80, 3*d)
+			if name == "both tight" {
+				w.readings(4, time.Hour, 80, 3*d)
+			}
+			w.windows = append(w.windows, c.second...)
+			line := w.command("")
+			if got := w.launch(); got != TierNormal {
+				t.Errorf("tier %s, want normal (%s)", got, line)
+			}
+			for _, want := range c.want {
+				if !strings.Contains(line, want) {
+					t.Errorf("line %q does not name %q", line, want)
+				}
+			}
+		})
+	}
+}
+
+// test:tier-hysteresis-follows-started-sessions (D-651): only a session that
+// started is remembered; asking for the tier is not.
+func TestTierHysteresisFollowsStartedSessions(t *testing.T) {
+	w := newTierWorld(t)
+	w.readings(90, time.Hour, 80, 72*time.Hour)
+	if got := w.peek(); got != TierHigh {
+		t.Fatalf("ample: tier %s", got)
+	}
+	w.readings(25, time.Hour, 80, 72*time.Hour)
+	if got := w.peek(); got != TierNormal {
+		t.Errorf("between the thresholds with no session started: tier %s, want normal", got)
+	}
+}
+
+// peek is the tier a run row is created with; no session started.
+func (w *tierWorld) peek() (tier string) {
+	w.t.Helper()
+	at := TierNow(w.clk.Now, w.quota)
+	if err := w.stores.Work.Write(context.Background(), func(tx *sql.Tx) (err error) {
+		tier, err = at(context.Background(), tx)
+		return err
+	}); err != nil {
+		w.t.Fatal(err)
+	}
+	return tier
 }
 
 // Between the two thresholds auto keeps what it chose at the last launch; an

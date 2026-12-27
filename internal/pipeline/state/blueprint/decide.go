@@ -187,9 +187,6 @@ func match(m Machine, ev Event) *Row {
 // table does not list in m's state and guards returns ErrNotApplicable with the
 // zero Outcome (nothing is written, no counter is consumed).
 func Decide(m Machine, ev Event) (Outcome, error) {
-	if ev.Name == "dispatch" && ev.OpusCoder {
-		m.widenForOpus() // before the match: the cost guard sees the widened cap
-	}
 	row := match(m, ev)
 	if row == nil {
 		return Outcome{}, ErrNotApplicable

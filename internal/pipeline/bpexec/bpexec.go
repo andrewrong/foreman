@@ -46,6 +46,8 @@ type Host interface {
 	Exec(ctx context.Context, reqID, runID, state string) (*model.Event, error)
 	Model(role string) string
 	Dir(runID string) string
+	// Launched reports whether the run's process was started.
+	Launched(runID string) bool
 	// Finished cleans up an ended run: its directory goes, the evidence of a
 	// failed run is kept first (D-086, D-108).
 	Finished(runID, outcome string) error
@@ -60,8 +62,11 @@ type Exec struct {
 	// Harness is the harness name recorded on the runs of the model roles.
 	Harness string
 	// Tier gives the model tier of a session starting now (D-651,
-	// meter.TierAtLaunch); nil is the normal tier.
+	// meter.TierNow); nil is the normal tier.
 	Tier func(context.Context, *sql.Tx) (string, error)
+	// TierStarted records the tier of a session whose process started
+	// (meter.TierStarted); nil records nothing.
+	TierStarted func(context.Context, *sql.Tx, string) error
 	// MaxTurns is the turn limit the coder session really runs with.
 	MaxTurns int
 	// Sessions keeps coder transcripts so the same session line resumes
@@ -236,7 +241,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	if !ok {
 		return false, nil // a hold or a hand-off: only the owner (or the deadline) moves it
 	}
-	runID, mdl, err := e.openRun(ctx, id, role, v)
+	runID, mdl, started, err := e.openRun(ctx, id, role, v)
 	if err != nil {
 		return false, err
 	}
@@ -251,6 +256,9 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		}
 	}
 	ev, err := e.Host.Exec(ctx, id, runID, m.State)
+	if cerr := e.commitLaunch(ctx, id, runID, role, v, started); cerr != nil {
+		return false, cerr
+	}
 	lost := modelRun && ev != nil && err == nil && resumeLost(dir)
 	if lost {
 		// The harness could not find the transcript: forget it so the next run
@@ -279,13 +287,6 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 // dispatch asks for the coder slot once the prerequisites merged and sends
 // dispatch; a slot that ends up unused goes back at once.
 func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
-	var l launch
-	if err := e.DB.Write(ctx, func(tx *sql.Tx) (err error) {
-		l, err = e.launch(ctx, tx, "coder", v)
-		return err
-	}); err != nil {
-		return false, err
-	}
 	var err error
 	ok := false
 	if v.deps {
@@ -293,8 +294,7 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 			return false, err
 		}
 	}
-	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m),
-		OpusCoder: l.tier == tierHigh && l.model == "opus"})
+	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m)})
 	if ok && (err != nil || out.To != blueprint.Coding) {
 		// held back (cost cap), waiting, or the transition failed: the slot is not used
 		if rerr := e.Host.Release(ctx, id); rerr != nil {
@@ -499,20 +499,21 @@ func reasonLog(tail string) string {
 	return tail
 }
 
-// openRun returns the open run of role and the model it runs with, creating the
-// run when there is none (the first entry to the state, or a restart that lost
-// the stage's in-memory work). A run that has not started yet takes the tier in
-// effect now; a running one keeps what it was started with (D-651).
-func (e *Exec) openRun(ctx context.Context, reqID, role string, v view) (id, mdl string, err error) {
+// openRun returns the open run of role, the model it runs with and whether its
+// pid is recorded, creating the run when there is none (the first entry to the
+// state, or a restart that lost the stage's in-memory work). A run whose process
+// was not launched takes the tier in effect now; a launched one keeps what it
+// was started with (D-651).
+func (e *Exec) openRun(ctx context.Context, reqID, role string, v view) (id, mdl string, started bool, err error) {
 	err = e.DB.Write(ctx, func(tx *sql.Tx) error {
 		var status string
-		err := tx.QueryRowContext(ctx, `SELECT id, status, COALESCE(model, '') FROM runs WHERE req_id = ? AND role = ? AND step_id IS NULL AND status IN ('pending', 'running')`, reqID, role).Scan(&id, &status, &mdl)
+		err := tx.QueryRowContext(ctx, `SELECT id, status, COALESCE(model, ''), pid IS NOT NULL FROM runs WHERE req_id = ? AND role = ? AND step_id IS NULL AND status IN ('pending', 'running')`, reqID, role).Scan(&id, &status, &mdl, &started)
 		found := err == nil
 		if err != nil && err != sql.ErrNoRows {
 			return err
 		}
 		model := role == "coder" || role == "reviewer"
-		if found && (!model || status == "running") {
+		if found && (!model || status == "running" || e.Host.Launched(id)) {
 			return nil
 		}
 		var l launch
@@ -537,7 +538,7 @@ func (e *Exec) openRun(ctx context.Context, reqID, role string, v view) (id, mdl
 			id, reqID, role, nullIf(l.model), nullIf(l.tier), reqID, harness, e.Host.Dir(id), e.Clock.Now().UTC().Format(rows.TimeLayout))
 		return err
 	})
-	return id, mdl, err
+	return id, mdl, started, err
 }
 
 func nullIf(s string) any {

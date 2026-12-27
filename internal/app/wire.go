@@ -249,7 +249,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	life := a.Sched.Drafts().Blueprint()
 	life.Release = cmp.Or(cfg.Release, failure.Version()) // D-368
-	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: life, Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, Tier: meter.TierAtLaunch(cfg.Clock.Now, a.Meters.ModelWindows), CheckLast: toolver.TitleMarker, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: life, Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, Tier: meter.TierNow(cfg.Clock.Now, a.Meters.ModelWindows), TierStarted: meter.TierStarted, CheckLast: toolver.TitleMarker, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}

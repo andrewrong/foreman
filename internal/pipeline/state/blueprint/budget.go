@@ -34,12 +34,14 @@ func (m Machine) baseCap() float64 {
 // cap allows the same amount of work (D-651).
 const opusCapFactor = 2.0
 
-// widenForOpus raises the current budget's cap once when a dispatch runs the
-// coder on Opus. A cap already raised stays as it is, and so does one the raise
-// would still leave at or below the spend (inv8).
-func (m *Machine) widenForOpus() {
+// Launched records that a process of the active coder session started on model
+// in tier: the session keeps both (D-651). Opus in the high tier (opus) widens
+// the current budget's cap once; a cap already raised stays as it is, and so
+// does one the raise would still leave at or below the spend (inv8).
+func (m *Machine) Launched(model, tier string, opus bool) {
+	m.Started = Started{Session: m.Active, Model: model, Tier: tier}
 	bonus := (opusCapFactor - 1) * m.baseCap()
-	if m.OpusCap || m.Raised() || m.CostCap+bonus <= m.CostTotal() {
+	if !opus || m.OpusCap || m.Raised() || m.CostCap+bonus <= m.CostTotal() {
 		return
 	}
 	m.CostCap, m.BaseCap, m.OpusCap = m.CostCap+bonus, opusCapFactor*m.baseCap(), true
