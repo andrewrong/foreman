@@ -93,7 +93,15 @@ func (h BPHost) Exec(ctx context.Context, id, runID, state string) (*model.Event
 		}
 		st.Deadline, _ = time.Parse(rw.TimeLayout, due)
 	}
-	out := h.s.execute(ctx, st, req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
+	// The session starts with what the run row recorded (D-651): the model of
+	// its tier, and medium effort for a high-tier review.
+	run := runRow{ID: runID}
+	if err := h.s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(model, ''), CASE WHEN role = 'reviewer' AND tier = 'high' THEN 'medium' ELSE '' END FROM runs WHERE id = ?`, runID).Scan(&run.Model, &run.Effort)
+	}); err != nil {
+		return nil, err
+	}
+	out := h.s.execute(ctx, st, req, run)
 	return out.Event, out.Err
 }
 

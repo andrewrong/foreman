@@ -187,6 +187,9 @@ func match(m Machine, ev Event) *Row {
 // table does not list in m's state and guards returns ErrNotApplicable with the
 // zero Outcome (nothing is written, no counter is consumed).
 func Decide(m Machine, ev Event) (Outcome, error) {
+	if ev.Name == "dispatch" && ev.OpusCoder {
+		m.widenForOpus() // before the match: the cost guard sees the widened cap
+	}
 	row := match(m, ev)
 	if row == nil {
 		return Outcome{}, ErrNotApplicable
@@ -331,6 +334,9 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		}
 	case e == "set_budget": // D-642: the tier's start, never below what is stored
 		b := BudgetOf(ev.EstLines)
+		if n.OpusCap {
+			b.CostUSD *= opusCapFactor
+		}
 		n.TurnCeiling = max(n.TurnCeiling, b.Turns)
 		n.CostCap, n.BaseCap = max(n.CostCap, b.CostUSD), b.CostUSD
 	case e == "add_turn_ceiling":
@@ -344,7 +350,7 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		n.InfraKey, n.InfraSame, n.ResumedFault = "", 0, ""
 		n.CostBase = old.CostTotal()
 		b := BudgetOf(ev.EstLines)
-		n.CostCap, n.BaseCap, n.CostRaises = n.CostBase+b.CostUSD, b.CostUSD, 0
+		n.CostCap, n.BaseCap, n.CostRaises, n.OpusCap = n.CostBase+b.CostUSD, b.CostUSD, 0, false
 		n.TurnCeiling = max(old.TurnCeiling, old.Turns+b.Turns)
 	case e == "drop_requirement":
 		n.DropReason = strings.TrimSpace(ev.Reason)

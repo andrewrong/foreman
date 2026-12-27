@@ -123,7 +123,7 @@ func RunChild(env func(string) string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "scripted: transcript: %v\n", err)
 		return 3
 	}
-	c.line(map[string]any{"type": "system", "subtype": "init", "session_id": sid, "model": c.model(), "tools": []string{}})
+	c.line(map[string]any{"type": "system", "subtype": "init", "session_id": sid, "model": c.model(), "effort": c.env(EnvEffort), "tools": []string{}})
 	finished := false
 	for i, a := range sc.Actions {
 		code, stop, err := c.do(a)

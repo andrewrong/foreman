@@ -88,6 +88,7 @@ type MergeBack struct {
 // SessionJob is one Run of a session stage (code, review).
 type SessionJob struct {
 	RunID, StepID, Role, Model, RunDir, SessionRepo string
+	Effort                                          string // overrides the role's configured effort (D-651)
 	Acceptance                                      []string
 	Brief                                           Brief
 	Lease                                           *gate.Lease

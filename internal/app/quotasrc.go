@@ -11,11 +11,6 @@ import (
 	"github.com/andrewrong/foreman/internal/resource/meter"
 )
 
-// quotaStaleAfter is how old a model quota reading may be before the status
-// marks it stale (D-521): readings come from whichever window last rendered
-// its statusLine, so a quiet half hour is normal, not a fault.
-const quotaStaleAfter = 30 * time.Minute
-
 // quotaDropLogEvery is how often one (source, window, reason) drop is logged
 // (D-527): windows forward every 60s, so an unthrottled drop would fill the log.
 const quotaDropLogEvery = 30 * time.Minute

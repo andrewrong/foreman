@@ -59,6 +59,9 @@ type Exec struct {
 	Host  Host
 	// Harness is the harness name recorded on the runs of the model roles.
 	Harness string
+	// Tier gives the model tier of a session starting now (D-651,
+	// meter.TierAtLaunch); nil is the normal tier.
+	Tier func(context.Context, *sql.Tx) (string, error)
 	// MaxTurns is the turn limit the coder session really runs with.
 	MaxTurns int
 	// Sessions keeps coder transcripts so the same session line resumes
@@ -177,6 +180,9 @@ type view struct {
 	deps   bool      // every prerequisite merged
 	gone   bool      // some prerequisite will never merge
 	due    time.Time // bp.due_at: when the wait bound of the state ends; zero when none
+	// estLines is the estimate of the work being built, the bundle part's when
+	// there is one; 0 without an estimate.
+	estLines int
 }
 
 func (e *Exec) load(ctx context.Context, id string) (v view, err error) {
@@ -186,7 +192,9 @@ func (e *Exec) load(ctx context.Context, id string) (v view, err error) {
 			return e
 		}
 		var due string
-		if e = tx.QueryRowContext(ctx, `SELECT branch, COALESCE(json_extract(bp, '$.due_at'), ''), COALESCE(json_array_length(spec, '$.parts'), 0) FROM requirements WHERE id = ?`, id).Scan(&v.branch, &due, &v.parts); e != nil {
+		if e = tx.QueryRowContext(ctx, `SELECT branch, COALESCE(json_extract(bp, '$.due_at'), ''), COALESCE(json_array_length(spec, '$.parts'), 0),
+			COALESCE(json_extract(spec, '$.parts[' || COALESCE(json_extract(bp, '$.part_idx'), 0) || '].sizing.est_lines'), json_extract(spec, '$.sizing.est_lines'), 0)
+			FROM requirements WHERE id = ?`, id).Scan(&v.branch, &due, &v.parts, &v.estLines); e != nil {
 			return e
 		}
 		v.due, _ = time.Parse(rows.TimeLayout, due)
@@ -228,7 +236,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	if !ok {
 		return false, nil // a hold or a hand-off: only the owner (or the deadline) moves it
 	}
-	runID, err := e.openRun(ctx, id, role)
+	runID, mdl, err := e.openRun(ctx, id, role, v)
 	if err != nil {
 		return false, err
 	}
@@ -237,7 +245,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	modelRun := role == "coder"
 	if modelRun {
 		if _, err := os.Stat(filepath.Join(dir, "stdout.log")); err != nil { // not started yet
-			if _, err := e.Sessions.Restore(dir, id, session, e.sessionRepo(ctx, id), e.Host.Model(role)); err != nil {
+			if _, err := e.Sessions.Restore(dir, id, session, e.sessionRepo(ctx, id), mdl); err != nil {
 				return false, err
 			}
 		}
@@ -247,7 +255,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 	if lost {
 		// The harness could not find the transcript: forget it so the next run
 		// starts fresh. This is the environment's fault, not a bad result.
-		e.Sessions.Forget(id, session, e.Host.Model(role))
+		e.Sessions.Forget(id, session, mdl)
 		why := "resume failed: no conversation found"
 		var usage model.Usage
 		if ev != nil {
@@ -255,7 +263,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		}
 		return true, e.endWithoutEvent(ctx, id, runID, role, model.Event{Name: model.EventInfra, Detail: why, Note: why, Usage: usage})
 	} else if modelRun {
-		if cerr := e.Sessions.Capture(dir, id, session, e.Host.Model(role)); cerr != nil {
+		if cerr := e.Sessions.Capture(dir, id, session, mdl); cerr != nil {
 			return false, cerr
 		}
 	}
@@ -271,6 +279,13 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 // dispatch asks for the coder slot once the prerequisites merged and sends
 // dispatch; a slot that ends up unused goes back at once.
 func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
+	var l launch
+	if err := e.DB.Write(ctx, func(tx *sql.Tx) (err error) {
+		l, err = e.launch(ctx, tx, "coder", v)
+		return err
+	}); err != nil {
+		return false, err
+	}
 	var err error
 	ok := false
 	if v.deps {
@@ -278,7 +293,8 @@ func (e *Exec) dispatch(ctx context.Context, id string, v view) (bool, error) {
 			return false, err
 		}
 	}
-	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m)})
+	out, err := e.Life.Apply(ctx, id, blueprint.Event{Name: "dispatch", DepsDone: v.deps, LeaseOK: ok, SessionID: dispatchSessionID(id, v.m),
+		OpusCoder: l.tier == tierHigh && l.model == "opus"})
 	if ok && (err != nil || out.To != blueprint.Coding) {
 		// held back (cost cap), waiting, or the transition failed: the slot is not used
 		if rerr := e.Host.Release(ctx, id); rerr != nil {
@@ -483,12 +499,32 @@ func reasonLog(tail string) string {
 	return tail
 }
 
-// openRun returns the open run of role, creating it when there is none (the
-// first entry to the state, or a restart that lost the stage's in-memory work).
-func (e *Exec) openRun(ctx context.Context, reqID, role string) (id string, err error) {
+// openRun returns the open run of role and the model it runs with, creating the
+// run when there is none (the first entry to the state, or a restart that lost
+// the stage's in-memory work). A run that has not started yet takes the tier in
+// effect now; a running one keeps what it was started with (D-651).
+func (e *Exec) openRun(ctx context.Context, reqID, role string, v view) (id, mdl string, err error) {
 	err = e.DB.Write(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT id FROM runs WHERE req_id = ? AND role = ? AND step_id IS NULL AND status IN ('pending', 'running')`, reqID, role).Scan(&id)
-		if err != sql.ErrNoRows {
+		var status string
+		err := tx.QueryRowContext(ctx, `SELECT id, status, COALESCE(model, '') FROM runs WHERE req_id = ? AND role = ? AND step_id IS NULL AND status IN ('pending', 'running')`, reqID, role).Scan(&id, &status, &mdl)
+		found := err == nil
+		if err != nil && err != sql.ErrNoRows {
+			return err
+		}
+		model := role == "coder" || role == "reviewer"
+		if found && (!model || status == "running") {
+			return nil
+		}
+		var l launch
+		var harness any
+		if model {
+			if l, err = e.launch(ctx, tx, role, v); err != nil {
+				return err
+			}
+			mdl, harness = l.model, nullIf(e.Harness)
+		}
+		if found {
+			_, err = tx.ExecContext(ctx, `UPDATE runs SET model = ?, tier = ? WHERE id = ?`, nullIf(l.model), l.tier, id)
 			return err
 		}
 		var n int
@@ -496,16 +532,12 @@ func (e *Exec) openRun(ctx context.Context, reqID, role string) (id string, err 
 			return err
 		}
 		id = "r" + strconv.FormatInt(int64(n), 36)
-		var mdl, harness any
-		if role == "coder" || role == "reviewer" {
-			mdl, harness = nullIf(e.Host.Model(role)), nullIf(e.Harness)
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, scope, spec_version, harness, dir, config_rev, input, started_at)
-			VALUES (?, ?, NULL, ?, 'pending', ?, 'requirement', (SELECT spec_version FROM requirements WHERE id = ?), ?, ?, 0, '{}', ?)`,
-			id, reqID, role, mdl, reqID, harness, e.Host.Dir(id), e.Clock.Now().UTC().Format(rows.TimeLayout))
+		_, err = tx.ExecContext(ctx, `INSERT INTO runs (id, req_id, step_id, role, status, model, tier, scope, spec_version, harness, dir, config_rev, input, started_at)
+			VALUES (?, ?, NULL, ?, 'pending', ?, ?, 'requirement', (SELECT spec_version FROM requirements WHERE id = ?), ?, ?, 0, '{}', ?)`,
+			id, reqID, role, nullIf(l.model), nullIf(l.tier), reqID, harness, e.Host.Dir(id), e.Clock.Now().UTC().Format(rows.TimeLayout))
 		return err
 	})
-	return id, err
+	return id, mdl, err
 }
 
 func nullIf(s string) any {

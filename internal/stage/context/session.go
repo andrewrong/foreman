@@ -68,6 +68,7 @@ type Request struct {
 	RunID, StepID string
 	Role          api.Role
 	Model         string
+	Effort        string // overrides the role's configured effort; empty keeps it (D-651)
 	RunDir        string // runs/<run id>: also the session's TMPDIR (access.yaml layout)
 	SessionRepo   string
 	Context       string // rendered context.md
@@ -172,7 +173,7 @@ func (e Env) Prepare(ctx context.Context, r Request) (Prepared, error) {
 	}
 	inv, err := e.Adapter.BuildInvocation(api.RunSpec{
 		ResumeSession: resume,
-		RunID:         r.RunID, Role: r.Role, Model: r.Model, MaxTurns: turns, Timeout: timeout,
+		RunID:         r.RunID, Role: r.Role, Model: r.Model, Effort: r.Effort, MaxTurns: turns, Timeout: timeout,
 		WorkDir: r.SessionRepo, RunDir: r.RunDir, PromptFiles: []string{promptFile, ctxFile}, Extra: r.Extra,
 		AcceptanceIDs: r.AcceptanceIDs, Skills: skills,
 	})

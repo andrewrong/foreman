@@ -164,7 +164,7 @@ func (s Session) request(job sched.SessionJob) ctxmd.Request {
 	for _, sk := range prompts.SkillsFor(job.Role, job.Brief.ReqKind) {
 		skills = append(skills, ctxmd.SkillText{Name: sk.Name, Body: sk.Body})
 	}
-	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, RunDir: job.RunDir,
+	return ctxmd.Request{RunID: job.RunID, StepID: job.StepID, Role: api.Role(job.Role), Model: job.Model, Effort: job.Effort, RunDir: job.RunDir,
 		SessionRepo: job.SessionRepo, Context: text, Prompt: s.Prompt, AcceptanceIDs: job.Acceptance, ReadPaths: s.l0ReadPaths(job),
 		Skills: skills, Inputs: in.Inputs, Design: in.Design}
 }
