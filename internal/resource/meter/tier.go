@@ -137,7 +137,7 @@ func TierAtLaunch(now func() time.Time, windows func() []ModelWindow) func(conte
 func TierCommand(db txWriter, now func() time.Time, windows func() []ModelWindow) func(context.Context, string) (string, error) {
 	return func(ctx context.Context, mode string) (string, error) {
 		if mode != "" && mode != ModeAuto && mode != ModeHigh && mode != ModeNormal {
-			return "", fmt.Errorf("unknown model tier %q: want %s, %s or %s", mode, ModeAuto, ModeHigh, ModeNormal)
+			return "", fmt.Errorf("unknown model tier %q: want %s|%s|%s", mode, ModeAuto, ModeHigh, ModeNormal)
 		}
 		var s TierState
 		err := db.Write(ctx, func(tx *sql.Tx) error {

@@ -1,17 +1,27 @@
 package e2e_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/cli/opscmd"
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
@@ -91,4 +101,84 @@ func TestModelTierLaunches(t *testing.T) {
 			}
 		})
 	}
+}
+
+// `foreman tier` switches through the daemon's socket, without a restart of the
+// daemon, and `foreman status` says which tier is in effect and why (D-651).
+func TestModelTierCommandAndStatus(t *testing.T) {
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	home := testkit.ShortDir(t, "fmt")
+	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FOREMAN_HOME", home)
+	sock := server.SocketPath(home)
+	_, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	// serve starts the daemon's API over a freshly composed app; the returned
+	// func stops both, as a daemon restart does.
+	serve := func() func() {
+		a, err := app.Compose(context.Background(), f.Config(clk, ghURL, func(string, state.Event, state.Outcome) {}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ln, err := server.Listen(home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		done := make(chan error, 1)
+		src := server.Source{Work: a.Stores.Work, Clock: clk, Home: home, Alive: stages.ProcAlive,
+			Quota: a.QuotaHook(clk, nil), Tier: meter.TierCommand(a.Stores.Work, clk.Now, a.Meters.ModelWindows)}
+		go func() { done <- server.Serve(ctx, ln, src.Handler()) }()
+		return func() {
+			cancel()
+			if err := errors.Join(<-done, a.Close()); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	run := func(args ...string) (int, string) {
+		var out, errOut bytes.Buffer
+		code := opscmd.Tier(args, &out, &errOut)
+		return code, out.String() + errOut.String()
+	}
+	status := func() string {
+		var out bytes.Buffer
+		if err := client.Status(context.Background(), home, clk, time.UTC, stages.ProcAlive, &out); err != nil {
+			t.Fatal(err)
+		}
+		return out.String()
+	}
+	wantBoth := func(line string) {
+		t.Helper()
+		if code, out := run(); code != 0 || !strings.Contains(out, line) {
+			t.Errorf("foreman tier: %d %q, want %q", code, out, line)
+		}
+		if out := status(); !strings.Contains(out, line) {
+			t.Errorf("foreman status lacks %q:\n%s", line, out)
+		}
+	}
+	stop := serve()
+	wantBoth("模型档位：自动（当前普通；原因：5h 额度读数缺失或过期；7d 额度读数缺失或过期）")
+	if err := client.Quota(context.Background(), sock, server.QuotaCommand{Harness: "claude", Windows: []server.QuotaReading{
+		{Window: "5h", UsedPct: 10, ResetsAt: clk.Now().Add(2 * time.Hour).Unix()},
+		{Window: "7d", UsedPct: 20, ResetsAt: clk.Now().Add(72 * time.Hour).Unix()}}}); err != nil {
+		t.Fatal(err)
+	}
+	wantBoth("模型档位：自动（当前高配；原因：5h 剩余 90%，距重置还有 2h00m；7d 剩余 80%，距重置还有 3d0h）")
+	if code, out := run("normal"); code != 0 || !strings.Contains(out, "模型档位：普通（手动设定）") {
+		t.Errorf("foreman tier normal: %d %q", code, out)
+	}
+	wantBoth("模型档位：普通（手动设定）")
+	stop()
+	stop = serve()
+	defer stop()
+	wantBoth("模型档位：普通（手动设定）")
+	for _, args := range [][]string{{"turbo"}, {"high", "normal"}} {
+		if code, out := run(args...); code == 0 || !strings.Contains(out, "auto|high|normal") {
+			t.Errorf("foreman tier %v: %d %q, want a refusal naming the choices", args, code, out)
+		}
+	}
+	wantBoth("模型档位：普通（手动设定）")
 }

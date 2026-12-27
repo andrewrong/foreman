@@ -134,6 +134,9 @@ type Source struct {
 	// QuotaPause returns when the usage-limit pause ends (D-173), the zero time
 	// when dispatch is not paused by it; nil when the daemon has none.
 	QuotaPause func() time.Time
+	// Tier sets the model tier mode, "" for none, and returns the status line
+	// of the mode, the tier in effect and the reason (D-651).
+	Tier func(ctx context.Context, mode string) (string, error)
 	// Resources returns the shared-resource levels and alerts (D-120 2); nil
 	// when the daemon has none to show.
 	Resources func(ctx context.Context) *Resources
@@ -257,6 +260,13 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 			st.QuotaPauseUntil = &t
 		}
 	}
+	if s.Tier != nil {
+		line, err := s.Tier(ctx, "")
+		if err != nil {
+			return st, err
+		}
+		st.Tier = line
+	}
 	if s.Resources != nil {
 		st.Resources = s.Resources(ctx)
 	}
@@ -341,6 +351,7 @@ func (s Source) Handler() http.Handler {
 	s.mountWebOps(mux)
 	s.mountWindowNote(mux)
 	s.mountQuota(mux)
+	s.mountTier(mux)
 	s.mountWindowCap(mux)
 	jsonPostLimit(mux, ResumePath, s.Resume != nil, 16<<10, func(ctx context.Context, c Command) (string, error) {
 		return s.Resume(ctx, c.Req, c.Reason)
