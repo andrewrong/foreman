@@ -41,10 +41,15 @@ func Draft(d model.Draft) ([]string, model.Requirement, []model.Step) {
 // DraftFor is Draft for a project whose local check provides env: a local
 // acceptance command that needs more than that is rejected (D-296).
 func DraftFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []model.Step) {
+	var problems []string
+	var req model.Requirement
+	var steps []model.Step
 	if d.Parts != nil {
-		return bundleFor(d, env)
+		problems, req, steps = bundleFor(d, env)
+	} else {
+		problems, req, steps = draftFor(d, env, splitDraft)
 	}
-	return draftFor(d, env, splitDraft)
+	return append(problems, privacyProblems(d, env)...), req, steps
 }
 
 // draftFor is DraftFor for one draft body; split is the advice its size

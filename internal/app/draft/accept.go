@@ -47,6 +47,9 @@ func takeStaged(home string, raw []byte) []string {
 	if p := stagedProblems(stage, design); len(p) > 0 {
 		return p
 	}
+	if p := privateStaged(home, stage, d); len(p) > 0 {
+		return p
+	}
 	if err := os.MkdirAll(AttachRoot(home), 0o700); err != nil {
 		return []string{fmt.Sprintf("design: E-SPEC.design.file: cannot store the files: %v", err)}
 	}

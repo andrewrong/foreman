@@ -49,7 +49,7 @@ func TestDraftCheckRefusesTextPrivguardWouldRefuseLater(t *testing.T) {
 		{"term in title", "add " + term + " Sum", "Sum adds two ints", "spec.title", term},
 	} {
 		got := strings.Join(a.Sched.Drafts().CheckDraft(context.Background(), draft(c.title, c.goal)), "\n")
-		if !strings.Contains(got, c.field+": privguard") || strings.Contains(got, c.text) {
+		if !strings.Contains(got, c.field+": E-SPEC.input.private: privguard") || strings.Contains(got, c.text) {
 			t.Errorf("%s: problems %q do not name %s and privguard, or repeat the text", c.name, got, c.field)
 		}
 	}

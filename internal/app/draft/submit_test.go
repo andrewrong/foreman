@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
@@ -41,6 +42,7 @@ func newSubmitEnv(t *testing.T) *submitEnv {
 	t.Cleanup(func() { stores.Close() })
 	return &submitEnv{t: t, home: home, db: stores.Work, inbox: lifecycle.New(lifecycle.Deps{
 		DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Files: Files(home),
+		L0Env:   func(p string) validate.LocalEnv { return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, p)} },
 		Names:   func() []string { return []string{"foreman"} },
 		Resolve: func(id string) (string, bool) { return "foreman", model.ProjectOf(id) == "foreman" }})}
 }

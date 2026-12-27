@@ -565,6 +565,7 @@ tests:
 - {"name":"test:draft-check-acceptance-prefers-mirror","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-prepare-failure-reported","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-runs-l0-prepare","covers":["D-424","D-550"]}
+- {"name":"test:draft-check-accepts-fake-values","covers":["D-649"]}
 - {"name":"test:draft-check-bundle","covers":["D-598"]}
 - {"name":"test:draft-check-env-build-failure-could-not-run","covers":["D-618"]}
 - {"name":"test:draft-check-mise-trust-without-home-write","covers":["D-618"]}
@@ -572,6 +573,10 @@ tests:
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
 - {"name":"test:draft-check-oversized-names-bundle","covers":["D-630"]}
 - {"name":"test:draft-check-passes-clean-title-and-goal","covers":["D-459"]}
+- {"name":"test:draft-check-private-terms-unreadable","covers":["D-649"]}
+- {"name":"test:draft-check-refuses-private-data","covers":["D-649"]}
+- {"name":"test:draft-check-refuses-private-data-in-part","covers":["D-649"]}
+- {"name":"test:draft-check-refuses-private-design-file","covers":["D-649"]}
 - {"name":"test:draft-check-refuses-text-privguard-would-refuse-later","covers":["D-459"]}
 - {"name":"test:draft-check-rejects-privguard-hit-in-goal","covers":["D-459"]}
 - {"name":"test:draft-check-rejects-privguard-hit-in-single-step-goal","covers":["D-459"]}
@@ -614,6 +619,7 @@ tests:
 - {"name":"test:draft-submit-refused-leaves-no-staging","covers":["D-526"]}
 - {"name":"test:draft-submit-refuses-a-pending-id","covers":["D-372"]}
 - {"name":"test:draft-submit-refuses-a-used-id","covers":["D-372"]}
+- {"name":"test:draft-submit-refuses-private-data","covers":["D-649"]}
 - {"name":"test:draft-submit-refuses-unusable-input","covers":["D-372"]}
 - {"name":"test:draft-submit-reuses-a-rejected-id","covers":["D-372"]}
 - {"name":"test:draft-submit-stores-bundle-design","covers":["D-598"]}
@@ -828,6 +834,8 @@ tests:
 - {"name":"test:inbox-bundle-programs-checked","covers":["D-598"]}
 - {"name":"test:inbox-moves-staged-attachments","covers":["D-526"]}
 - {"name":"test:inbox-moves-staged-attachments-wired","covers":["D-526"]}
+- {"name":"test:inbox-refuses-private-data","covers":["D-649"]}
+- {"name":"test:inbox-refuses-private-data-wired","covers":["D-649"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
 - {"name":"test:inbox-rejection-names-bundle","covers":["D-630"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
@@ -1393,6 +1401,7 @@ tests:
 - {"name":"test:prod-usage-single-source","covers":["D-445","D-648"]}
 - {"name":"test:profile-selected-by-extension","covers":["D-020","D-135"]}
 - {"name":"test:profiles-load-and-build-commands","covers":["D-547"]}
+- {"name":"test:program-draft-skips-private-scan","covers":["D-649"]}
 - {"name":"test:project-draft-wiring-keys-load","covers":["D-305"]}
 - {"name":"test:project-health-gates-code","covers":["D-104"]}
 - {"name":"test:project-not-served-without-privacy-config","covers":["D-127","D-133","D-146"]}

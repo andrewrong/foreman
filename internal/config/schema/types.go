@@ -10,6 +10,7 @@ package schema
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -486,6 +487,16 @@ const TermsFile = "sensitive-terms.txt"
 // config/projects/<project>.terms.txt (D-127 2). It is not a config file, so
 // Load skips it.
 const ProjectTermsSuffix = ".terms.txt"
+
+// TermsPaths are the sensitive-terms lists that apply to project under home:
+// the global one and, with a project, its own.
+func TermsPaths(home, project string) []string {
+	paths := []string{filepath.Join(home, Dir, TermsFile)}
+	if project != "" {
+		paths = append(paths, filepath.Join(home, Dir, ProjectsDir, project+ProjectTermsSuffix))
+	}
+	return paths
+}
 
 // Service declares a service of the project and where its logs are.
 type Service struct {

@@ -10,6 +10,8 @@ The Requirement section may list boundaries set by the owner. If the diff touche
 
 When the Requirement is followed by a "Real input samples" section, the tests must use those samples; a test built only on an invented fixture of another shape is a finding. "Unverified assumptions" are not proven facts: check the change does not depend on one silently.
 
+A change that contains data that looks real (accounts, holdings, amounts, names, contacts, addresses), or is described as taken from a live source, is a blocking finding.
+
 If the blocker is in something foreman itself controls (the pull request body, content foreman generates that CI reads, the sandbox or permission configuration) so that no session can fix it, write a `foreman_defect` object (reason, evidence, and a workaround only if you found one) in result.json instead of a verdict. Use it only for that case.
 
 After writing result.json, run `$FOREMAN_RESULT_CHECK` in the shell (it checks the file and prints what to fix) and repair anything it reports before you finish; a session whose result.json fails the check is sent back to fix it. Entries of the optional `discoveries` list that do not fit the schema are dropped with a warning; every other field must be valid.

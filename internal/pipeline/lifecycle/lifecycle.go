@@ -67,11 +67,14 @@ type Drafts struct {
 
 // draftFor judges a draft of reqID with the project's local environment (D-296).
 func (dr *Drafts) draftFor(reqID string, d model.Draft) ([]string, model.Requirement, []model.Step) {
-	var env validate.LocalEnv
+	return validate.DraftFor(d, dr.localEnv(reqID))
+}
+
+func (dr *Drafts) localEnv(reqID string) validate.LocalEnv {
 	if p, ok := dr.d.Resolve(reqID); ok && dr.d.L0Env != nil {
-		env = dr.d.L0Env(p)
+		return dr.d.L0Env(p)
 	}
-	return validate.DraftFor(d, env)
+	return validate.LocalEnv{}
 }
 
 // New returns Drafts over deps.

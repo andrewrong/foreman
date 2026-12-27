@@ -1465,3 +1465,9 @@ decisions:
     enforced_by: "test:prod-session-has-no-prod-access；test:prod-refused-in-pipeline-session；test:prod-sessions-of-the-daemon-have-no-prod；test:prod-session-policy-denies-daemon-socket；test:prod-session-daemon-socket-denied-in-srt；test:prod-in-session-via-path-in-srt；test:prod-session-path-has-foreman；test:prod-caller-identity；test:prod-sql-rw-window-only；test:prod-usage-single-source；test:prod-session-denies-secret-dirs"
     status: active
     # end D-648
+  - id: D-649
+    date: 2026-12-27
+    statement: "（任务 660；owner 决定；补充 D-522、D-524、D-459，只在文本里引用。事因：需求窗口能读线上数据，把真实私有数据贴进了样本与设计稿，而 coder 被要求把样本复制进 testdata。）D-649：① draft check、draft submit 与 daemon 的收件箱检查用推送闸门 privguard 的扫描器和全局加项目敏感词表扫描需求的全部文字（含每个 part、inputs 的 sample 与 source、assumptions、design 的 note）和 .html/.css/.svg 设计文件；命中即拒绝（E-SPEC.input.private），报字段、规则、类别、行号与改法，不回显值；草稿里的 gitleaks:allow 不豁免；词表读不了也拒绝。保留的文档用地址与域名照 privguard 放行。source 里的用户目录同样拒绝，写 ~/...。② 程序自己生成的草稿（修复、清理）引用 CI 数据且无人可改，不做这项全文扫描，仍按 D-459 检查进 git 的字段。对其他草稿，D-459 的原因改用本条的格式（E-SPEC.input.private）。③ 需求窗口（foreman-submit 与 role.md）：保留真实格式，所有私有值换成编造值，不得在真实值上改。coder 只用编造数据，reviewer 把像真实数据或声称取自线上的内容判为 blocking。未覆盖：金额、持仓、姓名等扫描器认不出的值只靠提示词与评审；图片（png/jpg）不识别；其他检查项的报错可能引用字段值；本决定之前已入库的需求不回扫。"
+    enforced_by: "test:draft-check-refuses-private-data；test:draft-check-accepts-fake-values；test:draft-check-refuses-private-data-in-part；test:draft-check-refuses-private-design-file；test:draft-check-private-terms-unreadable；test:draft-submit-refuses-private-data；test:inbox-refuses-private-data；test:inbox-refuses-private-data-wired；test:program-draft-skips-private-scan"
+    status: active
+    # end D-649

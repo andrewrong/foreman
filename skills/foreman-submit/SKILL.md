@@ -77,9 +77,10 @@ Applies only when the change consumes external data. A requirement without exter
 When it applies:
 
 1. Capture a real sample with your own permissions: run the tool, `foreman prod <project> log|sql|http`, `curl`, or read the real file. Take the shape that matters, including the edge cases: an absent field, a disabled entry, remaining versus used.
-2. Add one `inputs` entry per source: `name`, `kind` (`cli`, `http`, `file`, `db`, `log`, `other`), `source` (the exact command or URL), `sample` (the raw text, at most 32 KiB each and 128 KiB in all; cut to a representative excerpt), `captured_at` (UTC time).
-3. If you could not capture it (no login, no access), set `sample_unavailable` to the reason instead of `sample`. Never write an invented sample.
-4. List in `assumptions` what you did not verify, for example "field X is always present". The coder and reviewer see it; it is not enforced.
+2. Add one `inputs` entry per source: `name`, `kind` (`cli`, `http`, `file`, `db`, `log`, `other`), `source` (the exact command or URL), `sample` (the raw text with private values replaced as below, at most 32 KiB each and 128 KiB in all; cut to a representative excerpt), `captured_at` (UTC time).
+3. If you could not capture it (no login, no access), set `sample_unavailable` to the reason instead of `sample`. Never invent a sample of a format you did not capture.
+4. Capture the real shape, but before it goes into the draft replace every private value (accounts, names, amounts, holdings, quantities, phone numbers, email, IP addresses, IDs) with an invented one. Never derive a fake by adjusting the real value. Keep types, field names, nulls and edge cases. The same holds for every other text of the draft, for design files, and for screenshots of pages: render them with fake data. `draft check`, `draft submit` and the daemon refuse the paths, emails, addresses, tokens and private words the push gate knows (`E-SPEC.input.private`); they cannot know an amount or a holding, so that part is yours. Use addresses from 192.0.2.0/24, domains `example.com` or `*.test`, and `~/...` for a home directory in `source`.
+5. List in `assumptions` what you did not verify, for example "field X is always present". The coder and reviewer see it; it is not enforced.
 
 foreman writes each sample to a file in the coder's workspace. The coder's tests must use it, and the reviewer checks that they do. `draft check` warns when the draft text says it parses an external tool, API or format and `inputs` is empty.
 
