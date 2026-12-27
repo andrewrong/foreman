@@ -8,7 +8,7 @@ import (
 	"github.com/go-telegram/bot/models"
 
 	"github.com/andrewrong/foreman/internal/notify/ask"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // Labels of the two buttons under an intake reply that offers a submit

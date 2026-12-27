@@ -19,10 +19,10 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/privguard"
 )
 
 // ErrNeedsSandbox is returned instead of launching an adapter that relies on

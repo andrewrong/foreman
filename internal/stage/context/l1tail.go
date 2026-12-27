@@ -8,7 +8,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 const (

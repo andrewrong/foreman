@@ -37,7 +37,7 @@ repos:
       - id: privguard-and-spec-lint
         name: privguard scan and spec lint (C-09, C-12)
         language: system
-        entry: go test -count=1 ./internal/privguard/... ./internal/spec/...
+        entry: bash -c "go test -count=1 -run 'TestPrivguard$' ./internal/repocheck/ && go test -count=1 ./internal/spec/..."
         pass_filenames: false
         always_run: true
       - id: privacy-grep

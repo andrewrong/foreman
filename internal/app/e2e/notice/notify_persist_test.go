@@ -11,9 +11,9 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/privguard"
 )
 
 // partSender stands in for the Telegram Notifier: a message is three parts,

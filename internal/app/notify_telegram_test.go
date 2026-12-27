@@ -18,7 +18,7 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/bpapply"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 const (

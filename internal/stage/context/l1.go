@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/privguard"
 )
 
 // L1State is what one reading of the L1 check runs of a head means.

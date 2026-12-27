@@ -31,7 +31,6 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/pipeline/toolver"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/meter"
@@ -45,6 +44,7 @@ import (
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
+	"github.com/andrewrong/privguard"
 )
 
 // ProjectConfig is one project of a daemon that serves several (D-100 ①).

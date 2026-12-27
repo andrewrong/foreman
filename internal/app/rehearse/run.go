@@ -6,9 +6,9 @@ import (
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/keeper/services"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/privguard"
 )
 
 // FromProject sets what the rehearsal takes from the project's configuration.

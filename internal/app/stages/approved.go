@@ -2,7 +2,7 @@ package stages
 
 import (
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // ApprovedImages are the project's approved images as privguard reads them (D-636).

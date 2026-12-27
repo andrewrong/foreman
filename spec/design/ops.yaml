@@ -34,7 +34,7 @@ verify:
     dependents: "直接反向依赖：Imports、TestImports、XTestImports 含已改包的本模块包（只一层，不传递）"
     tested: "已改包 + 直接反向依赖 + [verify] always + 命中 when 的条件套件；一次 go test 调用，环境 GOMAXPROCS=<gomaxprocs>；永不运行 go test ./..."
   steps: "按序：gofmt（改动且仍存在的 .go 文件，gofmt -l）→ build（go build ./...）→ vet（go vet 已改包与直接反向依赖；build 失败则跳过 vet 与 test）→ test → privacy → [[verify.step]] 逐条。失败的步骤不阻止后续独立步骤运行，使一次运行暴露全部问题"
-  privacy: "复用 internal/privguard：对改动且仍存在的文件做 Scan（P1–P3，allow 原因与 literals 来自配置），对 merge-base..HEAD 的提交做 CheckRange（P4）；不另写正则表"
+  privacy: "复用 github.com/andrewrong/privguard（D-654）：对改动且仍存在的文件做 Scan（P1–P3，allow 原因与 literals 来自配置），对 merge-base..HEAD 的提交做 CheckRange（P4）；不另写正则表"
   output: "标准输出 ≤ 20 行：首行 PASS 或 FAIL（含包数、耗时、树哈希前 7 位、日志路径）；之后每个失败步骤一行标题加若干相关行（--- FAIL、FAIL、panic、文件:行号 优先，其次开头几行；每行 ≤ 160 字符；失败步骤多时每步行数减少，至少 1 行）；完整输出写日志文件（<state_dir>/verify.log，每次覆盖）；--full 把完整日志打到标准输出；--plan 只打印将运行的步骤与包，不运行"
   state:
     file: "<state_dir>/verify.state（JSON：pass、tree、base、at、failed）；state_dir 缺省 <git 目录>/foreman-ops，所以不进 tracked 内容，也不进树哈希"

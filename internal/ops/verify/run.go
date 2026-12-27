@@ -13,8 +13,8 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/shorttmp"
+	"github.com/andrewrong/privguard"
 )
 
 // Options are the flags of foreman verify.

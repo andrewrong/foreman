@@ -8,9 +8,9 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
+	"github.com/andrewrong/privguard"
 )
 
 const privateCode = "E-SPEC.input.private"

@@ -7,11 +7,11 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/report/turns"
 	"github.com/andrewrong/foreman/internal/spec/lint"
+	"github.com/andrewrong/privguard"
 )
 
 // TermsPath is the owner's sensitive-terms list under home (CF-13).

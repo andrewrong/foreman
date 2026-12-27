@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // PrivacyCheck is the failing-check name of a privguard refusal (the check

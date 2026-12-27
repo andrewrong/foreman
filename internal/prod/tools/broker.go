@@ -13,10 +13,10 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
-	"github.com/andrewrong/foreman/internal/privguard"
 	"github.com/andrewrong/foreman/internal/prod/audit"
 	"github.com/andrewrong/foreman/internal/prod/sqlx"
 	"github.com/andrewrong/foreman/internal/secrets"
+	"github.com/andrewrong/privguard"
 )
 
 // Deps is everything the broker needs from the daemon. Notice, Health and SQL

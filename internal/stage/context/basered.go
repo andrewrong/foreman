@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/andrewrong/foreman/internal/forge/ops"
-	"github.com/andrewrong/foreman/internal/privguard"
+	"github.com/andrewrong/privguard"
 )
 
 // BaseFailure is what failed on a red base sha (RES-BASE): the names of the
