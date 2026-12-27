@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // Window is `foreman window` (D-372): the wiring of the real process
@@ -46,7 +47,11 @@ func WindowEnv(stdout, stderr io.Writer) (window.Env, error) {
 	return window.Env{
 		Home: home, UserHome: user, Exe: exe, Cwd: cwd, TmpRoot: tmpRootOf(home), ModelEnv: modelEnvOf(home), Environ: os.Environ(),
 		Pid: os.Getpid(), Alive: processAlive, // the session follower ends with this process (D-517)
-		Socket:   server.SocketPath,
+		Socket: server.SocketPath,
+		Fetch: func(ctx context.Context, repo, dir, branch string) (bool, error) {
+			token, _ := readSourceToken(home) // none: the fetch goes without a credential
+			return git.GitHubFetcher(home, token)(ctx, repo, dir, branch)
+		},
 		Notes:    func() (string, error) { return daemonNotes(home) },
 		LookPath: exec.LookPath,
 		Output: func(name string, args ...string) ([]byte, error) {

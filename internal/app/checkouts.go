@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/andrewrong/foreman/internal/ops/window"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 // TickCheckouts moves the owner's project directories forward to origin (D-565)
@@ -19,6 +20,6 @@ func (a *App) TickCheckouts(ctx context.Context, cfg Config) {
 		return tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM pull_requests WHERE state = 'merged'`).Scan(&merged)
 	})
 	if err == nil {
-		a.checkouts.Tick(ctx, window.Env{Home: cfg.Home}, merged, cfg.Clock.Now(), cfg.Logf)
+		a.checkouts.Tick(ctx, window.Env{Home: cfg.Home, Fetch: wsgit.GitHubFetcher(cfg.Home, cfg.GitHubToken)}, merged, cfg.Clock.Now(), cfg.Logf)
 	}
 }
