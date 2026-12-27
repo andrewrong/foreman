@@ -34,7 +34,7 @@ func knownFiles() map[string]bool {
 }
 
 func knownTypes() map[string]bool {
-	return map[string]bool{"string": true, "int": true, "float": true, "bool": true, "duration": true, "path": true, "argv_list": true, "string_list": true, "table_list": true}
+	return map[string]bool{"string": true, "int": true, "float": true, "bool": true, "duration": true, "path": true, "argv_list": true, "string_list": true, "int_list": true, "table_list": true}
 }
 
 func main() {

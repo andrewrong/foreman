@@ -38,6 +38,7 @@ var keyTable = []keyRow{
 	{"sandbox.node_dir", "runtime.toml", "path", "owner", "D-081", ""},
 	{"sandbox.read_paths", "runtime.toml", "string_list", "owner", "D-081", ""},
 	{"sandbox.deny_roots", "runtime.toml", "string_list", "owner", "D-080", ""},
+	{"sandbox.deny_loopback_ports", "runtime.toml", "int_list", "unset", "D-652", ""},
 	{"sandbox.session_nice", "runtime.toml", "int", "10", "D-443", ""},
 	{"sandbox.cpu_watch_percent", "runtime.toml", "int", "90", "D-443", ""},
 	{"sandbox.cpu_watch_after", "runtime.toml", "duration", "10m", "D-443", ""},

@@ -97,12 +97,12 @@ func projectPolicies(home string, cfg Config) map[string]policy.Inputs {
 // project's sessions, L0 and onboarding trial; without it only the R0 hosts.
 func TestR1DeclaredHostsReachSandbox(t *testing.T) {
 	t.Parallel()
-	home, cfg, err := projectsConfig(t, "", map[string]string{"plain": "", "ts": "[access]\nr1_declared = [\"github.com\", \"releases.example.test\"]\n"})
+	home, cfg, err := projectsConfig(t, "deny_loopback_ports = [19003]\n", map[string]string{"plain": "", "ts": "[access]\nr1_declared = [\"github.com\", \"releases.example.test\"]\n"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(cfg.LoopbackAddrs, "127.0.0.1:27741") { // D-650
-		t.Errorf("foreman web is not among the live addresses: %v", cfg.LoopbackAddrs)
+	if !slices.Contains(cfg.LoopbackAddrs, "127.0.0.1:27741") || !slices.Contains(cfg.LoopbackAddrs, "127.0.0.1:19003") { // D-650, D-652
+		t.Errorf("foreman web or a configured port is not among the live addresses: %v", cfg.LoopbackAddrs)
 	}
 	ins := projectPolicies(home, cfg) // policy.New turns ExtraHosts into allowedDomains (TestPolicyLocalBindAndDeterminism)
 	if got := ins["ts"].ExtraHosts; !slices.Equal(got, []string{"github.com", "releases.example.test"}) {
