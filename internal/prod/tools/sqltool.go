@@ -26,12 +26,12 @@ func (b *Broker) database(p *schema.Project, name string) (schema.Database, bool
 
 // sql runs one statement on a declared database (PR-8). Run sessions are read
 // only whatever the database declares.
-func (b *Broker) sql(ctx context.Context, p *schema.Project, r Request, c caller) (outcome, error) {
+func (b *Broker) sql(ctx context.Context, p *schema.Project, r Request) (outcome, error) {
 	db, ok := b.database(p, r.Target)
 	if !ok {
 		return outcome{}, &Denied{"unknown-database", "not a declared database: " + r.Target}
 	}
-	out := outcome{access: access(db, c)}
+	out := outcome{access: access(db)}
 	if m, err := privguard.NewMasker(b.ownValues(p)); err == nil {
 		redacted, _ := m.Mask(r.Stmt)
 		out.digest = audit.SQLDigest(redacted)

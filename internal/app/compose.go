@@ -247,16 +247,13 @@ type Config struct {
 
 // App is the wired daemon core.
 type App struct {
-	// prodSocks serves the per-session prod sockets (D-337); the daemon gives
-	// it the prod hooks when it starts serving.
-	prodSocks *server.ProdSockets
-	Stores    *sqlite.Stores
-	Sched     *sched.Scheduler
-	Engine    *state.Engine
-	Gate      *gate.Gate
-	Meters    *meter.Store
-	meterCfg  meter.Config // the gate and watcher config, also the status pause line
-	agyUsage  *AgyUsage    // D-521; nil until the daemon wires it
+	Stores   *sqlite.Stores
+	Sched    *sched.Scheduler
+	Engine   *state.Engine
+	Gate     *gate.Gate
+	Meters   *meter.Store
+	meterCfg meter.Config // the gate and watcher config, also the status pause line
+	agyUsage *AgyUsage    // D-521; nil until the daemon wires it
 	// History writes the hourly resource_usage rows and Watch raises the
 	// resource alerts from them (D-120).
 	History *history.History

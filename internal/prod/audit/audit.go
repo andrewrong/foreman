@@ -21,7 +21,7 @@ const timeLayout = "2006-01-02T15:04:05.000000000Z07:00"
 // Entry is one audited call.
 type Entry struct {
 	TS         time.Time
-	Caller     string // run:<id> or window:<name>
+	Caller     string // window:<name>
 	Project    string
 	Tool       string // list | log | sql | http | shot | audit
 	Target     string // service, database or http name

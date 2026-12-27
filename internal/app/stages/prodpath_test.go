@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/harness/api"
@@ -17,19 +18,26 @@ import (
 // stage's own Policy (which git and L0 share) is left as it was.
 func TestProdSessionPathHasForeman(t *testing.T) {
 	t.Parallel()
-	s, job, out := prodSession(t, &fakeSocks{})
-	s.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out, "PATH"}, nil }
+	s, job, out := envSession(t)
+	s.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out: out}, nil }
+	s.Policy.Path = "/usr/bin"
 	h, err := s.Start(context.Background(), job, func() error { return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
 	<-h.(*launch.Handle).Done()
-	got, _ := os.ReadFile(out)
+	env, _ := os.ReadFile(out)
+	got := ""
+	for _, line := range strings.Split(string(env), "\n") {
+		if v, ok := strings.CutPrefix(line, "PATH="); ok {
+			got = v
+		}
+	}
 	dir, err := filepath.EvalSymlinks(filepath.Join(job.RunDir, SessionBinDir)) // the policy resolves PATH entries
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := dir + ":/usr/bin"; string(got) != want {
+	if want := dir + ":/usr/bin"; got != want {
 		t.Errorf("session PATH = %q, want %q", got, want)
 	}
 	ents, err := os.ReadDir(dir)

@@ -2,8 +2,7 @@ package stages
 
 // The session stage: the sched.SessionStage of the coder and reviewer
 // sessions (Start, Collect), the brief that becomes context.md and the two
-// finishers. The session's own environment lives in sessionbin.go and
-// prodsock.go.
+// finishers. The session's own PATH lives in sessionbin.go.
 
 import (
 	"context"
@@ -108,8 +107,6 @@ type Session struct {
 	// configured headless browser sessions may render pages with; both empty
 	// when the feature is off.
 	AttachRoot, Shell string
-	// ProdSocks, when set, gives every session its own prod socket (D-337).
-	ProdSocks ProdSockets
 }
 
 func (s Session) Timeout() time.Duration {
@@ -198,7 +195,6 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 	if err := beforeLaunch(); err != nil {
 		return nil, err
 	}
-	s.openProdSock(&prep, job.RunID)
 	h, err := env.Launcher.StartDetached(prep.Policy, prep.Inv.Argv, launch.Detached{
 		RunDir: job.RunDir, Exe: s.Exe, Stdin: prep.Inv.Stdin, ExtraEnv: prep.Inv.Env,
 		StdoutPath: filepath.Join(job.RunDir, "stdout.log"), StderrPath: filepath.Join(job.RunDir, "stderr.log"),
@@ -211,9 +207,6 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 		s.OnLaunch(err)
 	}
 	if err != nil {
-		if s.ProdSocks != nil {
-			s.ProdSocks.Close(job.RunID)
-		}
 		return nil, err
 	}
 	return h, nil
@@ -229,9 +222,6 @@ func exitOf(exited sched.Proc, timedOut bool) (*launch.Exit, bool) {
 }
 
 func (s Session) Collect(ctx context.Context, job sched.SessionJob, exited sched.Proc, timedOut bool) (model.Event, error) {
-	if s.ProdSocks != nil {
-		defer s.ProdSocks.Close(job.RunID) // also after a restart, when nothing is open
-	}
 	env, err := s.env(job)
 	if err != nil {
 		return model.Event{}, err

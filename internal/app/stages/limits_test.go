@@ -26,7 +26,7 @@ func (n niceDump) BuildInvocation(api.RunSpec) (api.Invocation, error) {
 // starts at the configured nice value.
 func TestSessionLimitsNiceReachesTheProcess(t *testing.T) {
 	t.Parallel()
-	s, job, out := prodSession(t, nil)
+	s, job, out := envSession(t)
 	s.Limits = launch.Limits{Nice: 10}
 	s.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return niceDump{out: out}, nil }
 	h, err := s.Start(context.Background(), job, func() error { return nil })

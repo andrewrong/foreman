@@ -11,14 +11,13 @@ import (
 func (w *world) sql(db, stmt string, r Request) (string, error) {
 	w.t.Helper()
 	r.Project, r.Tool, r.Target, r.Stmt = "demo", "sql", db, stmt
-	if r.As == "" && r.Run == "" {
+	if r.As == "" {
 		r.As = "ann"
 	}
 	return w.do(r)
 }
 
-// PR-8/PR-14: rw is for window callers; a run asking for an rw
-// database is executed read-only, and a ro database never writes.
+// PR-8/PR-14: a window writes to an rw database; a ro database never writes.
 func TestProdSqlRwWindowOnly(t *testing.T) {
 	w := newWorld(t)
 	ins := `INSERT INTO t (name) VALUES ('x')`
@@ -31,20 +30,14 @@ func TestProdSqlRwWindowOnly(t *testing.T) {
 	if e := w.last(); e.Access != "rw" || e.Result != "ok" || e.Caller != "window:ann" {
 		t.Errorf("audit = %+v", e)
 	}
-	if _, err := w.sql("rwdb", ins, Request{Run: "run-5"}); err == nil {
-		t.Error("a run wrote to an rw database")
-	}
-	if e := w.last(); e.Access != "ro" || e.Result != "error" || e.Caller != "run:run-5" {
-		t.Errorf("audit of the run write = %+v", e)
-	}
 	if _, err := w.sql("app", ins, Request{}); err == nil {
 		t.Error("a window wrote to a ro database")
 	}
 	if w.rows() != 13 {
 		t.Errorf("rows = %d after refused writes, want 13", w.rows())
 	}
-	if got, err := w.sql("app", `SELECT count(*) AS n FROM t`, Request{Run: "run-5"}); err != nil || !strings.Contains(got, "13") {
-		t.Errorf("run read = %q, %v", got, err)
+	if got, err := w.sql("app", `SELECT count(*) AS n FROM t`, Request{}); err != nil || !strings.Contains(got, "13") {
+		t.Errorf("read = %q, %v", got, err)
 	}
 	if _, err := w.sql("nodb", `SELECT 1`, Request{}); !isDenied(err, "unknown-database") {
 		t.Errorf("unknown database: %v", err)
@@ -79,18 +72,18 @@ func TestProdSqlDSNAndTimeout(t *testing.T) {
 	if _, err := w.sql("pg", `select 1`, Request{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.sql("pg", `select 1`, Request{Run: "run-5"}); err != nil {
+	if _, err := w.sql("app", `select 1`, Request{}); err != nil {
 		t.Fatal(err)
 	}
 	if len(w.sqlSpec) != 2 {
 		t.Fatalf("runner calls = %d", len(w.sqlSpec))
 	}
-	win, run := w.sqlSpec[0], w.sqlSpec[1]
+	win, ro := w.sqlSpec[0], w.sqlSpec[1]
 	if win.Kind != "postgres" || win.DSN != dsnValue || win.ReadOnly || win.Timeout.Seconds() != 10 || win.MaxRows != 5 {
 		t.Errorf("window spec = %+v", win)
 	}
-	if !run.ReadOnly {
-		t.Errorf("run spec = %+v, want ReadOnly", run)
+	if !ro.ReadOnly {
+		t.Errorf("spec of a ro database = %+v, want ReadOnly", ro)
 	}
 	w.spy = func(sqlx.Spec, string) (sqlx.Result, error) { return sqlx.Result{}, sqlx.ErrTimeout }
 	if _, err := w.sql("pg", `select pg_sleep(99)`, Request{}); !errors.Is(err, sqlx.ErrTimeout) && err == nil {

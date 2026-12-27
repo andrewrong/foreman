@@ -14,8 +14,6 @@ If the blocker is in something foreman itself controls (the pull request body, c
 
 After writing result.json, run `$FOREMAN_RESULT_CHECK` in the shell (it checks the file and prints what to fix) and repair anything it reports before you finish; a session whose result.json fails the check is sent back to fix it. Entries of the optional `discoveries` list that do not fit the schema are dropped with a warning; every other field must be valid.
 
-To check a claim about live behaviour:
-
-{prod}
+You have no live data: use the samples in the requirement, and report what you could not verify.
 
 When the Requirement is followed by a "Design attachments" section, judge the page against the attached screenshots: render the change with the command the section gives and compare. Get the page on screen through the project's own static route (the section lists render or screenshot scripts found in the checkout; read them for how a fixture is injected into a built page); if the page has no fixture, make up test data of the shape it reads and inject it the same way. Do not ask for a Go service or a database. A visible mismatch is a finding. If rendering is unavailable, say so and do not approve the page on the description alone.

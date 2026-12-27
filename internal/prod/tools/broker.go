@@ -76,7 +76,6 @@ type Request struct {
 	Since   string
 	Grep    string
 	Tail    int
-	Run     string // run id the session socket names (D-337); wins over As
 	As      string // window caller name
 }
 
@@ -103,19 +102,12 @@ func New(d Deps) *Broker {
 
 var nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
 
-type caller struct {
-	id  string
-	run bool
-}
-
-func (b *Broker) identify(r Request) (caller, error) {
-	if r.Run != "" {
-		return caller{id: "run:" + r.Run, run: true}, nil
-	}
+// identify names the caller of a request; only windows call (D-648).
+func (b *Broker) identify(r Request) (string, error) {
 	if !nameRe.MatchString(r.As) {
-		return caller{id: "unknown"}, &Denied{"no-caller", "pass --as <name> (letters, digits, . _ -; at most 32)"}
+		return "unknown", &Denied{"no-caller", "pass --as <name> (letters, digits, . _ -; at most 32)"}
 	}
-	return caller{id: "window:" + r.As}, nil
+	return "window:" + r.As, nil
 }
 
 // outcome is what a tool produced, before masking.
@@ -141,7 +133,7 @@ func (b *Broker) Do(ctx context.Context, r Request) (string, error) {
 		return "", err
 	}
 	c, err := b.identify(r)
-	e := audit.Entry{Caller: c.id, Project: r.Project, Tool: r.Tool, Target: r.Target}
+	e := audit.Entry{Caller: c, Project: r.Project, Tool: r.Tool, Target: r.Target}
 	if err != nil {
 		b.record(ctx, e, start, outcome{}, err, 0)
 		return "", err
@@ -151,7 +143,7 @@ func (b *Broker) Do(ctx context.Context, r Request) (string, error) {
 		b.record(ctx, e, start, outcome{}, err, 0)
 		return "", errors.New("masking is unavailable")
 	}
-	out, err := b.run(ctx, r, p, c)
+	out, err := b.run(ctx, r, p)
 	if out.digest != "" {
 		out.digest, _ = m.Mask(out.digest)
 	}
@@ -178,14 +170,14 @@ type maskedErr struct {
 func (e maskedErr) Error() string { return e.msg }
 func (e maskedErr) Unwrap() error { return e.err }
 
-func (b *Broker) run(ctx context.Context, r Request, p *schema.Project, c caller) (outcome, error) {
+func (b *Broker) run(ctx context.Context, r Request, p *schema.Project) (outcome, error) {
 	switch r.Tool {
 	case "list":
-		return b.list(p, r, c), nil
+		return b.list(p, r), nil
 	case "log":
 		return b.log(ctx, p, r)
 	case "sql":
-		return b.sql(ctx, p, r, c)
+		return b.sql(ctx, p, r)
 	case "http":
 		return b.http(ctx, p, r)
 	case "shot":

@@ -7,9 +7,9 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
-// access is the access this caller gets on db: run sessions never write.
-func access(db schema.Database, c caller) string {
-	if c.run || db.Access != "rw" {
+// access is the access callers get on db.
+func access(db schema.Database) string {
+	if db.Access != "rw" {
 		return "ro"
 	}
 	return "rw"
@@ -54,7 +54,7 @@ func (b *Broker) logNames(p *schema.Project, project string) []string {
 }
 
 // list names what can be asked for; it shows no path, locator or URL (PR-6).
-func (b *Broker) list(p *schema.Project, r Request, c caller) outcome {
+func (b *Broker) list(p *schema.Project, r Request) outcome {
 	var sb strings.Builder
 	sb.WriteString("log services:\n")
 	logs := b.logNames(p, r.Project)
@@ -63,7 +63,7 @@ func (b *Broker) list(p *schema.Project, r Request, c caller) outcome {
 	}
 	sb.WriteString("databases:\n")
 	for _, db := range p.Databases {
-		acc := access(db, c)
+		acc := access(db)
 		if db.Kind != "sqlite" && db.Kind != "postgres" {
 			acc = "unsupported"
 		}
