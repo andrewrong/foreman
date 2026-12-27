@@ -262,6 +262,7 @@ tests:
 - {"name":"test:bundle-builds-parts-in-order-on-one-branch","covers":["D-598","D-632"]}
 - {"name":"test:bundle-design-names-distinct","covers":["D-598"]}
 - {"name":"test:bundle-draft-rejections","covers":["D-598"]}
+- {"name":"test:bundle-draft-rejects-outer-body-fields","covers":["D-638"]}
 - {"name":"test:bundle-draft-valid","covers":["D-598"]}
 - {"name":"test:bundle-draft-valid-records-the-parts","covers":["D-598"]}
 - {"name":"test:bundle-each-part-has-its-own-cost-and-turn-budget","covers":["D-598"]}
@@ -578,7 +579,9 @@ tests:
 - {"name":"test:draft-check-runs-acceptance-via-mise","covers":["D-424"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
 - {"name":"test:draft-check-uses-installed-toolchain-read-only","covers":["D-620"]}
+- {"name":"test:draft-check-warns-after-unstarted","covers":["D-638"]}
 - {"name":"test:draft-check-warns-external-input-without-samples","covers":["D-522"]}
+- {"name":"test:draft-check-warns-many-parts","covers":["D-638"]}
 - {"name":"test:draft-check-warns-missing-wiring-module","covers":["D-305"]}
 - {"name":"test:draft-check-warns-module-overlap","covers":["D-372"]}
 - {"name":"test:draft-check-warns-node-install","covers":["D-531"]}

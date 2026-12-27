@@ -1439,3 +1439,10 @@ decisions:
     enforced_by: "test:daemon-fetches-private-project-checkout；test:window-start-fetches-private-project-checkout"
     status: active
     # end D-647
+  - id: D-638
+    date: 2026-12-26
+    amends: D-630
+    statement: "（任务 649；owner 决定；补充 D-593、D-598 与 D-223 ⑧(e)(g)，三者只在文本里引用：D-593/D-598 已构成 amends 链，D-223 不可再 amends；修订 D-630 ①。事因：需求窗口按一个需求为单位提交、自己拆分，打包不应再每次问 owner。）D-638：① 默认（role.md 需求窗口与 skills/foreman-submit）：小改动仍是一条普通需求；有依赖关系的 2 到 4 个部分打成一个包；几块彼此独立、或某块必须先上线才能做下一块时，才用多个需求加 after。拆分由需求窗口做，foreman 只检查。取代 D-630 ① 中“问 owner 一次是否打包”：窗口按上述规则自己定，在向 owner 确认需求内容（仍要确认）时用一句话说明分几部分、全部做完前什么都不上线。② 建议 2 到 4 个部分，硬上限 MaxBundleParts=20 不变；kind 按部分、部分之间可以不同，“不混 kind”只约束单个部分。对 D-223 ⑧(e)：数据迁移或新表在包内单独成一个部分即可，不必单独成需求。对 ⑧(g)：B 需要 A 先合并才能测试时，包内后一部分从前一部分的提交接着做即可满足；只有需要 A 先上线时才拆成 after 串起的需求。③ draft check 两条新 warning，退出码与收件箱接受范围不变：普通草稿的 after 指向同项目还没有开始编码（没有 coder Run）或还在收件箱里的需求时，提示可以打成一个包，assumptions 里有“独立提交：<非空理由>”时不提示；包超过 4 个部分时建议减少。④ 包草稿外层写 size、single_step、design、inputs、assumptions 原先被静默忽略，现与 kind 等一样由同一函数拒绝。after 语义、包的构建、合并与存储不变。"
+    enforced_by: "test:draft-check-warns-after-unstarted；test:draft-check-warns-many-parts；test:bundle-draft-rejects-outer-body-fields"
+    status: active
+    # end D-638

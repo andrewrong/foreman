@@ -37,6 +37,20 @@ func bundleFor(d model.Draft, env LocalEnv) ([]string, model.Requirement, []mode
 	if d.EstLines != 0 {
 		add("est_lines: 包草稿的外层不写 est_lines，写在各部分里")
 	}
+	for _, f := range []struct {
+		name string
+		set  bool
+	}{
+		{"size", d.Size != ""},
+		{"single_step", d.SingleStep != nil},
+		{"design", len(d.Design) > 0},
+		{"inputs", len(d.Inputs) > 0},
+		{"assumptions", len(d.Assumptions) > 0},
+	} {
+		if f.set {
+			add("%s: 包草稿的外层不写 %s，写在各部分里", f.name, f.name)
+		}
+	}
 	var req model.Requirement
 	var steps []model.Step
 	var specs []model.Spec
