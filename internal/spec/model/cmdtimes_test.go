@@ -71,6 +71,14 @@ func TestCmdKind(t *testing.T) {
 	if got := CmdKind([]string{"make", "deps"}, true); got != "install" {
 		t.Errorf("prepare step: %s", got)
 	}
+	for cmd, want := range map[string]bool{
+		"go vet ./...": true, "go run ./scripts/arch && go-arch-lint check": true,
+		"go build ./... && go vet ./...": false, "cd web && pnpm lint": false, "npm run test:lint": false,
+	} {
+		if got := LintOnly([]string{"sh", "-c", cmd}); got != want {
+			t.Errorf("%q: lint only %v, want %v", cmd, got, want)
+		}
+	}
 	if CPUMillis(0) != 0 || CPUMillis(time.Microsecond) != 1 || CPUMillis(1500*time.Millisecond) != 1500 {
 		t.Error("CPU rounds up: a measured command never reads as unrecorded")
 	}

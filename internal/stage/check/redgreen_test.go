@@ -63,8 +63,7 @@ func TestRedGreenRejectsGreenAtCommit(t *testing.T) {
 	t.Parallel()
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	wantWarning(t, ev, err, "TestSum", "already passes")
+	wantWarning(t, checkRun(t, w.env, w.redGreenReq("A1")), nil, "TestSum", "already passes")
 }
 
 // test:redgreen-rejects-mixed-commit (D-282): a commit that adds a test and
@@ -73,8 +72,7 @@ func TestRedGreenRejectsMixedCommit(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	w.commit(map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	wantWarning(t, ev, err, "TestSum", "sum.go", "test files only")
+	wantWarning(t, checkRun(t, w.env, w.redGreenReq("A1")), nil, "TestSum", "sum.go", "test files only")
 }
 
 // test:redgreen-requires-covers-marker (D-282, D-294): a requirement needs at least
@@ -84,8 +82,7 @@ func TestRedGreenRequiresCoversMarker(t *testing.T) {
 	w := newWorld(t)
 	w.commit(map[string]string{"sum_test.go": sumTest})
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
-	wantWarning(t, ev, err, "covers", "no test")
+	wantWarning(t, checkRun(t, w.env, w.redGreenReq("A1", "A2")), nil, "covers", "no test")
 }
 
 // test:redgreen-table-rows (D-282): the table of the pull request body has one row

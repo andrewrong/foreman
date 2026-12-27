@@ -1455,9 +1455,9 @@ tests:
 - {"name":"test:red-green-real-failure-still-blocks","covers":["D-300"]}
 - {"name":"test:red-green-rejects-green-at-commit","covers":["D-282"]}
 - {"name":"test:red-green-rejects-mixed-commit","covers":["D-282"]}
-- {"name":"test:red-green-replay-narrowed","covers":["D-640"]}
-- {"name":"test:red-green-replay-verdicts","covers":["D-640"]}
-- {"name":"test:red-green-reports-lint-failure-as-lint","covers":["D-294"]}
+- {"name":"test:red-green-replay-narrowed","covers":["D-640","D-655"]}
+- {"name":"test:red-green-replay-verdicts","covers":["D-640","D-655"]}
+- {"name":"test:red-green-reports-lint-failure-as-lint","covers":["D-294","D-655"]}
 - {"name":"test:red-green-reports-tagged-covers-test-not-run","covers":["D-295"]}
 - {"name":"test:red-green-requires-covers-marker","covers":["D-282","D-294"]}
 - {"name":"test:red-green-table-rows","covers":["D-282"]}

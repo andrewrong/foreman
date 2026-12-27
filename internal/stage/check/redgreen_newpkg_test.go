@@ -1,7 +1,6 @@
 package check
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -25,10 +24,12 @@ func TestOnline(t *testing.T) {
 }
 `
 
+const buildVet = "go build ./... && go vet ./..."
+
 const presenceGo = "package presence\n\nfunc Online(id string) bool { return id != \"\" }\n"
 
 // TestRedGreenAcceptsNewPackageTestFirst (D-282): a test added in a directory
-// that has no production code yet fails L0's `go vet` with "no non-test Go files";
+// that has no production code yet fails L0's `go vet` (not lint-only here, D-655) with "no non-test Go files";
 // that is the right red, not a lint failure (R-optdesk-102).
 func TestRedGreenAcceptsNewPackageTestFirst(t *testing.T) {
 	t.Parallel()
@@ -36,7 +37,7 @@ func TestRedGreenAcceptsNewPackageTestFirst(t *testing.T) {
 	w.commit(map[string]string{"internal/presence/presence_test.go": coveredPresenceTest})
 	w.commit(map[string]string{"internal/presence/presence.go": presenceGo})
 	r := w.redGreenReq("A1")
-	r.Commands = [][]string{{"go", "vet", "./..."}, {"go", "test", "./..."}}
+	r.Commands = [][]string{{"sh", "-c", buildVet}, {"go", "test", "./..."}}
 	checkWant(t, w.env, r, model.EventCheckPass)
 }
 
@@ -48,9 +49,8 @@ func TestRedGreenRejectsMissingCodeOfOtherPackage(t *testing.T) {
 	w.commit(map[string]string{"internal/presence/presence_test.go": coveredPresenceTest})
 	w.commit(map[string]string{"internal/presence/presence.go": presenceGo, "internal/other/doc.go": "package other\n"})
 	r := w.redGreenReq("A1")
-	r.Commands = [][]string{{"go", "vet", "./..."}, {"go", "test", "./..."}}
-	ev, err := Run(context.Background(), w.env, r)
-	wantWarning(t, ev, err, "not a test failure")
+	r.Commands = [][]string{{"sh", "-c", buildVet}, {"go", "test", "./..."}}
+	wantWarning(t, checkRun(t, w.env, r), nil, "not a test failure")
 }
 
 // A vet failure that is not about missing production code stays rejected.
@@ -61,7 +61,6 @@ func TestRedGreenRejectsUnrelatedVetFailure(t *testing.T) {
 	w.commit(map[string]string{"bad_test.go": bad})
 	w.commit(map[string]string{"bad_test.go": strings.Replace(bad, "%d", "%s", 1)})
 	r := w.redGreenReq("A1")
-	r.Commands = [][]string{{"go", "vet", "./..."}}
-	ev, err := Run(context.Background(), w.env, r)
-	wantWarning(t, ev, err, "not a test failure")
+	r.Commands = [][]string{{"sh", "-c", buildVet}}
+	wantWarning(t, checkRun(t, w.env, r), nil, "not a test failure")
 }

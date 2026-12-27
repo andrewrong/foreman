@@ -53,8 +53,7 @@ func TestCheckSyncsMainBeforeL0(t *testing.T) {
 	r.Commands = [][]string{{"test", "-f", "toolchain.txt"}}
 
 	checkWant(t, w.env, r, model.EventCheckFail)
-	ev, err := Run(ctx, w.withMirror(), r)
-	mustPass(t, ev, err)
+	ev := checkWant(t, w.withMirror(), r, model.EventCheckPass)
 	if ev.Head != head {
 		t.Errorf("event head %s, want the session head %s", ev.Head, head)
 	}

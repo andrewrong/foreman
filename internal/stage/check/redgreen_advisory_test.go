@@ -30,8 +30,7 @@ func TestRedGreenNoRedReasonReachesWarning(t *testing.T) {
 	t.Parallel()
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commitMsg("test: Sum\n\nNo-Red: Sum already exists, the test pins its contract", map[string]string{"sum_test.go": coveredSumTest})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	wantWarning(t, ev, err, "TestSum", "already passes", "No-Red", "Sum already exists, the test pins its contract")
+	wantWarning(t, checkRun(t, w.env, w.redGreenReq("A1")), nil, "TestSum", "already passes", "No-Red", "Sum already exists, the test pins its contract")
 }
 
 // test:red-green-warning-absent-when-proven (D-300): a sound history leaves the
