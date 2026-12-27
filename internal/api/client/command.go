@@ -132,13 +132,14 @@ func post(ctx context.Context, socket, path string, body any) (string, error) {
 	return r.Message, nil
 }
 
-// commandTimeout is how long a command waits for the daemon: 5 minutes, and 30
-// for l0 try, which runs a whole health check (D-324); 20 for a window capability.
+// commandTimeout is how long a command waits for the daemon: 5 minutes; 30 for
+// l0 try, which runs a whole health check (D-324), and for the onboarding
+// rehearsal, alone or as part of onboard (D-643); 20 for a window capability.
 func commandTimeout(path string) time.Duration {
 	if path == server.WindowCapPath {
 		return 20 * time.Minute // a capability call may run up to the 15 minute limit (D-426)
 	}
-	if path == server.L0TryPath || path == server.RehearsePath {
+	if path == server.L0TryPath || path == server.RehearsePath || path == server.OnboardPath {
 		return 30 * time.Minute
 	}
 	return 5 * time.Minute

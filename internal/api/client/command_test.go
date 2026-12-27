@@ -167,12 +167,21 @@ func TestReqAfterCommandAndStatusText(t *testing.T) {
 // minutes, and only l0 try, which runs a whole health check, waits 30 (D-324).
 func TestCommandTimeoutLongOnlyForL0Try(t *testing.T) {
 	t.Parallel()
-	for _, p := range []string{server.ResumePath, server.CancelPath, server.OnboardPath, server.AsksPath} {
+	for _, p := range []string{server.ResumePath, server.CancelPath, server.AsksPath} {
 		if got := commandTimeout(p); got != 5*time.Minute {
 			t.Errorf("%s: timeout %v, want 5m0s", p, got)
 		}
 	}
 	if got := commandTimeout(server.L0TryPath); got != 30*time.Minute {
 		t.Errorf("l0 try: timeout %v, want 30m0s", got)
+	}
+}
+
+// test:onboard-command-waits-for-rehearsal (D-643): foreman onboard runs the
+// rehearsal before its report, so it waits as long as onboard rehearse does.
+func TestOnboardCommandWaitsForRehearsal(t *testing.T) {
+	t.Parallel()
+	if got := commandTimeout(server.OnboardPath); got != 30*time.Minute {
+		t.Errorf("onboard: timeout %v, want 30m0s", got)
 	}
 }

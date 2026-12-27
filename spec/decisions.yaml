@@ -1401,3 +1401,9 @@ decisions:
     enforced_by: "test:resumed-run-records-own-cost；test:session-usage-carries-cpu；test:run-end-stores-session-cpu；test:cmd-times-totals-not-cut；test:cmd-kind；test:exit-counts-grandchild-cpu；test:runs-time-cost-and-cpu"
     status: active
     # end D-641
+  - id: D-643
+    date: 2026-12-27
+    statement: "（任务 654；owner 批准；补充 D-127 与 D-425，只在文本里引用。事因：foreman onboard 先跑完整演练再出检查报告，命令行 5 分钟超时断开，请求的 context 被取消，之后的接入检查用已取消的 context 运行，各项以 context canceled 失败并覆盖了内存里原本通过的状态，项目显示不服务，收件与编码暂停到下一次自动复查。）① 接入检查各项跑完时 context 已取消或超时：返回该 context 错误，保留原有内存状态与已存记录，不保存、不记已接入、不派发整改与通知。context 仍有效时的真实失败照旧记录。② 命令行 onboard 的等待时间与 onboard rehearse 相同，为 30 分钟。③ 不改请求 context 的其余处理：客户端断开仍会取消正在跑的演练与检查。"
+    enforced_by: "test:onboarding-cancelled-check-keeps-state；test:onboarding-failed-check-still-recorded；test:onboard-command-waits-for-rehearsal"
+    status: active
+    # end D-643
