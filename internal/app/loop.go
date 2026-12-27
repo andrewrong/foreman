@@ -117,6 +117,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.startBasePoll(ctx, cfg, o.Out)
 			a.StartGHMirror(ctx, cfg)
 			a.startWorktreeSweep(ctx, cfg, o.Out)
+			a.windows.Start(cfg.OwnerHome, clk.Now(), &a.healthWG, func(l string) { a.say(o.Out, l) })
 			life.Ticked()
 			tick.Reset(o.Tick)
 			if o.OnTick != nil {

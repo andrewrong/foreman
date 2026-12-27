@@ -28,7 +28,7 @@ func openLock(dir string) (*os.File, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return os.OpenFile(filepath.Join(dir, GoCacheLockName), os.O_CREATE|os.O_RDWR, 0o600)
+	return os.OpenFile(filepath.Join(dir, GoCacheLockName), os.O_CREATE|os.O_RDWR|unix.O_NOFOLLOW, 0o600)
 }
 
 // LockGoCacheShared opens the in-use lock of the cache at dir and takes the
@@ -136,7 +136,8 @@ func GoCacheBytes(dir string) int64 {
 	var n int64
 	for _, sub := range subs {
 		if sub.IsDir() && cacheSubdir.MatchString(sub.Name()) {
-			for _, e := range cacheFiles(filepath.Join(dir, sub.Name())) {
+			ents, _ := cacheFiles(filepath.Join(dir, sub.Name()))
+			for _, e := range ents {
 				n += e.size
 			}
 		}

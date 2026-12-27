@@ -485,6 +485,7 @@ tests:
 - {"name":"test:crash-restarts-started-service","covers":["D-479"]}
 - {"name":"test:daemon-fetches-private-project-checkout","covers":["D-647"]}
 - {"name":"test:daemon-loads-guardrails","covers":["D-311"]}
+- {"name":"test:daemon-loop-caps-window-go-cache","covers":["D-657"]}
 - {"name":"test:daemon-updates-project-checkouts","covers":["D-565"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
@@ -2136,6 +2137,15 @@ tests:
 - {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
 - {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376","D-481"]}
+- {"name":"test:window-go-cache-counts-each-window","covers":["D-657"]}
+- {"name":"test:window-go-cache-drops-entries-unused-for-two-days","covers":["D-657"]}
+- {"name":"test:window-go-cache-keeps-recently-used","covers":["D-657"]}
+- {"name":"test:window-go-cache-leaves-siblings","covers":["D-657"]}
+- {"name":"test:window-go-cache-logs-error-once","covers":["D-657"]}
+- {"name":"test:window-go-cache-never-follows-symlinks","covers":["D-657"]}
+- {"name":"test:window-go-cache-skips-while-in-use","covers":["D-657"]}
+- {"name":"test:window-go-cache-trims-oldest-first","covers":["D-657"]}
+- {"name":"test:window-go-cache-walks-hourly","covers":["D-657"]}
 - {"name":"test:window-keychain-write","covers":["D-578"]}
 - {"name":"test:window-list-shows-pending-notes","covers":["D-387"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}
