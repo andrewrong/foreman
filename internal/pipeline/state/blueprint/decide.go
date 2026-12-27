@@ -11,7 +11,7 @@ import (
 
 // New returns the machine of a draft that has just arrived.
 func New() Machine {
-	return Machine{State: Drafted, TurnCeiling: TurnCeilingMin, CostCap: CostCapUSD, Counters: map[string]int{}, CostByRole: map[string]float64{}}
+	return Machine{State: Drafted, TurnCeiling: BudgetOf(0).Turns, CostCap: BudgetOf(0).CostUSD, Counters: map[string]int{}, CostByRole: map[string]float64{}}
 }
 
 // CostTotal is the cost summed over every model session of the requirement.
@@ -23,17 +23,17 @@ func (m Machine) CostTotal() float64 {
 	return t
 }
 
-// RaisedCap is the cap an owner raise sets (D-283): one base cap above the
+// RaisedCap is the cap an owner raise sets (D-283): one raise step above the
 // higher of the current cap and the spend, so the raise always leaves headroom.
 func (m Machine) RaisedCap() float64 {
-	return math.Max(m.CostCap, m.CostTotal()) + CostCapUSD
+	return math.Max(m.CostCap, m.CostTotal()) + CostRaiseUSD
 }
 
 // Raised reports whether the requirement's cost cap was raised before, by the
-// owner or by the automatic first raise (D-299). A cap above the default with
+// owner or by the automatic first raise (D-299). A cap above its start with
 // no counter is a raise made before the counter existed.
 func (m Machine) Raised() bool {
-	return m.CostRaises > 0 || m.CostCap > m.CostBase+CostCapUSD
+	return m.CostRaises > 0 || m.CostCap > m.CostBase+m.baseCap()
 }
 
 // AddCost records the cost of one finished model session under its role.
@@ -329,18 +329,23 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		if old.State == Coding {
 			n.ResumeStage = Queued
 		}
+	case e == "set_budget": // D-642: the tier's start, never below what is stored
+		b := BudgetOf(ev.EstLines)
+		n.TurnCeiling = max(n.TurnCeiling, b.Turns)
+		n.CostCap, n.BaseCap = max(n.CostCap, b.CostUSD), b.CostUSD
 	case e == "add_turn_ceiling":
-		n.TurnCeiling += TurnCeilingMin
+		n.TurnCeiling += TurnStep
 		if ev.TurnGrant > 0 {
-			n.TurnCeiling += ev.TurnGrant - TurnCeilingMin
+			n.TurnCeiling += ev.TurnGrant - TurnStep
 		}
 	case e == "advance_part": // D-593: the next part starts on the same branch with a budget of its own
 		n.PartIdx++
 		n.RepairRounds, n.Signatures, n.Counters, n.Pending, n.PostHandoff, n.RepairKind = 0, nil, map[string]int{}, nil, false, ""
 		n.InfraKey, n.InfraSame, n.ResumedFault = "", 0, ""
 		n.CostBase = old.CostTotal()
-		n.CostCap, n.CostRaises = n.CostBase+CostCapUSD, 0
-		n.TurnCeiling = max(old.TurnCeiling, old.Turns+TurnCeilingMin)
+		b := BudgetOf(ev.EstLines)
+		n.CostCap, n.BaseCap, n.CostRaises = n.CostBase+b.CostUSD, b.CostUSD, 0
+		n.TurnCeiling = max(old.TurnCeiling, old.Turns+b.Turns)
 	case e == "drop_requirement":
 		n.DropReason = strings.TrimSpace(ev.Reason)
 	}

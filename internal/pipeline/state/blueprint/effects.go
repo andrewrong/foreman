@@ -28,7 +28,7 @@ func EffectKind(e string) string {
 		return EffectExecutor
 	}
 	switch e {
-	case "release_hold", "record_resume_stage", "add_turn_ceiling", "add_turns", "advance_part", "drop_requirement", "record_waiver_if_any", "auto_raise_cost":
+	case "release_hold", "record_resume_stage", "add_turn_ceiling", "add_turns", "advance_part", "set_budget", "drop_requirement", "record_waiver_if_any", "auto_raise_cost":
 		return EffectMachine
 	case "create_owner_ask", "alert_starved", "remind_owner", "notify_handoff", "add_findings", "add_findings:check", "inject_denial", "swap_part_spec":
 		return EffectData

@@ -35,10 +35,10 @@ const (
 
 // Limits (state-machine.yaml blueprint.caps).
 const (
-	RepairCap      = 2
-	TurnSegment    = 40
-	TurnCeilingMin = 100 // initial ceiling and the default step of owner_continue
-	CostCapUSD     = 5.0
+	RepairCap    = 2
+	TurnSegment  = 40
+	TurnStep     = 100 // turns an owner_continue adds by default
+	CostRaiseUSD = 5.0 // headroom one cost raise adds
 )
 
 // Cap is the cap of a plain counter (blueprint.caps); repair_rounds has
@@ -132,6 +132,7 @@ type Machine struct {
 	PartsTotal      int                `json:"parts_total,omitempty"`  // D-593: parts of a requirement bundle; 0 = an ordinary requirement
 	PartIdx         int                `json:"part_idx,omitempty"`     // D-593: the part being built, from 0
 	CostBase        float64            `json:"cost_base,omitempty"`    // D-593: the spend when the current part began; its cap starts there
+	BaseCap         float64            `json:"base_cap,omitempty"`     // D-642: the cap the current budget started with; a higher one was raised
 	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
 }
 
@@ -159,6 +160,7 @@ type Event struct {
 	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, read by Decide only to tell whether two infra errors are the same one (D-368)
 	Release      string        // the foreman release applying the event (D-368)
+	EstLines     int           // draft_valid and a part switch: the estimate of the work that starts (D-642)
 	Parts        int           // draft_valid: the number of parts of a requirement bundle (D-593), 0 for an ordinary one
 	SharedWith   string        // check_fail: another requirement whose open hand-off carries the same signature (D-382)
 }

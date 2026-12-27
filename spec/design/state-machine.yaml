@@ -217,8 +217,8 @@ blueprint:
   caps:
     repair_rounds:    { cap: 2,  reset: [never], note: "check_fail、review_changes、ci_fail、merge_conflict 共用；第 1 轮 resume 同一会话 + 失败输出；第 2 轮新会话 + 基线 diff + 失败摘要；用尽则交接" }
     coder_turn_segment: { value: 40, note: "每段回合建议值；最后一段截到当前上限" }
-    coder_turn_ceiling: { initial: 100, step: 100, note: "只数 coder 回合（含修复轮会话），不含 reviewer、intake；owner 选继续则上限 += 100（owner 可另给数）；到 200 再问" }
-    cost_cap_usd:     { initial: 5, note: "累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续；owner_raise_cost 的新上限一律为 max(当前上限, 累计费用) + 初始上限（D-283），询问文字写明这个数；需求首次超限不进 hold_cost、不询问、不发 Telegram：Decide 自动应用同一个新上限（RaisedCap，effect auto_raise_cost）并计入 cost_raises，需求继续；已提高过一次（自动或 owner）后再超限才走 B03/B41/B58/B100 暂停并询问（D-299）" }
+    coder_turn_ceiling: { initial: by_size, step: 100, note: "起点按 spec 的 est_lines 分档（D-642）：<200 或缺失 100、200-399 150、≥400 250；只数 coder 回合（含修复轮会话），不含 reviewer、intake；owner 选继续则上限 += 100（owner 可另给数）；到新上限再问" }
+    cost_cap_usd:     { initial: by_size, note: "起点按 est_lines 分档（D-642）：<200 或缺失 5、200-399 8、≥400 15 美元，提高步长固定 5 美元；会话结束的事件先记本次费用再判断；累计所有模型会话（intake、coder、reviewer、修复）；只在启动模型会话前判断，不中途杀会话；owner 必须给出高于当前累计的新上限才继续；owner_raise_cost 的新上限一律为 max(当前上限, 累计费用) + 5 美元（D-283、D-642），询问文字写明这个数；需求首次超限不进 hold_cost、不询问、不发 Telegram：Decide 自动应用同一个新上限（RaisedCap，effect auto_raise_cost）并计入 cost_raises，需求继续；已提高过一次（自动或 owner）后再超限才走 B03/B41/B58/B100 暂停并询问（D-299）" }
     bad_result:       { cap: 2, reset: [any_valid_result], note: "coder：同一会话 resume 重来，不算修复轮，到顶交接（B21/B22）；reviewer（D-228）：重试 2 次后 hold_review 问 owner（B54/B55）" }
     infra:            { cap: 4, reset: [any_non_infra_result], note: "退避 1m、5m、15m、30m；到顶交接；连续 3 次 infra 的错误文字相同（去掉 id、数字、空白差异）即按到顶处理（D-368）" }
     silent:           { cap: 1, reset: [never], note: "第 1 次接着做（能 resume 则 resume，否则新会话带 diff），第 2 次交接；不算修复轮" }
@@ -242,7 +242,7 @@ blueprint:
     hold_*、handed_off: "H17 提醒一次后保持，直到 owner 回答（有界的等待说明，C-02）"
   table:
     # ---- 草稿 ----
-    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:next_session=initial", "set:parts=total"], note: "D-282：没有 author 与 test_planning 阶段；第一次 dispatch 直接派 coder，coder 自己按红绿循环写测试" }
+    - { id: B01, from: [drafted], event: draft_valid,   to: queued,   effects: [create_requirement(flow=blueprint), create_branch, "set:next_session=initial", "set:parts=total", set_budget], note: "D-282：没有 author 与 test_planning 阶段；第一次 dispatch 直接派 coder，coder 自己按红绿循环写测试" }
     - { id: B02, from: [drafted], event: draft_invalid, to: rejected, effects: [notify_reject_once], note: "不建需求行、不起 planner；短理由（第一条原因 + 总数）送 owner（D-209 一次）；inbox 草稿移 inbox/rejected/ 并写 .err.txt（D-092）" }
     # ---- 派发（守卫优先级 cost > deps > lease）----
     - { id: B03, from: [queued], event: dispatch, guard: { cost: over },                                   to: hold_cost, effects: ["req_hold:owner:cost", record_resume_stage, create_owner_ask] }
@@ -289,7 +289,7 @@ blueprint:
     - { id: B46, from: [checking], event: infra, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     # ---- reviewing：reviewer（Opus）一次 ----
     - { id: B50, from: [reviewing], event: review_approve, guard: { parts: last }, to: ci_wait, effects: ["set:last_reviewed_sha=head", "create_run:ci_watch"] }
-    - { id: B117, from: [reviewing], event: review_approve, guard: { parts: more }, to: queued, effects: ["set:last_reviewed_sha=head", advance_part, swap_part_spec, "set:next_session=part"], note: "D-593：需求包的一部分审过，还有后续部分：同一分支、同一 session repo 上开始下一部分——部分序号加 1，修复轮、签名、计数、pending、post_handoff 清零，费用上限与回合上限从当前累计起重新给一份（部分各有预算），swap_part_spec 把需求的 spec 顶层字段换成下一部分；下一次 dispatch 起新的 coder 会话（mode part），以本次通过的 head 为这一部分的起点（审查 diff 的基线）" }
+    - { id: B117, from: [reviewing], event: review_approve, guard: { parts: more }, to: queued, effects: ["set:last_reviewed_sha=head", advance_part, swap_part_spec, "set:next_session=part"], note: "D-593：需求包的一部分审过，还有后续部分：同一分支、同一 session repo 上开始下一部分——部分序号加 1，修复轮、签名、计数、pending、post_handoff 清零，费用上限与回合上限从当前累计起按下一部分的 est_lines 分档重新给一份（部分各有预算，回合上限不下降，D-642），swap_part_spec 把需求的 spec 顶层字段换成下一部分；下一次 dispatch 起新的 coder 会话（mode part），以本次通过的 head 为这一部分的起点（审查 diff 的基线）" }
     - { id: B51, from: [reviewing], event: review_changes, guard: { rounds: below, repeat: new },  to: queued,     effects: ["inc:repair_rounds", add_findings, "set:next_session=repair"] }
     - { id: B52, from: [reviewing], event: review_changes, guard: { rounds: below, repeat: seen }, to: handed_off, effects: [add_findings, notify_handoff] }
     - { id: B53, from: [reviewing], event: review_changes, guard: { rounds: at_cap },              to: handed_off, effects: [add_findings, notify_handoff] }
@@ -357,8 +357,8 @@ blueprint:
     - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作；handed_off 只有 owner_continue（B97 from=other 且 branch=moved、B101 from=other 且 branch=unchanged、B102 from=coding，D-291；B106 from=conflict，D-298）、new_release（B111/B112，D-368）与 owner_drop 出口" }
     - { id: inv5,  rule: "状态属于声明的状态集；终态没有出口；每个非终态至少有一个出口事件，并有 deadline 或有界的等待说明（C-02）" }
     - { id: inv6,  rule: "每次进入修复（queued with next_session=repair）之后，必走完整 checking → reviewing → ci_wait → merging，不跳过任何一段" }
-    - { id: inv7,  rule: "coder 累计回合单调不减；hold_turns 只在累计回合达到当前上限时进入；上限 = 100 × (1 + owner 继续次数)（或 owner 另给的数）" }
-    - { id: inv8,  rule: "hold_cost 只在启动模型会话之前进入（dispatch、check_pass、reviewing 的 bad_result 重试、hold_review 的 owner_continue），且当时累计费用高于当前上限；进入后没有新的模型会话开始，直到 owner_raise_cost 给出高于累计费用的新上限；每个启动 coder 或 reviewer 会话的行都带 cost: ok 守卫（smcheck 机械检查，D-228）；需求首次超限由 Decide 先自动提高上限（D-299），所以进入 hold_cost 时一定已提高过一次（cost_raises ≥ 1 或上限高于初始值）" }
+    - { id: inv7,  rule: "coder 累计回合单调不减；hold_turns 只在累计回合达到当前上限时进入；上限起点按规模分档（D-642），每次 owner 继续 +100（或 owner 另给的数）" }
+    - { id: inv8,  rule: "hold_cost 只在启动模型会话之前进入（dispatch、check_pass、reviewing 的 bad_result 重试、hold_review 的 owner_continue），且当时累计费用高于当前上限；进入后没有新的模型会话开始，直到 owner_raise_cost 给出高于累计费用的新上限；每个启动 coder 或 reviewer 会话的行都带 cost: ok 守卫（smcheck 机械检查，D-228）；需求首次超限由 Decide 先自动提高上限（D-299），所以进入 hold_cost 时一定已提高过一次（cost_raises ≥ 1 或上限高于该档初始值）" }
     - { id: inv9,  rule: "flow=blueprint 的需求没有 planner、fix、integrate 步骤、rescuer、replan 与 Opus 升级的 Run；flow 创建后不变" }
     - { id: inv10, rule: "处于 hold_* 的需求恰有一条 open 的 owner 询问；离开 hold 时该询问被关闭" }
     - { id: inv11, rule: "done 当且仅当 merged 事件发生过一次；合并只执行一次" }

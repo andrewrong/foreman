@@ -96,7 +96,7 @@ func TestBundleEachPartHasItsOwnCostAndTurnBudget(t *testing.T) {
 	r.m.CostByRole["coder"] = 4.5
 	r.m.Turns = 90
 	r.do("review_approve")
-	if r.m.CostCap != r.m.CostTotal()+CostCapUSD || r.m.TurnCeiling < r.m.Turns+TurnCeilingMin {
+	if r.m.CostCap != r.m.CostTotal()+BudgetOf(0).CostUSD || r.m.TurnCeiling < r.m.Turns+BudgetOf(0).Turns {
 		t.Fatalf("cap %.2f total %.2f ceiling %d turns %d", r.m.CostCap, r.m.CostTotal(), r.m.TurnCeiling, r.m.Turns)
 	}
 	r.dispatch(func(e *Event) { e.SessionID = "part-2" })
@@ -104,7 +104,7 @@ func TestBundleEachPartHasItsOwnCostAndTurnBudget(t *testing.T) {
 		t.Fatalf("part 2 not started: %s", r.m.State)
 	}
 	// the first breach in part 2 is raised by itself again, not held
-	r.m.CostByRole["coder"] += CostCapUSD + 0.5
+	r.m.CostByRole["coder"] += BudgetOf(0).CostUSD + 0.5
 	r.do("coder_ok")
 	out := r.do("check_pass")
 	if out.To != Reviewing || !slices.Contains(out.Effects, "auto_raise_cost") {
