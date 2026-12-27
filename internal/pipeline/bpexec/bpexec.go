@@ -93,10 +93,8 @@ func (e *Exec) logRunEnd(reqID, runID, role string, ev model.Event, kind, note s
 
 // endWithoutEvent ends an infra run that the machine is not told about: the
 // requirement stays in its state, nothing counts, and the next tick opens a
-// fresh run (a lost transcript, D-277).
-func (e *Exec) endWithoutEvent(ctx context.Context, id, runID, role string, ev model.Event) error {
-	kind := rows.InfraTranscriptLost
-	note := rows.InfraNote(ev, kind)
+// fresh run (a lost transcript, D-277; a drain kill, D-658).
+func (e *Exec) endWithoutEvent(ctx context.Context, id, runID, role, kind, note string, ev model.Event) error {
 	if err := e.DB.Write(ctx, func(tx *sql.Tx) error {
 		return e.endRun(ctx, tx, id, runID, role, "infra", note, ev.Usage)
 	}); err != nil {
@@ -269,10 +267,18 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		if ev != nil {
 			usage = ev.Usage
 		}
-		return true, e.endWithoutEvent(ctx, id, runID, role, model.Event{Name: model.EventInfra, Detail: why, Note: why, Usage: usage})
+		lostEv := model.Event{Name: model.EventInfra, Detail: why, Note: why, Usage: usage}
+		return true, e.endWithoutEvent(ctx, id, runID, role, rows.InfraTranscriptLost, rows.InfraNote(lostEv, rows.InfraTranscriptLost), lostEv)
 	} else if modelRun {
 		if cerr := e.Sessions.Capture(dir, id, session, mdl); cerr != nil {
 			return false, cerr
+		}
+	}
+	if err == nil && ev != nil && ev.Name == model.EventInfra {
+		if drained, derr := e.drained(ctx, runID); derr != nil {
+			return false, derr
+		} else if drained {
+			return true, e.endWithoutEvent(ctx, id, runID, role, rows.InfraDrain, rows.DrainNote, *ev)
 		}
 	}
 	if err != nil {

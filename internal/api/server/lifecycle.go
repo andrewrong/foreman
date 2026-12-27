@@ -35,6 +35,9 @@ type DrainInfo struct {
 	Ready     bool      `json:"ready"`
 	WaitingOn []string  `json:"waiting_on,omitempty"`
 	Until     time.Time `json:"until,omitzero"`
+	// Grace is how long a running session may go on before the drain ends it
+	// (it resumes after the switch).
+	Grace time.Duration `json:"grace,omitempty"`
 }
 
 // HealthInfo is the body of GET /health: 200 with OK true, or 503 with the
