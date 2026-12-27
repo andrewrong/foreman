@@ -1,0 +1,7 @@
+
+ RUN  v5.0.5 /work
+
+
+ Test Files  2 skipped (2)
+      Tests  4 skipped (4)
+

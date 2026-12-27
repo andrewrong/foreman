@@ -1,0 +1,18 @@
+
+ RUN  v5.0.5 /work
+
+   × broken thing 3ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  b.test.js > broken thing
+
+
+
+      3| test('broken thing', () => expect(1).toBe(2))
+
+
+
+ Test Files  1 failed | 1 skipped (2)
+      Tests  1 failed | 3 skipped (4)
+

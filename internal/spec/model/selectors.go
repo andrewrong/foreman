@@ -170,8 +170,9 @@ func shellWords(seg string) []string {
 }
 
 // SelectedTests are the test names the acceptance command selects: go test
-// -run names, then pytest -k terms and explicit pytest ids (file::test). A
-// selector that cannot be read yields nothing (D-302).
+// -run names, then pytest -k terms, explicit pytest ids (file::test) and
+// vitest or jest name patterns (D-644). A selector that cannot be read yields
+// nothing (D-302).
 func SelectedTests(cmd string) []string {
 	out := goRunNames(cmd)
 	if k := PytestK(cmd); k != "" {
@@ -188,7 +189,7 @@ func SelectedTests(cmd string) []string {
 			}
 		}
 	}
-	return out
+	return append(out, jsNamePatterns(cmd)...)
 }
 
 // PytestK is the -k expression of the first pytest command in cmd, or "".

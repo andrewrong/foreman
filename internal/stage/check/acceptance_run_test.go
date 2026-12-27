@@ -99,6 +99,7 @@ func TestAcceptanceVacuousSelectorIsMechanical(t *testing.T) {
 	for name, cmd := range map[string]string{
 		"vacuous go -run": "go test ./... -run TestGhost",
 		"pytest exit 5":   "pytest() { exit 5; }; pytest tests -k test_ghost",
+		"vitest -t":       "vitest() { echo ' Tests  4 skipped (4)'; }; vitest run -t ghost",
 	} {
 		if ev := w.accept(t, cmd); ev.Name != model.EventCheckFail || !ev.Mechanical {
 			t.Errorf("%s: %+v, want a mechanical check_fail", name, ev)

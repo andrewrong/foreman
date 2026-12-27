@@ -28,6 +28,8 @@ tests:
 - {"name":"test:acceptance-command-not-found-names-spec-problem","covers":["D-309"]}
 - {"name":"test:acceptance-executed-in-check","covers":["D-055","D-238"]}
 - {"name":"test:acceptance-handed-to-check-in-both-flows","covers":["D-238"]}
+- {"name":"test:acceptance-js-no-test-ran-output","covers":["D-644"]}
+- {"name":"test:acceptance-js-selector-parse","covers":["D-644"]}
 - {"name":"test:acceptance-local-env-rejected","covers":["D-296"]}
 - {"name":"test:acceptance-programs-extract","covers":["D-309"]}
 - {"name":"test:acceptance-programs-parse-shell","covers":["D-451"]}
@@ -37,7 +39,7 @@ tests:
 - {"name":"test:acceptance-run-sees-piped-go-test","covers":["D-453"]}
 - {"name":"test:acceptance-runs-with-prepared-dependencies","covers":["D-322"]}
 - {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
-- {"name":"test:acceptance-vacuous-selector-is-mechanical","covers":["D-454"]}
+- {"name":"test:acceptance-vacuous-selector-is-mechanical","covers":["D-454","D-644"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
 - {"name":"test:admission-branch-protection-not-applicable","covers":["D-327"]}
@@ -91,6 +93,7 @@ tests:
 - {"name":"test:base-rerun-keeps-build-tags","covers":["D-355"]}
 - {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272","D-302"]}
 - {"name":"test:blueprint-acceptance-piped-go-test-passes","covers":["D-453"]}
+- {"name":"test:blueprint-acceptance-vitest-no-match-reaches-coder","covers":["D-644"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
 - {"name":"test:blueprint-approved-image-reaches-done","covers":["D-636"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
@@ -550,6 +553,7 @@ tests:
 - {"name":"test:draft-check-acceptance-clean-checkout","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-env-unbuildable-reports-reason","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-fresh-base","covers":["D-424"]}
+- {"name":"test:draft-check-acceptance-no-match-not-passes","covers":["D-644"]}
 - {"name":"test:draft-check-acceptance-no-mise-toml-plain-path","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-prefers-mirror","covers":["D-424"]}
 - {"name":"test:draft-check-acceptance-prepare-failure-reported","covers":["D-424"]}

@@ -51,9 +51,12 @@ func checkAcceptance(a rehearse.Acc, ctx context.Context, w io.Writer, file stri
 	}
 	for _, it := range items {
 		out, exit, err := a.Sh(ctx, dir, env, prefix, it.VerifyDetail)
+		unmatched := model.NoJSTestRan(it.VerifyDetail, out) // D-644: exit 0 with every test skipped
 		switch {
 		case err != nil:
 			return unrunnable("item " + it.part + it.ID + " could not be started (" + firstLine(err.Error()) + ")")
+		case exit == 0 && len(unmatched) > 0:
+			fmt.Fprintf(w, "%s: %sacceptance %s: matches no test yet on the base branch (-t %s)\n", file, it.part, it.ID, strings.Join(unmatched, ", "))
 		case exit == 0:
 			fmt.Fprintf(w, "%s: %sacceptance %s: passes on the base branch\n", file, it.part, it.ID)
 		default:
