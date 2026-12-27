@@ -3,6 +3,7 @@ package context
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/faillog"
@@ -29,6 +30,9 @@ var (
 
 // postJobLine starts the post-job cleanup GitHub appends after the last step.
 const postJobLine = "Post job cleanup."
+
+// stepExitLine starts the line the runner prints when a step's command fails.
+const stepExitLine = "##[error]Process completed with exit code "
 
 // cleanLog strips the GitHub timestamp prefix of each line and ANSI colors.
 func cleanLog(log string) string {
@@ -69,9 +73,32 @@ func jobLines(log string) []tailLine {
 	return out
 }
 
+// keepSilentSteps marks the output of each failed step that has no recognised
+// failure line: a check script often prints its reason as plain lines (D-653).
+// The output runs from the end of the step's header group to its exit line.
+func keepSilentSteps(lines []tailLine, keep []bool) {
+	header, start := false, -1
+	for i, l := range lines {
+		switch {
+		case strings.HasPrefix(l.text, "##[group]Run "):
+			header, start = true, -1
+		case header && l.text == "##[endgroup]":
+			header, start = false, i+1
+		case start >= 0 && strings.HasPrefix(l.text, stepExitLine):
+			if !slices.ContainsFunc(lines[start:i], func(o tailLine) bool { return faillog.IsFailure(o.text) }) {
+				for j := start; j < i; j++ {
+					keep[j] = true
+				}
+			}
+			start = -1
+		}
+	}
+}
+
 // jobTail picks the informative lines of a cleaned job log, at most maxLines
-// lines and maxBytes bytes: a failed Go test's whole output and the lines around
-// other failure lines, or the failing step's lines when there is none.
+// lines and maxBytes bytes: a failed Go test's whole output, the lines around
+// other failure lines and the output of a failed step without any; all lines
+// when nothing is recognised.
 func jobTail(log string, maxLines, maxBytes int) []string {
 	lines := jobLines(log)
 	keep := make([]bool, len(lines))
@@ -85,6 +112,7 @@ func jobTail(log string, maxLines, maxBytes int) []string {
 			}
 		}
 	}
+	keepSilentSteps(lines, keep)
 	var out []tailLine
 	for i, l := range lines {
 		if keep[i] || !found {
@@ -95,7 +123,7 @@ func jobTail(log string, maxLines, maxBytes int) []string {
 }
 
 // fitLines renders lines within both limits (a line counts its newline). Over a
-// limit, the parts (each failed test's output, each run of other lines) take
+// limit, the parts (see splitParts) take
 // lines in turn, so short ones stay whole and long ones share the rest: a test's
 // output from its first lines and its end, other lines from the end. Each gap
 // gets one line saying how many lines it left out (D-645).
@@ -144,11 +172,12 @@ func fitLines(lines []tailLine, maxLines, maxBytes int) []string {
 }
 
 // splitParts cuts lines into [from, to) ranges: one per failed test's output
-// and one per run of other lines.
+// and one per run of other lines, which also ends at a failed step's exit line
+// so that a later step cannot take an earlier one's share (D-653).
 func splitParts(lines []tailLine) [][2]int {
 	var parts [][2]int
 	for i, l := range lines {
-		if i == 0 || l.header || l.dump != lines[i-1].dump {
+		if i == 0 || l.header || l.dump != lines[i-1].dump || strings.HasPrefix(lines[i-1].text, stepExitLine) {
 			parts = append(parts, [2]int{i, i})
 		}
 		parts[len(parts)-1][1] = i + 1

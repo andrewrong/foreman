@@ -280,3 +280,50 @@ func TestCiLogByteLimitKeepsHeader(t *testing.T) {
 	}
 	withinLimits(t, got)
 }
+
+// D-653: a failed step that names its reason in no recognised way keeps the end
+// of its own output, from after its header group, within the limits.
+func TestCiLogStepOutputBounded(t *testing.T) {
+	t.Parallel()
+	step := func(name string, out ...string) []string {
+		return append([]string{"##[group]Run " + name, "shell: bash", "##[endgroup]"}, out...)
+	}
+	var out []string
+	for i := 0; i < 200; i++ {
+		out = append(out, fmt.Sprintf("budget: entry %d", i))
+	}
+	lines := append(step("./build", "built the thing"), step("./budget", append(out, "--- PASS: printed by the script", "exit status 1",
+		"##[error]Process completed with exit code 1.")...)...)
+	got := tailReport(t, stamped(lines...))
+	for _, want := range []string{"budget: entry 199", "budget: entry 130", "exit status 1", "exit code 1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("log tail lacks %q:\n%s", want, got)
+		}
+	}
+	for _, bad := range []string{"built the thing", "shell:", "--- PASS"} {
+		if strings.Contains(got, bad) {
+			t.Errorf("log tail keeps %q:\n%s", bad, got)
+		}
+	}
+	withinLimits(t, got)
+
+	// A step with a recognised failure line keeps only the lines around it.
+	got = tailReport(t, stamped(step("./vet", "vet noise", "more noise", "src/a.go:3:1: broken", "a", "b", "c", "d",
+		"##[error]Process completed with exit code 2.")...))
+	if !strings.Contains(got, "src/a.go:3:1: broken") || strings.Contains(got, "vet noise") {
+		t.Errorf("a step with a failure line must keep its excerpt:\n%s", got)
+	}
+
+	// Failed steps share the limits: a later long one does not push out the
+	// reason of an earlier one, recognised or not.
+	exit := "##[error]Process completed with exit code 1."
+	for name, reason := range map[string]string{"recognised": "src/a.go:3:1: broken", "plain": "lint: a.txt has no newline"} {
+		got = tailReport(t, stamped(append(step("./first", reason, exit), step("./budget", append(out, exit)...)...)...))
+		for _, want := range []string{reason, "budget: entry 199", "budget: entry 130"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s first step: log tail lacks %q:\n%s", name, want, got)
+			}
+		}
+		withinLimits(t, got)
+	}
+}
