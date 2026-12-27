@@ -402,6 +402,7 @@ tests:
 - {"name":"test:config-approved-image-loads","covers":["D-636"]}
 - {"name":"test:config-approved-image-malformed","covers":["D-636"]}
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
+- {"name":"test:config-check-names-service-with-unusable-port","covers":["D-650"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
 - {"name":"test:config-check-reports-env-file","covers":["D-461"]}
 - {"name":"test:config-check-validates-candidates","covers":["D-348","D-609"]}
@@ -1047,6 +1048,7 @@ tests:
 - {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
 - {"name":"test:launch-srt-runs-on-node-dir-node","covers":["D-532"]}
 - {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
+- {"name":"test:launcher-denies-configured-live-ports","covers":["D-650"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
@@ -1083,12 +1085,16 @@ tests:
 - {"name":"test:live-unlive-lists-pending","covers":["D-331"]}
 - {"name":"test:load-ignores-dot-files","covers":["D-348"]}
 - {"name":"test:local-bind-per-project","covers":["D-103"]}
+- {"name":"test:local-bind-sandbox-denies-live-ports","covers":["D-650"]}
+- {"name":"test:local-bind-sandbox-refused-without-port-list","covers":["D-650"]}
 - {"name":"test:lock-members-read-every-document","covers":["D-557"]}
 - {"name":"test:lockfile-mismatch-names-the-package-manager","covers":["D-544"]}
 - {"name":"test:logs-command-docker","covers":["D-478"]}
 - {"name":"test:logs-command-reads-host-and-external","covers":["D-478","D-591"]}
 - {"name":"test:logs-command-usage","covers":["D-478"]}
 - {"name":"test:loop-steps-bounded","covers":["D-202"]}
+- {"name":"test:loopback-addrs-of-live-services","covers":["D-650"]}
+- {"name":"test:loopback-ports-of-live-services","covers":["D-650"]}
 - {"name":"test:main-note-add-notifies-owner","covers":["D-378","D-516"]}
 - {"name":"test:main-note-cli","covers":["D-378"]}
 - {"name":"test:main-note-saved-without-notify","covers":["D-378"]}
@@ -1137,7 +1143,9 @@ tests:
 - {"name":"test:model-map-reaches-windows","covers":["D-582"]}
 - {"name":"test:module-deps","covers":["C-04","C-10","D-002","D-027","D-030","D-041","D-064","D-075","D-078","D-093","D-099","D-169","forge:FG-1","forge:FG-6"]}
 - {"name":"test:modules-packages-exist-or-planned","covers":["modules:MD-15"]}
+- {"name":"test:netstat-listening-ports-parsed","covers":["D-650"]}
 - {"name":"test:nightly-flaky-rerun","covers":["D-008"]}
+- {"name":"test:no-local-bind-sandbox-unchanged","covers":["D-650"]}
 - {"name":"test:node-install-commands","covers":["D-531"]}
 - {"name":"test:node-modules-adopted-cache-is-extended-in-place","covers":["D-180"]}
 - {"name":"test:node-modules-capture-needs-the-root-and-reuses-a-stored-unit","covers":["D-180"]}
@@ -1245,6 +1253,7 @@ tests:
 - {"name":"test:pnpm12-install-lock-under-real-srt","covers":["D-545"]}
 - {"name":"test:pnpm12-two-document-lock-links-every-member","covers":["D-557"]}
 - {"name":"test:policy-allows-path-dirs-under-owner-home","covers":["D-380"]}
+- {"name":"test:policy-denies-system-log-dirs","covers":["D-650"]}
 - {"name":"test:policy-mise-data-readable-offline","covers":["D-381"]}
 - {"name":"test:policy-path-orders-toolchain-node-dir-base","covers":["D-532"]}
 - {"name":"test:policy-settings-structure","covers":["D-204"]}
@@ -1627,6 +1636,8 @@ tests:
 - {"name":"test:sandbox-env-carries-sdk-root","covers":["D-366"]}
 - {"name":"test:sandbox-env-has-only-allowed-credentials","covers":["D-065","D-066"]}
 - {"name":"test:sandbox-layout-policy","covers":["D-068"]}
+- {"name":"test:sandbox-log-dirs-denied","covers":["D-650"]}
+- {"name":"test:sandbox-loopback-live-ports-denied","covers":["D-650"]}
 - {"name":"test:sandbox-probe-git-commit","covers":["D-060"]}
 - {"name":"test:sandbox-probe-no-credentials","covers":["C-08","D-045","D-056"]}
 - {"name":"test:sandbox-read-allowlist","covers":["D-080","D-090"]}
@@ -1801,6 +1812,7 @@ tests:
 - {"name":"test:squash-merge-back-empty-step-without-trailer-stays-empty","covers":["D-605"]}
 - {"name":"test:squash-merge-back-keeps-trailer-only-step","covers":["D-605"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}
+- {"name":"test:srt-patch-refuses-unknown-format","covers":["D-650"]}
 - {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
 - {"name":"test:stage-reject-edge-routes-to-target-session","covers":["D-246"]}
 - {"name":"test:stage-rows-equal-spec-rows","covers":["D-246"]}

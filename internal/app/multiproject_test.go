@@ -101,6 +101,9 @@ func TestR1DeclaredHostsReachSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !slices.Contains(cfg.LoopbackAddrs, "127.0.0.1:27741") { // D-650
+		t.Errorf("foreman web is not among the live addresses: %v", cfg.LoopbackAddrs)
+	}
 	ins := projectPolicies(home, cfg) // policy.New turns ExtraHosts into allowedDomains (TestPolicyLocalBindAndDeterminism)
 	if got := ins["ts"].ExtraHosts; !slices.Equal(got, []string{"github.com", "releases.example.test"}) {
 		t.Errorf("project with r1_declared: ExtraHosts %v", got)

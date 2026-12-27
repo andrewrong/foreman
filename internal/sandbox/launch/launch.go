@@ -133,6 +133,11 @@ type Launcher struct {
 	// CloneDir clones a directory tree by copy-on-write (clonefile); nil means
 	// the platform's. It never copies bytes: an error means npm ci runs (D-554).
 	CloneDir func(src, dst string) error
+	// Listening lists the TCP ports listening on this machine, asked at every
+	// start of a local_bind sandbox (nil: netstat); KnownPorts adds the ports
+	// of configured live services, up or not (D-650).
+	Listening  func(context.Context) ([]int, error)
+	KnownPorts func() ([]int, error)
 }
 
 // Sandboxed reports whether argv would run inside srt.
@@ -198,6 +203,10 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 			return Spec{}, err
 		}
 	}
+	deny, err := l.denyLivePorts(ctx, pol)
+	if err != nil {
+		return Spec{}, err
+	}
 	lease, pol := l.leaseWarm(pol, io.NoGoCache)
 	ok := false
 	defer func() {
@@ -245,7 +254,7 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 	if path != "" && l.NodeDir != "" {
 		// D-532: srt is a node script; run it on node_dir's node by absolute
 		// path, not through PATH, so the project's own node cannot start it.
-		path, args = filepath.Join(l.NodeDir, "node"), append([]string{path}, args...)
+		path, args = filepath.Join(l.NodeDir, "node"), append(append(deny, path), args...)
 	}
 	if path == "" {
 		path, args = argv[0], argv[1:]

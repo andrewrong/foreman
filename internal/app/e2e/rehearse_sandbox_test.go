@@ -2,8 +2,12 @@ package e2e
 
 import (
 	"context"
-	"os"
+	"encoding/base64"
+	"encoding/json"
 	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -11,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // fakeSrt stands in for the srt binary the launcher execs: `srt --settings
@@ -22,6 +27,20 @@ shift 3
 grep -Eq '"allowLocalBinding": *true' "$settings" || export FAKE_SANDBOX_NO_BIND=1
 exec "$@"
 `
+
+// fakeNode stands in for the node srt is started with (sandbox.node_dir): it
+// records each --import module it is given and runs the rest.
+const fakeNode = `#!/bin/sh
+if [ "$1" = --import ]; then echo "$2" >>"$0.imports"; shift 2; fi
+exec "$@"
+`
+
+// writeFakeSandbox puts both stand-ins under c.Home and points c at them.
+func writeFakeSandbox(t *testing.T, c *app.Config) {
+	c.SrtPath, c.NodeDir = filepath.Join(c.Home, "fake-srt"), filepath.Join(c.Home, "fake-node")
+	testkit.WriteFileMode(t, c.SrtPath, fakeSrt, 0o700)
+	testkit.WriteFileMode(t, filepath.Join(c.NodeDir, "node"), fakeNode, 0o700)
+}
 
 // bindTest is a project test that needs a loopback bind; the fake sandbox
 // refuses it with the message a project's go test printed in the srt sandbox.
@@ -49,13 +68,9 @@ func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
 		t.Fatal(err)
 	}
 	run := func(localBind bool) string {
-		var srt string
 		f, a, _, _ := kit.WorldTuned(t, &kit.ScriptQueue{}, func(c *app.Config) {
-			srt = filepath.Join(c.Home, "fake-srt")
-			if err := os.WriteFile(srt, []byte(fakeSrt), 0o700); err != nil {
-				t.Fatal(err)
-			}
-			c.Profiles, c.SrtPath, c.LocalBind = profiles, srt, localBind
+			writeFakeSandbox(t, c)
+			c.Profiles, c.LocalBind = profiles, localBind
 		})
 		f.PushMain(map[string]string{"p.go": "package p\n", "p_test.go": bindTest}, "add bind test")
 		report, err := a.OnboardRehearse(context.Background(), "p")
@@ -70,6 +85,46 @@ func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
 	}
 	if with := run(true); !strings.Contains(with, "[通过] 基线演练") {
 		t.Errorf("with access.local_bind the L0 step must pass:\n%s", with)
+	}
+}
+
+// TestLauncherDeniesConfiguredLivePorts (D-650): a sandboxed command the daemon
+// starts carries a deny for the configured live services, listening or not.
+func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("seatbelt only; linux srt has its own network namespace")
+	}
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var imports string
+	f, a, _, _ := kit.WorldTuned(t, &kit.ScriptQueue{}, func(c *app.Config) {
+		writeFakeSandbox(t, c)
+		c.Profiles, c.LocalBind = profiles, true
+		c.LoopbackAddrs = []string{"127.0.0.1:19002"}
+		testkit.WriteFiles(t, filepath.Join(c.Home, "config"), map[string]string{"services.toml": "[services.web]\nway = \"host\"\n" +
+			"repo = \"acme/web\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/web\"]\nhealth = \"http://127.0.0.1:19001/healthz\"\n"})
+		imports = filepath.Join(c.NodeDir, "node.imports")
+	})
+	f.PushMain(map[string]string{"p.go": "package p\n"}, "add a file")
+	if _, err := a.OnboardRehearse(context.Background(), "p"); err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(testkit.ReadFile(t, imports), "\n") // no file: no command carried a module
+	module, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(first, "data:text/javascript;base64,"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := regexp.MustCompile(`\[[0-9,]+\]`).FindString(string(module))
+	var ports []int
+	if err := json.Unmarshal([]byte(list), &ports); err != nil {
+		t.Fatalf("no port list in the module: %v", err)
+	}
+	for _, want := range []int{19001, 19002} {
+		if !slices.Contains(ports, want) {
+			t.Errorf("port %d not denied: %v", want, ports)
+		}
 	}
 }
 

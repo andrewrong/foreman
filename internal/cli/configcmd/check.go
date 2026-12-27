@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
 const configCheckUsage = "usage: foreman config check [--services <file>] [<project-file>...] | foreman config propose|propose-service|env-split|env-join|proposal"
@@ -69,7 +70,10 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman config check: FOREMAN_HOME is not set")
 		return 1
 	}
-	_, eff, err := keepercmd.LoadWithServices(home, candidates, servicesText)
+	all, eff, err := keepercmd.LoadWithServices(home, candidates, servicesText)
+	if err == nil { // D-650: every local_bind sandbox needs these ports to start
+		_, err = services.LoopbackPortsOf(all, schema.LoopbackAddrs(eff))
+	}
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman config check:", err)
 		return 1
