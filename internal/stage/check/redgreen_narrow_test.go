@@ -10,8 +10,8 @@ import (
 )
 
 // test:red-green-replay-narrowed (D-640): a replayed test commit runs only the
-// added tests, with the command's own flags and the other commands unchanged;
-// the final head still runs the whole suite.
+// added tests, with the command's own flags, and no lint command (D-655); the
+// final head still runs the whole suite and the lint.
 func TestRedGreenReplayNarrowed(t *testing.T) {
 	t.Parallel()
 	ran := filepath.Join(t.TempDir(), "other-ran")
@@ -26,9 +26,9 @@ func TestRedGreenReplayNarrowed(t *testing.T) {
 		t.Fatalf("note %q; want the narrowed run judged red", ev.Note)
 	}
 	log := readLog(t, r)
-	for _, want := range []string{"$ go vet ./...\n", "$ go test -v -run ^(TestSum)$ -count=1 -tags pg .\n", "# red-green replay: narrowed to the added tests TestSum\n"} {
-		if !strings.Contains(log, want) {
-			t.Errorf("replay log lacks %q:\n%s", want, log)
+	for _, want := range []string{"# red-green replay: skipped, lint command: go vet ./...\n", "$ go test -v -run ^(TestSum)$ -count=1 -tags pg .\n", "# red-green replay: narrowed to the added tests TestSum\n"} {
+		if !strings.Contains(log, want) || strings.Contains(log, "$ go vet") {
+			t.Errorf("vet was replayed, or the log lacks %q:\n%s", want, log)
 		}
 	}
 	if b, _ := os.ReadFile(ran); string(b) != "x" {
@@ -47,7 +47,7 @@ echo "FAILED tests/test_a.py::test_total - assert 0 == 1"; exit 1
 `
 
 // test:red-green-replay-verdicts (D-640, D-655): the replay never runs a whole
-// suite; what it cannot run is reported as not replayed.
+// suite it can read; a command whose selection it cannot read runs as before.
 func TestRedGreenReplayVerdicts(t *testing.T) {
 	t.Parallel()
 	pyTest := map[string]string{"tests/test_a.py": "def test_total():\n    # covers: A1\n    assert total() == 1\n"}
@@ -69,7 +69,8 @@ func TestRedGreenReplayVerdicts(t *testing.T) {
 		"already passes":          {seed: sum, test: map[string]string{"sum_test.go": coveredSumTest}, fix: done, warn: "already passes", log: narrowed},
 		"no test selected":        {seed: sum, test: map[string]string{"sum_windows_test.go": coveredSumTest}, fix: done, warn: "could not be replayed", log: narrowed},
 		"syntax error":            {seed: sum, test: map[string]string{"sum_test.go": coveredSumTest + "func (\n"}, fix: map[string]string{"sum_test.go": coveredSumTest}, warn: "right reason", log: narrowed},
-		"unreadable command":      {test: map[string]string{"sum_test.go": coveredSumTest}, fix: sum, cmd: []string{"go", "test", "-run", ".", "./..."}, warn: "could not be replayed", log: skipped + "go test -run . ./..."},
+		"unreadable command":      {test: map[string]string{"sum_test.go": coveredSumTest}, fix: sum, cmd: []string{"go", "test", "-run", ".", "./..."}, log: "$ go test -run . ./...\n"},
+		"script, never red":       {seed: map[string]string{"run": fakeRunner, "prod.txt": "x"}, test: tsTest, fix: done, cmd: []string{"sh", "run", "make", "test"}, warn: "already passes", log: "$ sh run make test\n"},
 		"frontend commit":         {seed: sum, test: tsTest, fix: done, cmd: []string{"go", "test", "./..."}, warn: "could not be replayed", log: skipped + "go test ./..."},
 		"vitest":                  {seed: pySeed, test: tsTest, fix: done, cmd: []string{"sh", "run", "vitest", "run", "src/x.test.ts"}, log: "$ sh run vitest run a.test.tsx\n"},
 		"test dir helper":         {test: map[string]string{"sum_test.go": coveredSumTest, "testdata/g.go": "package g\n"}, fix: sum, cmd: []string{"go", "test", "./..."}, log: "$ go test -v -run ^(TestSum)$ .\n"},

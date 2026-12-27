@@ -84,6 +84,5 @@ func TestL0CommandWithinTimeoutPasses(t *testing.T) {
 	w.env.L0Timeout, w.env.Clock = 120*time.Second, clock.NewFake(time.Unix(1_800_000_000, 0))
 	req := w.req()
 	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
-	ev, err := Run(context.Background(), w.env, req)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, req, model.EventCheckPass)
 }

@@ -23,16 +23,28 @@ const lintedSumTest = coveredSumTest + "\n// LINTME\n"
 
 // test:red-green-reports-lint-failure-as-lint (D-294): a test commit whose tests
 // pass but whose lint step fails is reported as that lint failure with its
-// location, not as a test that "does not fail for the right reason".
+// location, not as a test that "does not fail for the right reason" (D-655: a
+// lint-only command is not replayed and fails at the head instead).
 func TestRedGreenReportsLintFailureAsLint(t *testing.T) {
 	t.Parallel()
-	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
+	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b"), "lint.sh": fakeLint})
 	w.commit(map[string]string{"sum_test.go": lintedSumTest})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest}) // the lint finding is fixed later: the head is green
 	ev, err := Run(context.Background(), w.env, w.lintReq("A1"))
 	wantWarning(t, ev, err, "lint", "sum_test.go:3:1", "slicessort", "sh -c")
 	if strings.Contains(ev.Note, "right reason") {
 		t.Errorf("a lint failure was reported as a wrong-reason test:\n%s", ev.Note)
+	}
+	// D-655: a command that only lints is not replayed; the head still runs it.
+	r := w.redGreenReq("A1")
+	r.Commands = [][]string{{"go", "test", "./..."}, {"sh", "lint.sh"}}
+	ev = checkWant(t, w.env, r, model.EventCheckPass)
+	if !strings.Contains(ev.Note, "already passes") || strings.Contains(ev.Note, "slicessort") || strings.Contains(readLog(t, r), "$ sh lint.sh") {
+		t.Errorf("lint was replayed: %s", ev.Note)
+	}
+	w.commit(map[string]string{"sum_test.go": lintedSumTest})
+	if ev = checkWant(t, w.env, r, model.EventCheckFail); !strings.Contains(ev.LogTail, "slicessort") {
+		t.Errorf("the lint message did not reach the coder: %+v", ev)
 	}
 }
 
@@ -43,8 +55,7 @@ func TestRedGreenListsAllViolations(t *testing.T) {
 	w := newWorldSeeded(t, nil, map[string]string{"diff.go": "package sum\n\nfunc Diff(a, b int) int { return a - b }\n"})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest, "sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"diff_test.go": coveredDiffTest})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1", "A2"))
-	wantWarning(t, ev, err, "TestSum", "sum.go", "test files only", "TestDiff", "already passes")
+	wantWarning(t, checkRun(t, w.env, w.redGreenReq("A1", "A2")), nil, "TestSum", "sum.go", "test files only", "TestDiff", "already passes")
 }
 
 // test:red-green-allows-uncovered-item (D-294): an acceptance item without a covers test
@@ -74,8 +85,7 @@ func TestRedGreenGreenCoversTestSaysHowToFix(t *testing.T) {
 	t.Parallel()
 	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
 	w.commit(map[string]string{"sum_test.go": coveredSumTest})
-	ev, err := Run(context.Background(), w.env, w.redGreenReq("A1"))
-	wantWarning(t, ev, err, "TestSum", "passed before the change", "remove the covers marker", "new behaviour", "fail first")
+	wantWarning(t, checkRun(t, w.env, w.redGreenReq("A1")), nil, "TestSum", "passed before the change", "remove the covers marker", "new behaviour", "fail first")
 }
 
 // test:red-green-uncovered-items (D-294): the items with no covers test added in the

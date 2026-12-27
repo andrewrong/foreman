@@ -51,8 +51,7 @@ func TestL0SweepsLeakedSharedMemoryAndReportsIt(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	req := w.req()
 	req.Commands = [][]string{{"sh", "-c", "sleep 300 & echo built-ok"}}
-	ev, err := Run(context.Background(), w.env, req)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, req, model.EventCheckPass)
 	if !slices.Equal(shm.removed, []int{50}) {
 		t.Errorf("removed %v, want only the leaked segment 50 (not the production one, id 1)", shm.removed)
 	}
@@ -140,8 +139,7 @@ func TestL0TerminatesProcessesThatEscapedTheGroup(t *testing.T) {
 		}
 	}()
 	req.Commands = [][]string{{"sh", "-c", "exit 0"}}
-	ev, err := Run(context.Background(), w.env, req)
-	mustPass(t, ev, err)
+	checkWant(t, w.env, req, model.EventCheckPass)
 	if werr := <-exited; werr == nil {
 		t.Error("the stray exited cleanly, want it terminated by the cleanup")
 	}

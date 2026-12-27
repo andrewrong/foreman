@@ -87,6 +87,13 @@ func CmdKind(argv []string, prepare bool) string {
 	return kind
 }
 
+// LintOnly says that every part of the command is a lint (D-655).
+func LintOnly(argv []string) bool {
+	return !slices.ContainsFunc(cmdSegment.Split(strings.Join(argv, " "), -1), func(seg string) bool {
+		return CmdKind([]string{seg}, false) != KindLint
+	})
+}
+
 // CPUMillis is d in milliseconds rounded up, so that a measured command never
 // reads as unrecorded (0).
 func CPUMillis(d time.Duration) int64 {

@@ -300,12 +300,7 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 		if c.Squash || len(covers)+len(tagged) == 0 { // the program's own squash of a judged round; a commit of plain tests
 			continue
 		}
-		var other []string
-		for _, f := range c.Files {
-			if !IsTestFile(f.Path) {
-				other = append(other, f.Path)
-			}
-		}
+		_, other := splitPaths(c)
 		if len(other) > 0 {
 			findings = append(findings, fmt.Sprintf("commit %s (%s) adds tests (%s) together with non-test files (%s): a commit that adds tests may contain test files only, so the test is seen failing before the production code exists. Split it: commit the tests alone first (red), then the production code",
 				short(c.SHA), c.Subject, strings.Join(append(covers, tagged...), ", "), strings.Join(other, ", ")))
@@ -331,7 +326,8 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc testCommit) (finding string, infra *model.Event, err error) {
 	var failed []string
 	var out string
-	n := &replayNarrowing{tests: tc.tests, files: testPaths(tc.c)}
+	files, _ := splitPaths(tc.c)
+	n := &replayNarrowing{tests: tc.tests, files: files}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: tc.c.SHA, Base: base, Commands: r.Commands, FullOn: r.FullOn,
 		Profiles: r.Profiles, Override: r.Override, Nice: true, Failed: &failed, JudgingTests: true, Replay: n, Log: &out}
 	res, err := runL0(ctx, env, j)
@@ -348,11 +344,8 @@ func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc te
 		return fmt.Sprintf("test %s added in %s already passes at that commit: it passed before the change. If it only protects existing behaviour, remove the covers marker (it is then an ordinary test); if it asserts new behaviour, it must fail first: write the test, run it red, commit it alone, then the production code",
 			names, at), nil, nil
 	case model.EventCheckFail:
-		if redAtCommit(res, tc.tests) {
-			return "", nil, nil
-		}
 		out := lastCommandOutput(res.LogTail)
-		if missingProdCode(out, n.files) { // the package under test does not exist yet: the right red
+		if redAtCommit(res, tc.tests) || missingProdCode(out, n.files) { // or no package under test yet: the right red
 			return "", nil, nil
 		}
 		if !isTestRun(failed) && !testOutput.MatchString(out) && !pytestBroken.MatchString(out) && !pytestNoPytest.MatchString(out) {
@@ -365,14 +358,15 @@ func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc te
 	return "", &res, nil // infra: the environment, not the history
 }
 
-func testPaths(c integrate.Commit) []string {
-	var ps []string
+func splitPaths(c integrate.Commit) (tests, other []string) {
 	for _, f := range c.Files {
 		if IsTestFile(f.Path) {
-			ps = append(ps, f.Path)
+			tests = append(tests, f.Path)
+		} else {
+			other = append(other, f.Path)
 		}
 	}
-	return ps
+	return tests, other
 }
 
 // isTestRun says whether the failed L0 command is a test runner.
@@ -400,11 +394,8 @@ var testOutput = regexp.MustCompile(`(?m)^(?:--- FAIL|FAIL\s|ok\s|FAILED |ERROR 
 // the command that failed.
 func lastCommandOutput(log string) string {
 	if i := strings.LastIndex(log, "\n$ "); i >= 0 {
-		rest := log[i+1:]
-		if j := strings.Index(rest, "\n"); j >= 0 {
-			return rest[j+1:]
-		}
-		return ""
+		_, out, _ := strings.Cut(log[i+1:], "\n")
+		return out
 	}
 	return log
 }

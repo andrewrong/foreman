@@ -16,10 +16,11 @@ import (
 type replayNarrowing struct {
 	tests, files      []string // the added covers tests and the commit's test files
 	narrowed, skipped bool     // a test command was narrowed, or left out
+	unread            bool     // one ran as given: what it selects cannot be read
 }
 
-// apply narrows the test commands, drops those that cannot be narrowed (a
-// replay never runs a whole suite) and logs both; nil keeps every step.
+// apply narrows the test commands, drops those with nothing to run and those
+// that only lint, and logs both; an unreadable selection runs as given.
 func (n *replayNarrowing) apply(steps []l0Step, log io.Writer) []l0Step {
 	if n == nil {
 		return steps
@@ -34,12 +35,19 @@ func (n *replayNarrowing) apply(steps []l0Step, log io.Writer) []l0Step {
 			if argv == nil {
 				argv = n.vitest(st.dir, st.argv)
 			}
+			why := ""
 			switch {
-			case argv != nil:
+			case model.LintOnly(st.argv):
+				why = "lint command" // the final head runs it (D-655 amends D-294)
+			case len(argv) > 0:
 				st.argv, n.narrowed = argv, true
+			case argv != nil:
+				why, n.skipped = "no added test to run", true
 			case model.CmdKind(st.argv, false) == model.KindTest:
-				n.skipped = true
-				fmt.Fprintf(log, "# red-green replay: skipped, no added test to run: %s\n", strings.Join(st.argv, " "))
+				n.unread = true
+			}
+			if why != "" {
+				fmt.Fprintf(log, "# red-green replay: skipped, %s: %s\n", why, strings.Join(st.argv, " "))
 				continue
 			}
 		}
@@ -48,11 +56,14 @@ func (n *replayNarrowing) apply(steps []l0Step, log io.Writer) []l0Step {
 	if n.narrowed {
 		fmt.Fprintf(log, "# red-green replay: narrowed to the added tests %s\n", strings.Join(n.tests, ", "))
 	}
+	n.skipped = n.skipped || !slices.ContainsFunc(kept, func(st l0Step) bool { return !st.setup() }) // only dropped ones
 	return kept
 }
 
 // goTest is "go test" running only the added tests, in only the packages of the
-// commit's test files that the command covers, or nil.
+// commit's test files that the command covers: empty when there is none, nil when
+// the command is no "go test" or its selection cannot be read. pytest and vitest
+// answer the same way.
 func (n *replayNarrowing) goTest(dir string, argv []string) []string {
 	at := slices.Index(argv, "test")
 	if at < 1 || filepath.Base(argv[at-1]) != "go" ||
@@ -81,7 +92,7 @@ func (n *replayNarrowing) goTest(dir string, argv []string) []string {
 		}
 	}
 	if pkgs == nil {
-		return nil
+		return []string{}
 	}
 	out := append(slices.Clone(argv[:at+1]), "-v", "-run", RunPattern(n.tests)) // -v: the log must show what ran
 	return append(append(out, argv[at+1:first]...), pkgs...)
@@ -97,13 +108,15 @@ func (n *replayNarrowing) under(dir, suffix string) (rels []string) {
 	return rels
 }
 
-// pytest selects the added tests, every file still collected, or is nil.
+// pytest selects the added tests, every file still collected.
 func (n *replayNarrowing) pytest(argv []string) []string {
 	at := slices.IndexFunc(argv, func(a string) bool { return filepath.Base(a) == "pytest" })
 	if at < 0 || at > 0 && !slices.Contains([]string{"-m", "run", "--"}, argv[at-1]) ||
-		slices.ContainsFunc(argv[at+1:], func(a string) bool { return a == "--" || strings.HasPrefix(a, "-k") }) ||
-		n.under(".", ".py") == nil {
+		slices.ContainsFunc(argv[at+1:], func(a string) bool { return a == "--" || strings.HasPrefix(a, "-k") }) {
 		return nil
+	}
+	if n.under(".", ".py") == nil {
+		return []string{}
 	}
 	return append(slices.Clone(argv), "-k", strings.Join(n.tests, " or "), "-rA")
 }
@@ -114,7 +127,7 @@ var (
 )
 
 // vitest is "vitest run" or "vitest related" over the commit's test files in
-// place of the command's file arguments, or nil.
+// place of the command's file arguments.
 func (n *replayNarrowing) vitest(dir string, argv []string) []string {
 	at := slices.IndexFunc(argv, func(a string) bool { return filepath.Base(a) == "vitest" })
 	if at < 0 || at+1 == len(argv) || argv[at+1] != "run" && argv[at+1] != "related" {
@@ -122,7 +135,7 @@ func (n *replayNarrowing) vitest(dir string, argv []string) []string {
 	}
 	files := slices.DeleteFunc(n.under(dir, ""), func(f string) bool { return !jsFile.MatchString(f) })
 	if len(files) == 0 {
-		return nil
+		return []string{}
 	}
 	end := len(argv)
 	for end > at+2 && !strings.HasPrefix(argv[end-1], "-") && argv[end-2] != "--config" && argv[end-2] != "-c" &&
@@ -137,7 +150,7 @@ func (n *replayNarrowing) vitest(dir string, argv []string) []string {
 // judged by its result, and so is vitest, which names no tests in its output.
 func (n *replayNarrowing) unproven(res model.Event, out string) bool {
 	switch {
-	case !n.narrowed && !n.skipped:
+	case n.unread || !n.narrowed && !n.skipped:
 		return false
 	case res.Name == model.EventCheckFail:
 		return noneSelected.MatchString(lastCommandOutput(res.LogTail))
