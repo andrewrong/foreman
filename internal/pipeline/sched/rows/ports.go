@@ -140,7 +140,11 @@ type IntegrateJob struct {
 	DeadlinePassed     bool
 	CIJobs             []string       // CI jobs of verify=ci items: each must succeed on the head (D-296)
 	Reruns             map[string]int // E-PR.l1_reruns: head sha -> count
-	MarkRerun          func(ctx context.Context, head string) error
+	// RerunAt (head sha -> when its rerun was requested), ReworkedAt (start of
+	// the latest check run) and Now let L1 tell an old failure apart (D-646).
+	RerunAt         map[string]time.Time
+	ReworkedAt, Now time.Time
+	MarkRerun       func(ctx context.Context, head string) error
 	// PushedHead is the head of the last successful push; the stage pushes
 	// only when the branch head differs (D-119 2). PollDue is the throttle's
 	// answer: without it the stage makes no GitHub request (D-119 1).

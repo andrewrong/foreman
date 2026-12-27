@@ -271,6 +271,7 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.Integ, Ops: i.Ops, Repo: i.Repo, Check: i.Check, Mirror: i.Mirror, BodyCheck: i.RunBodyCheck, Derived: i.Derived, Log: i.Log},
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
+			RerunAt: job.RerunAt, ReworkedAt: job.ReworkedAt, Now: job.Now,
 			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo, CIJobs: job.CIJobs})
 	i.logTiming(job.ReqID, res)
 	if i.CIObs != nil && res.Event != nil {

@@ -4,6 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 )
 
 // prRow is the part of E-PR the reconciler reads.
@@ -13,17 +17,23 @@ type prRow struct {
 	LastReviewed      string
 	GuardrailApproved string
 	Reruns            map[string]int // E-PR.l1_reruns: head sha -> count
+	// RerunAt is when each head's rerun was requested (E-PR.l1_reruns keys
+	// "<head>@at", unix seconds), ReworkedAt the start of the latest check run
+	// (D-646).
+	RerunAt    map[string]time.Time
+	ReworkedAt time.Time
 }
 
 // loadPRRow returns the requirement's E-PR row; the zero value if none yet.
 func (s *Scheduler) loadPRRow(ctx context.Context, reqID string) (prRow, error) {
 	var r prRow
 	var n sql.NullInt64
-	var head, last, approved sql.NullString
+	var head, last, approved, checked sql.NullString
 	var reruns string
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT number, head_sha, last_reviewed_sha, guardrail_approved_sha, l1_reruns
-			FROM pull_requests WHERE req_id = ?`, reqID).Scan(&n, &head, &last, &approved, &reruns)
+		err := tx.QueryRowContext(ctx, `SELECT number, head_sha, last_reviewed_sha, guardrail_approved_sha, l1_reruns,
+			(SELECT MAX(started_at) FROM runs WHERE runs.req_id = pull_requests.req_id AND role = 'check')
+			FROM pull_requests WHERE req_id = ?`, reqID).Scan(&n, &head, &last, &approved, &reruns, &checked)
 		if err != nil {
 			return err
 		}
@@ -45,15 +55,27 @@ func (s *Scheduler) loadPRRow(ctx context.Context, reqID string) (prRow, error) 
 	if r.Reruns == nil {
 		r.Reruns = map[string]int{}
 	}
+	r.RerunAt = map[string]time.Time{}
+	for k, v := range r.Reruns {
+		if head, ok := strings.CutSuffix(k, "@at"); ok {
+			r.RerunAt[head] = time.Unix(int64(v), 0).UTC()
+		}
+	}
+	if checked.Valid {
+		if r.ReworkedAt, err = time.Parse(rows.TimeLayout, checked.String); err != nil {
+			return r, err
+		}
+	}
 	return r, nil
 }
 
 // markRerun counts one L1 rerun for a head (at most one per head, ACR-10). It
-// is written before the rerun is requested.
+// is written, with the time, before the rerun is requested.
 func (s *Scheduler) markRerun(ctx context.Context, reqID, head string) error {
 	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE pull_requests SET l1_reruns = json_set(l1_reruns, '$."' || ? || '"',
-			COALESCE(json_extract(l1_reruns, '$."' || ? || '"'), 0) + 1) WHERE req_id = ?`, head, head, reqID)
+			COALESCE(json_extract(l1_reruns, '$."' || ? || '"'), 0) + 1, '$."' || ? || '@at"', ?) WHERE req_id = ?`,
+			head, head, head, s.d.Clock.Now().Unix(), reqID)
 		return err
 	})
 }

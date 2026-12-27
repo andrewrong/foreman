@@ -81,6 +81,9 @@ type Request struct {
 	// before it is issued (see ctxmd.L1Request).
 	Reruns    map[string]int
 	MarkRerun func(ctx context.Context, head string) error
+	// RerunAt, ReworkedAt and Now: see ctxmd.L1Request (D-646); RerunAt is per head.
+	RerunAt         map[string]time.Time
+	ReworkedAt, Now time.Time
 	// PushedHead is the head of the last successful push (D-119 2): the
 	// branch is pushed only when its head differs. PollDue says GitHub may be
 	// polled now (D-119 1); when false the call makes no GitHub request.
@@ -187,7 +190,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, err
 	}
 	l1, err := ctxmd.ReadL1(ctx, ctxmd.L1Env{Ops: env.Ops, Repo: env.Repo}, ctxmd.L1Request{Head: head, PR: pr.Number, Call: call, Checks: detail.Checks, BaseRun: poll.BaseRun,
-		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
+		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, RerunAt: r.RerunAt[head], ReworkedAt: r.ReworkedAt, Now: r.Now, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
 	if err != nil {
 		return res, quotaOrError(err, r, &res)
 	}

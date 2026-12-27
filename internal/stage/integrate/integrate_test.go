@@ -1,6 +1,7 @@
 package integrate
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -38,6 +39,8 @@ type fakeGitHub struct {
 	// runs answers OP-08 for a head_sha filter; logs answers OP-10 by job id.
 	runs []ops.Run
 	logs map[int64]string
+	// rerunStatus, when set, is how OP-09 is refused.
+	rerunStatus int
 	// baseRun, if set, is the push run of the default branch; baseChecks are
 	// the check runs of its head.
 	baseRun     *ops.Run
@@ -85,7 +88,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		out(f.pr)
 	case "GET /repos/acme/widgets/actions/runs":
 		if r.URL.Query().Get("head_sha") != "" {
-			out(map[string]any{"workflow_runs": f.runs})
+			out(map[string]any{"workflow_runs": timed(f.runs)})
 			return
 		}
 		base := ops.Run{ID: 1, Status: "completed", Conclusion: "success", Event: "push", HeadBranch: "main"}
@@ -124,7 +127,7 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/actions/runs/") && strings.HasSuffix(r.URL.Path, "/rerun-failed-jobs") {
-			w.WriteHeader(http.StatusCreated)
+			w.WriteHeader(cmp.Or(f.rerunStatus, http.StatusCreated))
 			return
 		}
 		http.NotFound(w, r)
