@@ -1572,3 +1572,10 @@ decisions:
     enforced_by: "test:blueprint-drain-killed-session-resumes；test:drain-reverts-stuck-inprocess-run"
     status: active
     # end D-658
+  - id: D-659
+    date: 2026-12-28
+    amends: [D-656]
+    statement: "（任务 671；事因：D-656 上线后 optdesk 检查的 lint 与生成代码检查耗时不变。实测两个原因：守护进程的预热用的是首个项目的 l0 与 profile，非首个项目的 golangci-lint 从未预热；go tool 子命令不认 GOFLAGS 的 -trimpath，会话里按不带 -trimpath 编译工具，带 -trimpath 的预热产物缓存键对不上。）D-659：① lint 预热用被预热项目自己的 l0 与 profile。② go 工具预编译不带 -trimpath，且在版本换名到最终路径之后进行（不带 -trimpath 的缓存键含 GOMODCACHE 路径）。③ 预热中不致命的步骤失败时记一行 warn 日志。命令、范围与通过失败含义不变；缓存缺失只是变慢。已知限制：依赖变动使会话改用私有 GOMODCACHE 时，工具缓存不命中。optdesk 临时副本实测（CPU 秒）：lint 97 降到 7，CGO_ENABLED=0 的 generate.sh 84 降到 3.5。"
+    enforced_by: "test:lint-warm-uses-each-projects-l0；test:warm-builds-go-tools；test:warm-logs-failed-step"
+    status: active
+    # end D-659

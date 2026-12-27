@@ -95,6 +95,7 @@ type Project struct {
 	// toolSHA is the default-branch head the tool report was computed at (D-383).
 	toolSHA atomic.Value // string
 	cache   cacheTrim    // D-385
+	l0      [][]string   // this project's l0; the warm-up gets the daemon Config (D-659)
 }
 
 // projectConfigs lists every project of cfg, the first one from Config's own
@@ -315,7 +316,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	}
 	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
-	p.override = cfg.Profile
+	p.override, p.l0 = cfg.Profile, cfg.L0
 	p.rectifyUntil = cfg.RectifyUntil
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
