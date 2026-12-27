@@ -5,7 +5,7 @@ import "github.com/andrewrong/foreman/internal/spec/model"
 // Base placeholders of L0 commands (D-167).
 const (
 	// BasePlaceholder is replaced by the base commit in an L0 argv element.
-	BasePlaceholder = "{base_sha}"
+	BasePlaceholder = model.PlaceholderBase
 	// BaseEnv is the environment variable that carries the same commit.
 	BaseEnv = "FOREMAN_BASE_SHA"
 )

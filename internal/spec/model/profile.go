@@ -82,11 +82,18 @@ type LangBase struct {
 	Detail string // the failing command and a note, or why it did not run
 }
 
-// LangCaches maps the cache variables of the profiles other than go to their
-// directory names in the project cache (go keeps its own gocache/gomodcache);
-// nil when there are none.
+// golangci-lint keeps a cache of its own, warmed and cloned like the language
+// profiles' (D-656).
+const (
+	LintCacheEnv = "GOLANGCI_LINT_CACHE"
+	LintCacheDir = "golangci-lint"
+)
+
+// LangCaches maps the cache variables of golangci-lint and of the profiles
+// other than go to their directory names in the project cache (go keeps its own
+// gocache/gomodcache).
 func LangCaches(ps []Profile) map[string]string {
-	out := map[string]string{}
+	out := map[string]string{LintCacheEnv: LintCacheDir}
 	for _, p := range ps {
 		if p.Lang == "go" {
 			continue
@@ -94,9 +101,6 @@ func LangCaches(ps []Profile) map[string]string {
 		for v, dir := range p.Caches {
 			out[v] = CacheName(dir)
 		}
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }
