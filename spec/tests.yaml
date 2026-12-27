@@ -2075,6 +2075,7 @@ tests:
 - {"name":"test:warm-builds-read-only-uv-template-keyed-by-lock","covers":["D-592"]}
 - {"name":"test:warm-cache-runs-no-project-code","covers":["D-089"]}
 - {"name":"test:warm-inputs-include-bun-lock","covers":["D-349"]}
+- {"name":"test:warm-logs-failed-step","covers":["D-659"]}
 - {"name":"test:warm-plain-directory-becomes-version-without-rebuild","covers":["D-178"]}
 - {"name":"test:warm-policy-shares-caches-read-only-and-wires-helper","covers":["D-178"]}
 - {"name":"test:warm-policy-without-helper-leaves-go-cache-private","covers":["D-178"]}
