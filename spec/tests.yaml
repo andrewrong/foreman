@@ -474,6 +474,7 @@ tests:
 - {"name":"test:crash-never-run-service-not-started","covers":["D-479"]}
 - {"name":"test:crash-owner-stop-stays-stopped","covers":["D-479"]}
 - {"name":"test:crash-restarts-started-service","covers":["D-479"]}
+- {"name":"test:daemon-fetches-private-project-checkout","covers":["D-647"]}
 - {"name":"test:daemon-loads-guardrails","covers":["D-311"]}
 - {"name":"test:daemon-updates-project-checkouts","covers":["D-565"]}
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
@@ -2183,6 +2184,7 @@ tests:
 - {"name":"test:window-sandbox-still-hides-herdr","covers":["D-419"]}
 - {"name":"test:window-skill-link","covers":["D-522"]}
 - {"name":"test:window-skill-link-careful","covers":["D-522"]}
+- {"name":"test:window-start-fetches-private-project-checkout","covers":["D-647"]}
 - {"name":"test:window-state-archive","covers":["D-577"]}
 - {"name":"test:window-statusline-daemon-down","covers":["D-521"]}
 - {"name":"test:window-statusline-setting","covers":["D-521"]}

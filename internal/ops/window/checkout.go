@@ -15,6 +15,7 @@ import (
 	"github.com/gofrs/flock"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/ops"
 )
 
@@ -48,7 +49,7 @@ func SyncCheckouts(ctx context.Context, e Env) error {
 			continue
 		}
 		seenDirs[w.Cwd] = true
-		if rec := syncCheckout(ctx, w); rec != nil {
+		if rec := syncCheckout(ctx, e, w); rec != nil {
 			recs[w.Cwd] = *rec
 		}
 	}
@@ -78,7 +79,7 @@ func syncWindowCheckout(ctx context.Context, e Env, w Window) {
 	if w.Project == "" {
 		return
 	}
-	rec := syncCheckout(ctx, w)
+	rec := syncCheckout(ctx, e, w)
 	_ = updateCheckouts(e.Home, func(recs map[string]checkoutRecord) { // a lost record only hides one status line
 		if rec != nil {
 			recs[w.Cwd] = *rec
@@ -88,9 +89,19 @@ func syncWindowCheckout(ctx context.Context, e Env, w Window) {
 	})
 }
 
+// githubRepo is the configured GitHub repository (owner/name) of project, ""
+// when the configuration does not say: no credential goes anywhere then.
+func githubRepo(home, project string) string {
+	cfg, err := schema.Load(home)
+	if err != nil {
+		return ""
+	}
+	return cfg.Projects[project].GitHubRepo
+}
+
 // syncCheckout returns nil when the directory is current (or was just fast-
 // forwarded) and the reason it was left alone otherwise.
-func syncCheckout(ctx context.Context, w Window) *checkoutRecord {
+func syncCheckout(ctx context.Context, e Env, w Window) *checkoutRecord {
 	skip := func(behind int, format string, a ...any) *checkoutRecord {
 		return &checkoutRecord{Project: w.Project, Behind: behind, Reason: fmt.Sprintf(format, a...)}
 	}
@@ -102,7 +113,15 @@ func syncCheckout(ctx context.Context, w Window) *checkoutRecord {
 		return skip(-1, "不是 git 仓库")
 	}
 	branch := defaultBranch(git)
-	if _, err := git("fetch", "--quiet", "origin", branch); err != nil {
+	var done bool
+	var err error
+	if e.Fetch != nil {
+		done, err = e.Fetch(ctx, githubRepo(e.Home, w.Project), w.Cwd, branch)
+	}
+	if !done && err == nil {
+		_, err = git("fetch", "--quiet", "origin", branch)
+	}
+	if err != nil {
 		return skip(-1, "%s", firstLine(err.Error()))
 	}
 	remote := "origin/" + branch

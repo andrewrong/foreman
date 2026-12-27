@@ -1432,3 +1432,10 @@ decisions:
     enforced_by: "test:l1-stale-failure-rerun；test:l1-rerun-refused-reason；test:e2e-ci-stale-failure-reruns-unchanged-head；test:e2e-ci-stale-rerun-fails-hands-off；test:e2e-ci-stale-handed-off-retry-reruns"
     status: active
     # end D-646
+  - id: D-647
+    date: 2026-12-27
+    amends: D-565
+    statement: "（任务 658；事因：被管项目的 GitHub 仓库改为私有后，项目目录同步的 git fetch 不带凭据，status 报 could not read Username，owner 的目录不再更新。）D-647：项目目录同步的 fetch 用项目 token 认证，机制与其他 fetch 相同（git.AuthEnv 经环境变量下发，不进 argv、.git/config、远端 URL；错误文本经 ScrubToken）。① 只有目录 origin 的实际地址是 github.com 上本项目配置仓库的 https 地址且 token 可用时才带凭据；其他主机、其他仓库、ssh、带 userinfo、无 origin、无 token 时与原来相同，不发送 token。② 带凭据的 fetch 走加固的 git runner（不读全局与系统配置、不跑 hooks），不递归子模块（避免把请求头发给同主机的其他仓库）。③ daemon 同步与窗口启动前同步都生效；项目的仓库名由 window 从配置文件读，fetch 函数由 app 与 cli 装配处注入 window.Env（ops 不依赖 workspace 与 secrets）。④ 快进规则与其余行为不变。未覆盖：目录自身 .git/config 里的 http.proxy、sslCAInfo 等仍生效，能改该文件的人可截获请求；未对真实私有仓库验证。"
+    enforced_by: "test:daemon-fetches-private-project-checkout；test:window-start-fetches-private-project-checkout"
+    status: active
+    # end D-647

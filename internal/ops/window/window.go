@@ -4,6 +4,7 @@
 package window
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,6 +22,11 @@ import (
 // to the machine outside its own files.
 type Env struct {
 	Home string // FOREMAN_HOME
+	// Fetch fetches a project directory's origin with the credential of the
+	// project's repository repo (D-647); done false leaves the fetch to the
+	// plain git, as does nil. Injected because ops may not import workspace or
+	// secrets.
+	Fetch func(ctx context.Context, repo, dir, branch string) (done bool, err error)
 	// TmpRoot is runtime.toml tmp_root, resolved (D-514): where a requirement
 	// window's private TMPDIR lives; "" or a missing directory means /tmp.
 	TmpRoot string
