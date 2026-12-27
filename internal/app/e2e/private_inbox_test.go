@@ -10,6 +10,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // test:inbox-refuses-private-data-wired (D-649): the composed daemon refuses a
@@ -32,12 +33,7 @@ func TestInboxRefusesPrivateDataWired(t *testing.T) {
 		t.Fatal(err)
 	}
 	inbox := filepath.Join(cfg.Home, "inbox")
-	if err := os.MkdirAll(inbox, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(inbox, "R-p-9.json"), raw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	testkit.WriteFile(t, filepath.Join(inbox, "R-p-9.json"), string(raw))
 	if _, err := a.Sched.Tick(context.Background()); err != nil {
 		t.Fatal(err)
 	}

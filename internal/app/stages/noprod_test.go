@@ -36,24 +36,16 @@ func (envDump) ParseStream(io.Reader) iter.Seq[api.Event] {
 // envSession is a session whose process dumps its environment to the returned file.
 func envSession(t *testing.T) (Session, sched.SessionJob, string) {
 	t.Helper()
-	short := func() string {
-		d, err := os.MkdirTemp(testkit.ShortRoot(), "fmp")
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.RemoveAll(d) })
-		return d
-	}
-	runDir := short()
+	runDir := testkit.ShortDir(t, "fmp")
 	out := filepath.Join(runDir, "env.txt")
 	s := Session{
 		Launcher: launch.Launcher{PassThrough: true},
-		Policy: policy.Inputs{DenyWrite: []string{short()}, Path: "/usr/bin:/bin",
+		Policy: policy.Inputs{DenyWrite: []string{testkit.ShortDir(t, "fmp")}, Path: "/usr/bin:/bin",
 			SessionGit: policy.SessionGit{Name: "s", Email: "s@users.noreply.example", DefaultBranch: "main"}},
 		NewAdapter: func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out: out}, nil },
 		Finish:     CodeFinish,
 	}
-	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: runDir, SessionRepo: short()}
+	job := sched.SessionJob{RunID: "r1", StepID: "S1", Role: sched.RoleCoder, RunDir: runDir, SessionRepo: testkit.ShortDir(t, "fmp")}
 	t.Cleanup(func() {
 		if d, err := launch.ShortTmpPath(job.RunID, job.RunDir); err == nil {
 			os.RemoveAll(d)
@@ -70,11 +62,7 @@ func startEnv(t *testing.T, s sessionStarter, job sched.SessionJob, out string) 
 		t.Fatal(err)
 	}
 	<-h.(*launch.Handle).Done()
-	b, err := os.ReadFile(out)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(b)
+	return testkit.ReadFile(t, out)
 }
 
 type sessionStarter interface {
@@ -103,11 +91,7 @@ func TestProdSessionHasNoProdAccess(t *testing.T) {
 			stage = NewIntake(s, validate.LocalEnv{})
 		}
 		env := startEnv(t, stage, job, out)
-		b, err := os.ReadFile(filepath.Join(job.RunDir, "prompt.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		prompt := string(b)
+		prompt := testkit.ReadFile(t, filepath.Join(job.RunDir, "prompt.md"))
 		if strings.Contains(env, "FOREMAN_PROD") {
 			t.Errorf("%s: session environment names prod:\n%s", c.role, env)
 		}

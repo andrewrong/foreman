@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // The offending values are assembled at run time, so this file passes the
@@ -25,12 +27,7 @@ func writeTerms(t *testing.T, home string) {
 	t.Helper()
 	for name, word := range map[string]string{"sensitive-terms.txt": globalWord, filepath.Join("projects", "foreman.terms.txt"): projectWord} {
 		p := filepath.Join(home, "config", name)
-		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(p, []byte(word+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		testkit.WriteFile(t, p, word+"\n")
 	}
 }
 
@@ -100,9 +97,7 @@ func TestDraftCheckRefusesPrivateData(t *testing.T) {
 			m := privacyDraft(t)
 			c.set(m)
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, "home.html"), []byte("<p>home</p>"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			testkit.WriteFile(t, filepath.Join(dir, "home.html"), "<p>home</p>")
 			code, out, _ := draftCheck(t, writeDraft(t, dir, "draft.json", m))
 			want := c.field + ": E-SPEC.input.private: privguard"
 			if code != 1 || !strings.Contains(out, want) || !strings.Contains(out, c.kind) {
@@ -156,9 +151,7 @@ func TestDraftCheckRefusesPrivateDesignFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("FOREMAN_HOME", "")
 			dir := t.TempDir()
-			if err := os.WriteFile(filepath.Join(dir, name), []byte("ok\n<!-- "+privateEmail()+" -->\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
+			testkit.WriteFile(t, filepath.Join(dir, name), "ok\n<!-- "+privateEmail()+" -->\n")
 			m := privacyDraft(t)
 			m["design"] = []any{map[string]any{"path": name, "note": "the home page"}}
 			code, out, _ := draftCheck(t, writeDraft(t, dir, "draft.json", m))

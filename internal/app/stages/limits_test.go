@@ -1,8 +1,6 @@
 package stages
 
 import (
-	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -29,13 +27,7 @@ func TestSessionLimitsNiceReachesTheProcess(t *testing.T) {
 	s, job, out := envSession(t)
 	s.Limits = launch.Limits{Nice: 10}
 	s.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return niceDump{out: out}, nil }
-	h, err := s.Start(context.Background(), job, func() error { return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	<-h.(*launch.Handle).Done()
-	got, _ := os.ReadFile(out)
-	if strings.TrimSpace(string(got)) != "10" {
+	if got := startEnv(t, s, job, out); strings.TrimSpace(got) != "10" {
 		t.Fatalf("session nice = %q, want 10", got)
 	}
 }

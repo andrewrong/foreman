@@ -1,15 +1,10 @@
 package stages
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/andrewrong/foreman/internal/harness/api"
-	"github.com/andrewrong/foreman/internal/resource/gate"
-	"github.com/andrewrong/foreman/internal/sandbox/launch"
 )
 
 // test:prod-session-path-has-foreman (D-341, D-342): the PATH the session
@@ -19,16 +14,10 @@ import (
 func TestProdSessionPathHasForeman(t *testing.T) {
 	t.Parallel()
 	s, job, out := envSession(t)
-	s.NewAdapter = func(api.Role, *gate.Lease) (api.Adapter, error) { return envDump{out: out}, nil }
 	s.Policy.Path = "/usr/bin"
-	h, err := s.Start(context.Background(), job, func() error { return nil })
-	if err != nil {
-		t.Fatal(err)
-	}
-	<-h.(*launch.Handle).Done()
-	env, _ := os.ReadFile(out)
+	env := startEnv(t, s, job, out)
 	got := ""
-	for _, line := range strings.Split(string(env), "\n") {
+	for _, line := range strings.Split(env, "\n") {
 		if v, ok := strings.CutPrefix(line, "PATH="); ok {
 			got = v
 		}
