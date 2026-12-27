@@ -46,9 +46,8 @@ fi
 echo "FAILED tests/test_a.py::test_total - assert 0 == 1"; exit 1
 `
 
-// test:red-green-replay-verdicts (D-640): the narrowed replay keeps the verdict;
-// a narrowed run that cannot prove it, or a command that cannot be narrowed,
-// is judged by the full L0.
+// test:red-green-replay-verdicts (D-640, D-655): the replay never runs a whole
+// suite; what it cannot run is reported as not replayed.
 func TestRedGreenReplayVerdicts(t *testing.T) {
 	t.Parallel()
 	pyTest := map[string]string{"tests/test_a.py": "def test_total():\n    # covers: A1\n    assert total() == 1\n"}
@@ -58,23 +57,24 @@ func TestRedGreenReplayVerdicts(t *testing.T) {
 	}
 	done := map[string]string{"prod.txt": "done\n"}
 	sum := map[string]string{"sum.go": sumGo("a + b")}
-	const narrowed, full = "# red-green replay: narrowed", "# red-green replay: full L0: "
+	const narrowed, skipped = "# red-green replay: narrowed", "# red-green replay: skipped, no added test to run: "
+	tsTest := map[string]string{"a.test.tsx": "// covers: A1\nit('adds', () => {})\n"}
 	for name, tc := range map[string]struct {
 		seed, test, fix map[string]string
 		cmd             []string
 		warn, log       string
 		infra           bool
 	}{
-		"compile failure": {test: map[string]string{"sum_test.go": coveredSumTest}, fix: sum, log: narrowed},
-		"already passes":  {seed: sum, test: map[string]string{"sum_test.go": coveredSumTest}, fix: done, warn: "already passes", log: narrowed},
-		"no test selected": {seed: sum, test: map[string]string{"sum_windows_test.go": coveredSumTest}, fix: done,
-			warn: "already passes", log: full + "the narrowed run did not prove the verdict"},
-		"syntax error": {seed: sum, test: map[string]string{"sum_test.go": coveredSumTest + "func (\n"},
-			fix: map[string]string{"sum_test.go": coveredSumTest}, warn: "right reason", log: full + "the narrowed run did not prove the verdict"},
-		"unreadable command": {test: map[string]string{"sum_test.go": coveredSumTest}, fix: sum,
-			cmd: []string{"go", "test", "-run", ".", "./..."}, log: full + "no test command"},
+		"compile failure":         {test: map[string]string{"sum_test.go": coveredSumTest}, fix: sum, log: narrowed},
+		"already passes":          {seed: sum, test: map[string]string{"sum_test.go": coveredSumTest}, fix: done, warn: "already passes", log: narrowed},
+		"no test selected":        {seed: sum, test: map[string]string{"sum_windows_test.go": coveredSumTest}, fix: done, warn: "could not be replayed", log: narrowed},
+		"syntax error":            {seed: sum, test: map[string]string{"sum_test.go": coveredSumTest + "func (\n"}, fix: map[string]string{"sum_test.go": coveredSumTest}, warn: "right reason", log: narrowed},
+		"unreadable command":      {test: map[string]string{"sum_test.go": coveredSumTest}, fix: sum, cmd: []string{"go", "test", "-run", ".", "./..."}, warn: "could not be replayed", log: skipped + "go test -run . ./..."},
+		"frontend commit":         {seed: sum, test: tsTest, fix: done, cmd: []string{"go", "test", "./..."}, warn: "could not be replayed", log: skipped + "go test ./..."},
+		"vitest":                  {seed: pySeed, test: tsTest, fix: done, cmd: []string{"sh", "run", "vitest", "run", "src/x.test.ts"}, log: "$ sh run vitest run a.test.tsx\n"},
+		"test dir helper":         {test: map[string]string{"sum_test.go": coveredSumTest, "testdata/g.go": "package g\n"}, fix: sum, cmd: []string{"go", "test", "./..."}, log: "$ go test -v -run ^(TestSum)$ .\n"},
 		"pytest":                  {seed: pySeed, test: pyTest, fix: done, cmd: pytest, log: narrowed},
-		"pytest selected no test": {seed: pySeed, test: ran("tests/zero.txt"), fix: done, cmd: pytest, warn: "already passes", log: full},
+		"pytest selected no test": {seed: pySeed, test: ran("tests/zero.txt"), fix: done, cmd: pytest, warn: "could not be replayed", log: narrowed},
 		"killed":                  {seed: pySeed, test: ran("tests/kill.txt"), fix: done, cmd: pytest, infra: true, log: narrowed},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -375,7 +375,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		steps = append(steps, l0Step{argv: argv, dir: "."})
 	}
 	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
-	r.Replay.apply(steps, &log)
+	steps = r.Replay.apply(steps, &log)
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		logCommand(&log, st.dir, argv)

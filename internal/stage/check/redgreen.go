@@ -325,9 +325,9 @@ func scanHistory(ctx context.Context, env Env, r Request, base, head string) ([]
 	return findings, testCommits, nil
 }
 
-// judgeTestCommit runs the L0 at a test commit (narrowed to its added tests
-// where that settles the verdict, D-640) and returns the finding, empty when it
-// is red for the right reason. A non-nil event is infra and ends the gate.
+// judgeTestCommit runs the L0 at a test commit, its test commands narrowed to
+// the added tests or left out (D-640, D-655), and returns the finding, empty when
+// it is red for the right reason. A non-nil event is infra and ends the gate.
 func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc testCommit) (finding string, infra *model.Event, err error) {
 	var failed []string
 	var out string
@@ -335,14 +335,14 @@ func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc te
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: tc.c.SHA, Base: base, Commands: r.Commands, FullOn: r.FullOn,
 		Profiles: r.Profiles, Override: r.Override, Nice: true, Failed: &failed, JudgingTests: true, Replay: n, Log: &out}
 	res, err := runL0(ctx, env, j)
-	if err == nil && n.narrowed && !n.proves(res, out) {
-		j.Replay = &replayNarrowing{}
-		res, err = runL0(ctx, env, j)
-	}
 	if err != nil {
 		return "", &res, err
 	}
 	names, at := strings.Join(tc.tests, ", "), fmt.Sprintf("commit %s (%s)", short(tc.c.SHA), tc.c.Subject)
+	if n.unproven(res, out) {
+		return fmt.Sprintf("%s adds %s but they could not be replayed: the replay runs only the added tests, never a whole suite, and no run showed them. Check in the diff that they fail without the change",
+			at, names), nil, nil
+	}
 	switch res.Name {
 	case model.EventCheckPass:
 		return fmt.Sprintf("test %s added in %s already passes at that commit: it passed before the change. If it only protects existing behaviour, remove the covers marker (it is then an ordinary test); if it asserts new behaviour, it must fail first: write the test, run it red, commit it alone, then the production code",
@@ -352,7 +352,7 @@ func judgeTestCommit(ctx context.Context, env Env, r Request, base string, tc te
 			return "", nil, nil
 		}
 		out := lastCommandOutput(res.LogTail)
-		if missingProdCode(out, testPaths(tc.c)) { // the package under test does not exist yet: the right red
+		if missingProdCode(out, n.files) { // the package under test does not exist yet: the right red
 			return "", nil, nil
 		}
 		if !isTestRun(failed) && !testOutput.MatchString(out) && !pytestBroken.MatchString(out) && !pytestNoPytest.MatchString(out) {
