@@ -347,9 +347,14 @@ tests:
 - {"name":"test:ci-kit-inventory","covers":["D-192"]}
 - {"name":"test:ci-kit-reminder","covers":["D-192"]}
 - {"name":"test:ci-kit-reminder-short-no-retry","covers":["D-198"]}
+- {"name":"test:ci-log-byte-limit-keeps-header","covers":["D-645"]}
 - {"name":"test:ci-log-falls-back-to-step-tail","covers":["D-539"]}
+- {"name":"test:ci-log-go-dump-keeps-block","covers":["D-645"]}
+- {"name":"test:ci-log-go-dump-reaches-coder","covers":["D-645"]}
 - {"name":"test:ci-log-keeps-failure-not-pass-lines","covers":["D-539"]}
+- {"name":"test:ci-log-long-dump-cuts-middle","covers":["D-645"]}
 - {"name":"test:ci-log-runner-families","covers":["D-539"]}
+- {"name":"test:ci-log-several-failures-keep-headers","covers":["D-645"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
 - {"name":"test:ci-shard-isolates-heavy-packages","covers":["D-520"]}
 - {"name":"test:ci-shard-one-heavy-package-each","covers":["D-627"]}

@@ -1,0 +1,68 @@
+﻿2026-12-27T09:14:00.0000137Z ##[group]Run go test ./...
+2026-12-27T09:14:00.0000274Z [36;1mgo test ./...[0m
+2026-12-27T09:14:00.0000411Z shell: /usr/bin/bash -e {0}
+2026-12-27T09:14:00.0000548Z ##[endgroup]
+2026-12-27T09:14:00.0000685Z --- FAIL: TestReconnectResumesSchedule (0.00s)
+2026-12-27T09:14:00.0000822Z     reconnect_test.go:16: scheduler did not reconnect within 60s; captured service log:
+2026-12-27T09:14:00.0000959Z         level=info msg="scheduler started" jobs=3
+2026-12-27T09:14:00.0001096Z         level=warn msg="connection lost" peer=bus
+2026-12-27T09:14:00.0001233Z         ok  bus handshake reply
+2026-12-27T09:14:01.0001370Z         PASS
+2026-12-27T09:14:01.0001507Z         level=info msg="reconnect attempt" n=1 backoff=25ms
+2026-12-27T09:14:01.0001644Z         level=info msg="reconnect attempt" n=2 backoff=50ms
+2026-12-27T09:14:01.0001781Z         level=info msg="reconnect attempt" n=3 backoff=75ms
+2026-12-27T09:14:01.0001918Z         level=info msg="reconnect attempt" n=4 backoff=100ms
+2026-12-27T09:14:01.0002055Z         level=info msg="reconnect attempt" n=5 backoff=125ms
+2026-12-27T09:14:01.0002192Z         level=info msg="reconnect attempt" n=6 backoff=150ms
+2026-12-27T09:14:01.0002329Z         level=info msg="reconnect attempt" n=7 backoff=175ms
+2026-12-27T09:14:01.0002466Z         level=info msg="reconnect attempt" n=8 backoff=200ms
+2026-12-27T09:14:01.0002603Z         level=info msg="reconnect attempt" n=9 backoff=225ms
+2026-12-27T09:14:02.0002740Z         level=info msg="reconnect attempt" n=10 backoff=250ms
+2026-12-27T09:14:02.0002877Z         level=info msg="reconnect attempt" n=11 backoff=275ms
+2026-12-27T09:14:02.0003014Z         level=info msg="reconnect attempt" n=12 backoff=300ms
+2026-12-27T09:14:02.0003151Z         level=info msg="reconnect attempt" n=13 backoff=325ms
+2026-12-27T09:14:02.0003288Z         level=info msg="reconnect attempt" n=14 backoff=350ms
+2026-12-27T09:14:02.0003425Z         level=info msg="reconnect attempt" n=15 backoff=375ms
+2026-12-27T09:14:02.0003562Z         level=info msg="reconnect attempt" n=16 backoff=400ms
+2026-12-27T09:14:02.0003699Z         level=info msg="reconnect attempt" n=17 backoff=425ms
+2026-12-27T09:14:02.0003836Z         level=info msg="reconnect attempt" n=18 backoff=450ms
+2026-12-27T09:14:02.0003973Z         level=info msg="reconnect attempt" n=19 backoff=475ms
+2026-12-27T09:14:03.0004110Z         level=info msg="reconnect attempt" n=20 backoff=500ms
+2026-12-27T09:14:03.0004247Z         level=info msg="reconnect attempt" n=21 backoff=525ms
+2026-12-27T09:14:03.0004384Z         level=info msg="reconnect attempt" n=22 backoff=550ms
+2026-12-27T09:14:03.0004521Z         level=info msg="reconnect attempt" n=23 backoff=575ms
+2026-12-27T09:14:03.0004658Z         level=info msg="reconnect attempt" n=24 backoff=600ms
+2026-12-27T09:14:03.0004795Z         level=info msg="reconnect attempt" n=25 backoff=625ms
+2026-12-27T09:14:03.0004932Z         level=info msg="reconnect attempt" n=26 backoff=650ms
+2026-12-27T09:14:03.0005069Z         level=info msg="reconnect attempt" n=27 backoff=675ms
+2026-12-27T09:14:03.0005206Z         level=info msg="reconnect attempt" n=28 backoff=700ms
+2026-12-27T09:14:03.0005343Z         level=info msg="reconnect attempt" n=29 backoff=725ms
+2026-12-27T09:14:04.0005480Z         level=info msg="reconnect attempt" n=30 backoff=750ms
+2026-12-27T09:14:04.0005617Z         level=info msg="reconnect attempt" n=31 backoff=775ms
+2026-12-27T09:14:04.0005754Z         level=info msg="reconnect attempt" n=32 backoff=800ms
+2026-12-27T09:14:04.0005891Z         level=info msg="reconnect attempt" n=33 backoff=825ms
+2026-12-27T09:14:04.0006028Z         level=info msg="reconnect attempt" n=34 backoff=850ms
+2026-12-27T09:14:04.0006165Z         level=info msg="reconnect attempt" n=35 backoff=875ms
+2026-12-27T09:14:04.0006302Z         level=info msg="reconnect attempt" n=36 backoff=900ms
+2026-12-27T09:14:04.0006439Z         level=info msg="reconnect attempt" n=37 backoff=925ms
+2026-12-27T09:14:04.0006576Z         level=info msg="reconnect attempt" n=38 backoff=950ms
+2026-12-27T09:14:04.0006713Z         level=info msg="reconnect attempt" n=39 backoff=975ms
+2026-12-27T09:14:05.0006850Z         level=info msg="reconnect attempt" n=40 backoff=1000ms
+2026-12-27T09:14:05.0006987Z         ✓ health probe answered
+2026-12-27T09:14:05.0007124Z         goroutine dump:
+2026-12-27T09:14:05.0007261Z         goroutine 34 [chan receive]:
+2026-12-27T09:14:05.0007398Z         example.test/sched.(*Bus).Resubscribe(0x0)
+2026-12-27T09:14:05.0007535Z         	sched/bus.go:88 +0x1c
+2026-12-27T09:14:05.0007672Z         goroutine 35 [sync.Mutex.Lock]:
+2026-12-27T09:14:05.0007809Z         example.test/sched.(*Scheduler).onReconnect(0x0)
+2026-12-27T09:14:05.0007946Z         	sched/scheduler.go:142 +0x44
+2026-12-27T09:14:05.0008083Z         
+2026-12-27T09:14:06.0008220Z         created by example.test/sched.(*Scheduler).Start
+2026-12-27T09:14:06.0008357Z         	sched/scheduler.go:61 +0x90
+2026-12-27T09:14:06.0008494Z         deadlock: onReconnect holds s.mu while Resubscribe waits for the run loop
+2026-12-27T09:14:06.0008631Z FAIL
+2026-12-27T09:14:06.0008768Z FAIL	example.test/sched	0.004s
+2026-12-27T09:14:06.0008905Z FAIL
+2026-12-27T09:14:06.0009042Z [31m##[error]Process completed with exit code 1.[0m
+2026-12-27T09:14:06.0009179Z Post job cleanup.
+2026-12-27T09:14:06.0009316Z [command]/usr/bin/git config --local --name-only --get-regexp core.sshCommand

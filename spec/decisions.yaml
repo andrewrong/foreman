@@ -1420,3 +1420,9 @@ decisions:
     enforced_by: "test:acceptance-js-selector-parse；test:acceptance-js-no-test-ran-output；test:acceptance-vacuous-selector-is-mechanical；test:blueprint-acceptance-vitest-no-match-reaches-coder；test:draft-check-acceptance-no-match-not-passes"
     status: active
     # end D-644
+  - id: D-645
+    date: 2026-12-27
+    statement: "（任务 656；事因：两个 optdesk 需求的调度器重连测试挂住 60 秒，测试在 --- FAIL 行下用一条多行 t.Log 打出服务日志与 goroutine 栈，CI 日志摘录只留失败行前 1 后 3 行，两个 coder 都看不到原因；补充 D-539 ②，只在文本里引用）① CI 日志摘录里 Go 的 --- FAIL 行（含子测试）保留该测试自己的输出：后续缩进比它深的行全部保留，直到缩进回落；块内像 ok、PASS、对勾的行也是输出的一部分，不丢。其他失败行仍按前 1 后 3。② 超过上限（80 行、8000 字节，不变）时，各个失败测试的块与其余行段轮流取行，短段保留完整、长段分摊余量：测试块先取 --- FAIL 行与开头 3 行输出，再从末尾与开头交替取，从中间省略；其余行段从末尾取；每处省略写一行 [... N lines omitted ...]，超限时单行超过 1000 字节先截短。先脱敏后按上限裁剪，之后的 findings 与 context.md 截断不再改动它。未覆盖：go test 超时的 panic 栈不缩进、不在 --- FAIL 之下，仍按前 1 后 3；gotestsum 等改写格式未处理；样本是本地 go test 真实输出套上 GitHub 日志格式，没有用线上 job 日志验证。"
+    enforced_by: "test:ci-log-go-dump-keeps-block；test:ci-log-long-dump-cuts-middle；test:ci-log-several-failures-keep-headers；test:ci-log-byte-limit-keeps-header；test:ci-log-go-dump-reaches-coder"
+    status: active
+    # end D-645
