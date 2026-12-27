@@ -102,8 +102,11 @@ func drainText(d *server.DrainInfo, loc *time.Location) string {
 		state = "已排空，即将切换"
 	}
 	text := fmt.Sprintf("\n部署排空中：不派发新会话，%s（运行中的会话继续", state)
+	if d.Grace > 0 {
+		text = fmt.Sprintf("\n部署排空中：不派发新会话，%s（运行中的会话最多再跑约 %d 分钟，超时会被结束并在切换后自动续跑", state, int(d.Grace.Minutes()))
+	}
 	if !d.Until.IsZero() {
-		text += fmt.Sprintf("；%s 前没有切换则自动恢复", d.Until.In(loc).Format("01-02 15:04"))
+		text += fmt.Sprintf("；%s 前没有切换则恢复派发", d.Until.In(loc).Format("01-02 15:04"))
 	}
 	text += "）\n"
 	for _, w := range d.WaitingOn {

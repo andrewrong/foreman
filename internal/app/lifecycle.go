@@ -13,6 +13,7 @@ func (a *App) lifecycleOf(clk clock.Clock) *server.Life {
 	if a.life == nil {
 		a.drain.clk = clk
 		a.life = server.NewLife(clk, a.drainWaiting)
+		a.life.Grace = DrainGrace
 	}
 	return a.life
 }
