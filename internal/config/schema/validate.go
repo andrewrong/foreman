@@ -367,6 +367,9 @@ func (c *checker) sandbox(s Sandbox) {
 	for i, p := range s.DenyRoots {
 		c.absPath(fmt.Sprintf("sandbox.deny_roots[%d]", i), p, true)
 	}
+	for i, p := range s.DenyLoopbackPorts {
+		c.rangeInt(fmt.Sprintf("sandbox.deny_loopback_ports[%d]", i), p, 1, 65535)
+	}
 	if s.SessionNice < 0 || s.SessionNice > 19 {
 		c.bad("sandbox.session_nice", "must be 0..19 (0 leaves the priority alone)")
 	}

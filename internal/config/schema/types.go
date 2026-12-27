@@ -271,6 +271,8 @@ type Sandbox struct {
 	NodeDir       string   `toml:"node_dir"`   // real node directory, not a mise shim
 	ReadPaths     []string `toml:"read_paths"` // extra readable paths (toolchains)
 	DenyRoots     []string `toml:"deny_roots"` // owner home, data volume roots
+	// DenyLoopbackPorts are live loopback ports keeper does not run (D-652).
+	DenyLoopbackPorts []int `toml:"deny_loopback_ports" json:",omitempty"`
 	// Resource limits of a session tree (D-443). SessionNice is the priority
 	// penalty (0 = off); a descendant that is not an agent CLI or a build/test
 	// runner and stays at CPUWatchPercent or more for longer than CPUWatchAfter

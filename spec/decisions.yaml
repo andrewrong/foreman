@@ -1477,3 +1477,10 @@ decisions:
     enforced_by: "test:local-bind-sandbox-denies-live-ports；test:no-local-bind-sandbox-unchanged；test:local-bind-sandbox-refused-without-port-list；test:netstat-listening-ports-parsed；test:loopback-ports-of-live-services；test:config-check-names-service-with-unusable-port；test:launcher-denies-configured-live-ports；test:loopback-addrs-of-live-services；test:sandbox-loopback-live-ports-denied；test:srt-patch-refuses-unknown-format；test:sandbox-log-dirs-denied；test:policy-denies-system-log-dirs"
     status: active
     # end D-650
+  - id: D-652
+    date: 2026-12-27
+    amends: [D-650]
+    statement: "（任务 664。事因：不归 keeper 管的线上服务（项目自己的数据库、无口令的券商网关）只有在会话启动时正在监听才被拒，会话中途启动或重启后仍可连。只在文本里引用。）D-652：runtime.toml 新增可选键 sandbox.deny_loopback_ports（端口号列表，1..65535，超出范围配置拒绝加载，foreman config check 同一校验）。列出的回环端口并入 D-650 的已知线上端口名单，无论命令启动时是否在监听都拒连。端口号只来自配置，不从 DSN 或密钥文件解析。改后须重启 foremand；旧版本不认识该键，须先发版再改配置。"
+    enforced_by: "test:config-deny-loopback-ports；test:r1-declared-hosts-reach-sandbox；test:launcher-denies-configured-live-ports"
+    status: active
+    # end D-652

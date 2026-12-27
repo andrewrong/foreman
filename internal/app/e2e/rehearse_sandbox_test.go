@@ -89,7 +89,8 @@ func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
 }
 
 // TestLauncherDeniesConfiguredLivePorts (D-650): a sandboxed command the daemon
-// starts carries a deny for the configured live services, listening or not.
+// starts carries a deny for the configured live services, listening or not,
+// among them the ports sandbox.deny_loopback_ports names in runtime.toml (D-652).
 func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("seatbelt only; linux srt has its own network namespace")
@@ -98,11 +99,13 @@ func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	eff := schema.Defaults()
+	eff.Runtime.Sandbox.DenyLoopbackPorts = []int{19002, 19003}
 	var imports string
 	f, a, _, _ := kit.WorldTuned(t, &kit.ScriptQueue{}, func(c *app.Config) {
 		writeFakeSandbox(t, c)
 		c.Profiles, c.LocalBind = profiles, true
-		c.LoopbackAddrs = []string{"127.0.0.1:19002"}
+		c.LoopbackAddrs = schema.LoopbackAddrs(eff)
 		testkit.WriteFiles(t, filepath.Join(c.Home, "config"), map[string]string{"services.toml": "[services.web]\nway = \"host\"\n" +
 			"repo = \"acme/web\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/web\"]\nhealth = \"http://127.0.0.1:19001/healthz\"\n"})
 		imports = filepath.Join(c.NodeDir, "node.imports")
@@ -121,7 +124,7 @@ func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
 	if err := json.Unmarshal([]byte(list), &ports); err != nil {
 		t.Fatalf("no port list in the module: %v", err)
 	}
-	for _, want := range []int{19001, 19002} {
+	for _, want := range []int{19001, 19002, 19003} {
 		if !slices.Contains(ports, want) {
 			t.Errorf("port %d not denied: %v", want, ports)
 		}
