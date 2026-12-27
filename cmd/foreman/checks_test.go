@@ -73,3 +73,19 @@ func TestConfigCheckValidatesCheckTable(t *testing.T) {
 		t.Fatalf("bad check table: exit %d %q", code, errb.String())
 	}
 }
+
+// D-650: a service whose health port is unusable would stop every local_bind
+// sandbox, so config check reports it by name; a worker without any port is fine.
+func TestConfigCheckNamesServiceWithUnusablePort(t *testing.T) {
+	t.Setenv("FOREMAN_HOME", keeperHome(t, appService))
+	var out, errb bytes.Buffer
+	worker := appService + "\n[services.jobs]\nway = \"host\"\nrepo = \"acme/foreman\"\nbuild = [\"true\"]\nartifacts = [\"bin\"]\nrun = [\"./bin/jobs\"]\n"
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, worker)}, &out, &errb); code != 0 {
+		t.Fatalf("worker without a port: exit %d %q", code, errb.String())
+	}
+	bad := worker + "health = \"http://127.0.0.1:99999/healthz\"\n"
+	errb.Reset()
+	if code := run([]string{"config", "check", "--services", clitest.WriteResult(t, bad)}, &out, &errb); code != 1 || !strings.Contains(errb.String(), "service jobs: health:") {
+		t.Fatalf("unusable port: exit %d %q", code, errb.String())
+	}
+}

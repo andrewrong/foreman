@@ -402,6 +402,7 @@ tests:
 - {"name":"test:config-approved-image-loads","covers":["D-636"]}
 - {"name":"test:config-approved-image-malformed","covers":["D-636"]}
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
+- {"name":"test:config-check-names-service-with-unusable-port","covers":["D-650"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
 - {"name":"test:config-check-reports-env-file","covers":["D-461"]}
 - {"name":"test:config-check-validates-candidates","covers":["D-348","D-609"]}
