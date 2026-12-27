@@ -226,7 +226,7 @@ flowchart LR
 
 ## 11. 生产访问
 
-`foreman prod <project> ...` 在 foremand 内部执行（D-335）。它可以列出服务、查看日志、执行 SQL、发 HTTP 请求和截图，并留有审计记录。对声明为只读的数据库，SQL 必须是一条 `SELECT` 或 `WITH` 语句，在只读事务（Postgres）或只读且 `query_only` 的连接（SQLite）里执行。它不是数据库角色；见 SECURITY.zh-CN.md。
+`foreman prod <project> ...` 在 foremand 内部执行（D-335）。只有 owner 窗口能调用；流水线会话没有生产访问（D-648）。它可以列出服务、查看日志、执行 SQL、发 HTTP 请求和截图，并留有审计记录。对声明为只读的数据库，SQL 必须是一条 `SELECT` 或 `WITH` 语句，在只读事务（Postgres）或只读且 `query_only` 的连接（SQLite）里执行。它不是数据库角色；见 SECURITY.zh-CN.md。
 
 ## 12. 部署、ship 与自举
 
@@ -277,7 +277,7 @@ flowchart LR
 | D-313 | SysV IPC for embedded Postgres via a patched srt / 内嵌 Postgres 通过打补丁的 srt 使用 SysV IPC |
 | D-329 | `foreman ship` behaviour: red check, revert gate, dry run / ship 的红测、回退检查与 dry-run |
 | D-331 | Merged is not live: track the live version / 合并不等于上线：跟踪线上版本 |
-| D-335 | Prod access for sessions and windows / 会话与窗口的生产访问 |
+| D-335 | Prod access, for windows only (D-648) / 生产访问，仅限窗口（D-648） |
 | D-480 | Keeper checks notify the owner only / keeper 检查只通知 owner，不动手 |
 | D-490 | Web console is a separate loopback process / web 控制台是独立的 loopback 进程 |
 | D-499 | Configurable `tmp_root` (RAM disk) / 可配置的 tmp_root（内存盘） |

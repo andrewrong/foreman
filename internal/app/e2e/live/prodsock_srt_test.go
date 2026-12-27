@@ -3,6 +3,7 @@ package live
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -19,7 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
-// prodSrt is a session policy (local_bind on) with the real foreman binary in
+// prodSrt is a session policy with the real foreman binary in
 // the run directory. It skips without FOREMAN_TEST_SRT and
 // FOREMAN_TEST_NODE_DIR.
 type prodSrt struct {
@@ -30,7 +31,7 @@ type prodSrt struct {
 	pol  policy.Policy
 }
 
-func newProdSrt(t *testing.T) *prodSrt {
+func newProdSrt(t *testing.T, localBind bool) *prodSrt {
 	t.Helper()
 	srt, node := os.Getenv("FOREMAN_TEST_SRT"), os.Getenv("FOREMAN_TEST_NODE_DIR")
 	if srt == "" || node == "" {
@@ -54,7 +55,7 @@ func newProdSrt(t *testing.T) *prodSrt {
 	e.pol, err = policy.New(policy.Inputs{
 		SessionRepo: repo, RunTmp: run, DenyWrite: []string{filepath.Join(e.home, "db")},
 		SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"},
-		Path:       "/usr/bin:/bin", LocalBind: true,
+		Path:       "/usr/bin:/bin", LocalBind: localBind,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -85,9 +86,17 @@ func (e *prodSrt) prod(env ...string) prodRun {
 
 // TestProdSessionDaemonSocketDeniedInSrt: the daemon socket under
 // FOREMAN_HOME/db is out of reach of a session, so it cannot call prod as a
-// window (D-648).
+// window (D-648), whether or not the project turns local_bind on.
 func TestProdSessionDaemonSocketDeniedInSrt(t *testing.T) {
-	e := newProdSrt(t)
+	for _, localBind := range []bool{false, true} {
+		t.Run(fmt.Sprintf("local_bind=%t", localBind), func(t *testing.T) {
+			daemonSocketDenied(t, newProdSrt(t, localBind))
+		})
+	}
+}
+
+func daemonSocketDenied(t *testing.T, e *prodSrt) {
+	t.Helper()
 	var hits atomic.Int32
 	path := server.SocketPath(e.home)
 	ln, err := net.Listen("unix", path)

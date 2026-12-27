@@ -24,8 +24,8 @@ func (b *Broker) database(p *schema.Project, name string) (schema.Database, bool
 	return schema.Database{}, false
 }
 
-// sql runs one statement on a declared database (PR-8). Run sessions are read
-// only whatever the database declares.
+// sql runs one statement on a declared database (PR-8). Only the database's
+// declared access decides whether it may write (D-648).
 func (b *Broker) sql(ctx context.Context, p *schema.Project, r Request) (outcome, error) {
 	db, ok := b.database(p, r.Target)
 	if !ok {
