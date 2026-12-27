@@ -3,6 +3,7 @@ package context
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/faillog"
@@ -29,6 +30,9 @@ var (
 
 // postJobLine starts the post-job cleanup GitHub appends after the last step.
 const postJobLine = "Post job cleanup."
+
+// stepExitLine starts the line the runner prints when a step's command fails.
+const stepExitLine = "##[error]Process completed with exit code "
 
 // cleanLog strips the GitHub timestamp prefix of each line and ANSI colors.
 func cleanLog(log string) string {
@@ -69,9 +73,32 @@ func jobLines(log string) []tailLine {
 	return out
 }
 
+// keepSilentSteps marks the output of each failed step that has no recognised
+// failure line: a check script often prints its reason as plain lines (D-653).
+// The output runs from the end of the step's header group to its exit line.
+func keepSilentSteps(lines []tailLine, keep []bool) {
+	header, start := false, -1
+	for i, l := range lines {
+		switch {
+		case strings.HasPrefix(l.text, "##[group]Run "):
+			header, start = true, -1
+		case header && l.text == "##[endgroup]":
+			header, start = false, i+1
+		case start >= 0 && strings.HasPrefix(l.text, stepExitLine):
+			if !slices.ContainsFunc(lines[start:i], func(o tailLine) bool { return faillog.IsFailure(o.text) }) {
+				for j := start; j < i; j++ {
+					keep[j] = true
+				}
+			}
+			start = -1
+		}
+	}
+}
+
 // jobTail picks the informative lines of a cleaned job log, at most maxLines
-// lines and maxBytes bytes: a failed Go test's whole output and the lines around
-// other failure lines, or the failing step's lines when there is none.
+// lines and maxBytes bytes: a failed Go test's whole output, the lines around
+// other failure lines and the output of a failed step without any; all lines
+// when nothing is recognised.
 func jobTail(log string, maxLines, maxBytes int) []string {
 	lines := jobLines(log)
 	keep := make([]bool, len(lines))
@@ -85,6 +112,7 @@ func jobTail(log string, maxLines, maxBytes int) []string {
 			}
 		}
 	}
+	keepSilentSteps(lines, keep)
 	var out []tailLine
 	for i, l := range lines {
 		if keep[i] || !found {

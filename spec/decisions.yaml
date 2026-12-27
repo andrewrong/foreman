@@ -1484,3 +1484,10 @@ decisions:
     enforced_by: "test:config-deny-loopback-ports；test:r1-declared-hosts-reach-sandbox；test:launcher-denies-configured-live-ports"
     status: active
     # end D-652
+  - id: D-653
+    date: 2026-12-27
+    statement: "（任务 665；事因：Actions 里名为 test 的 job 跑的是检查脚本，脚本用普通行打印原因后 exit status 1，日志里唯一可识别的行是 ##[error]，摘录只剩它和前一行，coder 只能猜。）D-653：CI 日志摘录里，失败步骤（##[group]Run 表头组的 ##[endgroup] 之后到 ##[error]Process completed with exit code N. 之前）除该退出行外没有可识别的失败行时，保留该步骤自己的输出，超限按 D-645 从末尾取（80 行、8000 字节不变）；更早步骤里像失败的行不影响此判断。步骤里有可识别失败行（含 --- FAIL 块）时摘录不变。通过行过滤、清理、Post job cleanup. 截止与脱敏不变。未覆盖：没有表头组的日志仍按原规则；步骤输出里自己打印 ##[group]Run 开头的分组时只保留该分组之后的部分；forge/shipci 的 ship 摘录未改；样本是按线上日志形状编造的，没有用真实 job 日志验证。"
+    amends: [D-645]
+    enforced_by: "test:ci-log-step-output-reaches-coder；test:ci-log-step-output-bounded"
+    status: active
+    # end D-653

@@ -1,0 +1,27 @@
+2026-12-18T10:00:00.1234567Z ##[group]Run actions/checkout@v4
+2026-12-18T10:00:01.1234567Z with:
+2026-12-18T10:00:02.1234567Z   fetch-depth: 1
+2026-12-18T10:00:03.1234567Z ##[endgroup]
+2026-12-18T10:00:04.1234567Z Syncing repository: acme/widgets
+2026-12-18T10:00:05.1234567Z ##[group]Run go run ./scripts/lint
+2026-12-18T10:00:06.1234567Z [36;1mgo run ./scripts/lint[0m
+2026-12-18T10:00:07.1234567Z shell: /usr/bin/bash -e {0}
+2026-12-18T10:00:08.1234567Z ##[endgroup]
+2026-12-18T10:00:09.1234567Z warning: ErrorBoundary is deprecated
+2026-12-18T10:00:10.1234567Z lint: 0 problems
+2026-12-18T10:00:11.1234567Z lint: done
+2026-12-18T10:00:12.1234567Z ##[group]Run go run ./scripts/ratchet
+2026-12-18T10:00:13.1234567Z [36;1mgo run ./scripts/ratchet[0m
+2026-12-18T10:00:14.1234567Z shell: /usr/bin/bash -e {0}
+2026-12-18T10:00:15.1234567Z env:
+2026-12-18T10:00:16.1234567Z   GOTOOLCHAIN: local
+2026-12-18T10:00:17.1234567Z ##[endgroup]
+2026-12-18T10:00:18.1234567Z ratchet: checking 41 files
+2026-12-18T10:00:19.1234567Z ratchet: pkg/cart/totals.go: 612 lines, limit 600
+2026-12-18T10:00:20.1234567Z ratchet: pkg/cart/render.go: 655 lines, limit 600
+2026-12-18T10:00:21.1234567Z ratchet: 2 files over the limit
+2026-12-18T10:00:22.1234567Z exit status 1
+2026-12-18T10:00:23.1234567Z ##[error]Process completed with exit code 1.
+2026-12-18T10:00:24.1234567Z Post job cleanup.
+2026-12-18T10:00:25.1234567Z [command]/usr/bin/git config --local --name-only
+2026-12-18T10:00:26.1234567Z Cleaning up orphan processes
