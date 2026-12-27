@@ -46,11 +46,11 @@ func TestModelTierLaunches(t *testing.T) {
 		tiers    string
 	}{
 		"normal":          {"normal", 450, false, []string{"sonnet/", "opus/"}, "15.0", "normal,normal"},
-		"high large":      {"high", 450, false, []string{"opus/", "opus/medium"}, "22.5", "high,high"},
+		"high large":      {"high", 450, false, []string{"opus/", "opus/medium"}, "30.0", "high,high"},
 		"high small":      {"high", 100, false, []string{"sonnet/", "opus/medium"}, "5.0", "high,high"},
-		"high repair":     {"high", 100, true, []string{"sonnet/", "opus/medium", "opus/", "opus/medium"}, "7.5", "high,high,high,high"},
+		"high repair":     {"high", 100, true, []string{"sonnet/", "opus/medium", "opus/", "opus/medium"}, "10.0", "high,high,high,high"},
 		"never set, idle": {"", 450, false, []string{"sonnet/", "opus/"}, "15.0", "normal,normal"},
-		"never set, rich": {"", 450, false, []string{"opus/", "opus/medium"}, "22.5", "high,high"},
+		"never set, rich": {"", 450, false, []string{"opus/", "opus/medium"}, "30.0", "high,high"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

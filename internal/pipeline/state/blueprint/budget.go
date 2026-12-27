@@ -28,9 +28,11 @@ func (m Machine) baseCap() float64 {
 	return BudgetOf(0).CostUSD
 }
 
-// opusCapFactor widens the cost cap where the coder runs on Opus: Opus reaches
-// the same dollar cap sooner (D-651).
-const opusCapFactor = 1.5
+// opusCapFactor widens the cost cap where the coder runs on Opus. The list price
+// of Opus 5.6 is exactly twice Sonnet 5.6 in every category (input 4 vs 2,
+// output 20 vs 10, cache read 0.20 vs 0.10, cache writes likewise), so twice the
+// cap allows the same amount of work (D-651).
+const opusCapFactor = 2.0
 
 // widenForOpus raises the current budget's cap once when a dispatch runs the
 // coder on Opus. A cap already raised stays as it is, and so does one the raise
