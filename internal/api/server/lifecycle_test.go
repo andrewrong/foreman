@@ -42,7 +42,7 @@ func call(t *testing.T, h http.Handler, method, path, body string) (int, string)
 }
 
 // test:lifecycle-listener-loopback-only (D-140): the handler of the loopback
-// listener answers /health and /lifecycle/* and nothing of the status or
+// listener answers /health and /lifecycle/* and nothing of the status, prod or
 // command API; the listener refuses a non-loopback address.
 func TestLifecycleListenerLoopbackOnly(t *testing.T) {
 	life := &stubLife{health: HealthInfo{OK: true}}
@@ -81,7 +81,7 @@ func TestLifecycleListenerLoopbackOnly(t *testing.T) {
 		t.Fatalf("resume: %d", code)
 	}
 
-	for _, p := range []struct{ method, path string }{{"GET", StatusPath}, {"POST", ResumePath}, {"POST", CancelPath}, {"POST", ReqAddPath}, {"POST", OnboardPath}} {
+	for _, p := range []struct{ method, path string }{{"GET", StatusPath}, {"POST", ResumePath}, {"POST", CancelPath}, {"POST", ReqAddPath}, {"POST", OnboardPath}, {"POST", ProdPath}} {
 		if code, _ := call(t, h, p.method, p.path, `{}`); code != http.StatusNotFound && code != http.StatusMethodNotAllowed {
 			t.Errorf("%s %s is served on the loopback listener: %d", p.method, p.path, code)
 		}

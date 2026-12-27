@@ -3,9 +3,9 @@ package prompts
 import "strings"
 
 // ProdCommand is one `foreman prod <project> <subcommand>` form. ProdCommands
-// is the only list of them: the CLI usage line and the text every role is
-// shown (coder, reviewer, intake, requirement windows) are rendered from it,
-// so what the roles are told cannot drift from what the command supports (D-445).
+// is the only list of them: the CLI usage line and the text requirement windows
+// are shown are rendered from it, so what they are told cannot drift from what
+// the command supports (D-445). Pipeline sessions have no prod (D-648).
 type ProdCommand struct {
 	Usage string // the subcommand and its arguments
 	Help  string // one English line for the roles
@@ -42,7 +42,7 @@ func ProdUsage(cmds []ProdCommand) string {
 	return "usage: foreman prod [--as <name>] <project> " + strings.Join(parts, " | ")
 }
 
-// ProdHelp renders the foreman prod instructions for a role prompt; foreman is
+// ProdHelp renders the foreman prod instructions for window rules; foreman is
 // the command to run (already shell-quoted when it is a path).
 func ProdHelp(foreman string, cmds []ProdCommand) string {
 	var b strings.Builder
@@ -51,6 +51,6 @@ func ProdHelp(foreman string, cmds []ProdCommand) string {
 	for _, c := range orDefault(cmds) {
 		b.WriteString("- `" + c.Usage + "`: " + c.Help + "\n")
 	}
-	b.WriteString("If `FOREMAN_PROD_UNAVAILABLE` is set, the command cannot work in this session: do not retry, say so. Never copy secrets into files, commits or your answer.\n")
+	b.WriteString("Never copy secrets into files, commits or your answer.\n")
 	return b.String()
 }

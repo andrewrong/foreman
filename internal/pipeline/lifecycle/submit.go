@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
 // nextReqID is the next free R-<project>-<n>. The number is the digits after
@@ -68,7 +69,11 @@ func (dr *Drafts) submitProgram(ctx context.Context, project, baseSHA string, d 
 		return "", nil, err
 	}
 	d.ReqID = id
-	problems, req, steps := dr.draftFor(d.ReqID, d)
+	// The program's own drafts quote CI data and have no window to redo them:
+	// only the fields that reach git are checked (D-459), not every text (D-649).
+	env := dr.localEnv(d.ReqID)
+	env.PrivacyCheck = nil
+	problems, req, steps := validate.DraftFor(d, env)
 	if len(problems) > 0 {
 		return "", problems, nil
 	}

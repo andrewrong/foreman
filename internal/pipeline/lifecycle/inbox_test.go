@@ -272,3 +272,28 @@ func TestAcceptedDraftLeavesNoPendingRow(t *testing.T) {
 		t.Fatalf("status %s, draft rows %d, want submitted and 0", status, n)
 	}
 }
+
+// test:program-draft-skips-private-scan (D-649): a requirement the program
+// makes quotes CI logs and is not refused by the full-text scan.
+func TestProgramDraftSkipsPrivateScan(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	env := e.s.d.L0Env
+	e.s.d.L0Env = func(p string) validate.LocalEnv {
+		l := env(p)
+		l.PrivacyCheck = func([]validate.DraftText) []string { return []string{"refused"} }
+		return l
+	}
+	raw, err := json.Marshal(inboxDraft("R-p-1", "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := validate.DecodeDraft(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, problems, err := e.s.SubmitProgram(context.Background(), "p", d)
+	if err != nil || len(problems) > 0 || id == "" {
+		t.Fatalf("submit = %q, %v, %v", id, problems, err)
+	}
+}

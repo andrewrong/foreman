@@ -2,7 +2,6 @@ package opscmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"github.com/andrewrong/foreman/internal/cli/clicore"
 	"io"
@@ -12,17 +11,17 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
-	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/prod/tools"
+	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/prompts"
 )
 
 func prodUsage() string { return prompts.ProdUsage(nil) }
 
-// errSessionSockGone is what a session sees when its prod socket does not
-// answer: the daemon not running is the wrong thing to say here (D-339).
-var errSessionSockGone = errors.New("this session's prod socket (" + stages.ProdSockEnv + ") does not answer: foremand may have restarted while the session kept running, " +
-	"or the project's access.local_bind is off so the sandbox hides it; foreman prod works again in the next run, or after the owner turns local_bind on")
+// inSession is what foreman prod says inside a pipeline session (D-648); the
+// sandbox is what keeps the session from the daemon socket.
+const inSession = "foreman prod: this is a foreman pipeline session; it has no access to live data. " +
+	"Use the samples in the requirement and report what you could not verify."
 
 // Prod is `foreman prod` (D-335): it forwards one call to foremand, which
 // holds the credentials, masks the answer and audits the call. There is no
@@ -33,9 +32,8 @@ func Prod(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, prodUsage())
 		return 2
 	}
-	if why := os.Getenv(stages.ProdUnavailableEnv); why != "" {
-		// The daemon told this session why it has no usable prod socket (D-339).
-		fmt.Fprintf(stderr, "foreman prod is unavailable in this session: %s\n", why)
+	if os.Getenv(policy.SessionEnv) != "" {
+		fmt.Fprintln(stderr, inSession)
 		return 1
 	}
 	do := func(ctx context.Context, socket string) (string, error) { return client.Prod(ctx, socket, req) }
@@ -73,16 +71,6 @@ func Prod(args []string, stdout, stderr io.Writer) int {
 			}
 			return tools.WriteShot(abs, reply)
 		}
-	}
-	if sock := os.Getenv(stages.ProdSockEnv); sock != "" {
-		// A session talks to its own socket (D-337); the daemon names the caller.
-		return clicore.RunSocketAt("prod", sock, func(ctx context.Context, socket string) (string, error) {
-			msg, err := do(ctx, socket)
-			if errors.Is(err, client.ErrDaemonDown) {
-				return "", errSessionSockGone
-			}
-			return msg, err
-		}, stdout, stderr)
 	}
 	if req.As == "" {
 		req.As = os.Getenv("FOREMAN_CALLER")

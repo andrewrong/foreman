@@ -226,7 +226,7 @@ The sandbox is `srt` with seatbelt on macOS. The policy (`internal/sandbox/polic
 
 ## 11. Production access
 
-`foreman prod <project> ...` runs inside foremand (D-335). It can list services, tail logs, run SQL, make HTTP requests and take screenshots, with an audit trail. SQL on a database declared read-only must be one `SELECT` or `WITH` statement run in a read-only transaction (Postgres) or a read-only, `query_only` connection (SQLite). It is not a database role; see SECURITY.md.
+`foreman prod <project> ...` runs inside foremand (D-335). Only owner windows can call it; pipeline sessions have no prod access (D-648). It can list services, tail logs, run SQL, make HTTP requests and take screenshots, with an audit trail. SQL on a database declared read-only must be one `SELECT` or `WITH` statement run in a read-only transaction (Postgres) or a read-only, `query_only` connection (SQLite). It is not a database role; see SECURITY.md.
 
 ## 12. Deploy, ship and self-hosting
 
@@ -277,7 +277,7 @@ flowchart LR
 | D-313 | SysV IPC for embedded Postgres via a patched srt / 内嵌 Postgres 通过打补丁的 srt 使用 SysV IPC |
 | D-329 | `foreman ship` behaviour: red check, revert gate, dry run / ship 的红测、回退检查与 dry-run |
 | D-331 | Merged is not live: track the live version / 合并不等于上线：跟踪线上版本 |
-| D-335 | Prod access for sessions and windows / 会话与窗口的生产访问 |
+| D-335 | Prod access, for windows only (D-648) / 生产访问，仅限窗口（D-648） |
 | D-480 | Keeper checks notify the owner only / keeper 检查只通知 owner，不动手 |
 | D-490 | Web console is a separate loopback process / web 控制台是独立的 loopback 进程 |
 | D-499 | Configurable `tmp_root` (RAM disk) / 可配置的 tmp_root（内存盘） |

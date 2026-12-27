@@ -68,16 +68,16 @@ To stop things: `foreman cancel <requirement>` drops one requirement; stopping t
 
 ## Production data access
 
-`foreman prod` lets a session or an owner window run queries against a project's declared databases. Enforcement is in `internal/prod/sqlx`:
+`foreman prod` lets an owner window run queries against a project's declared databases. Pipeline sessions (coder, reviewer, intake) have no `foreman prod` and no live data (D-648). Enforcement is in `internal/prod/sqlx`:
 
 - A read-only database accepts exactly one statement that is a `SELECT` or `WITH`. Postgres additionally runs inside `BEGIN READ ONLY` with a statement timeout; SQLite is opened with `mode=ro` and `query_only`. Row count and time are capped.
 - This is **not** a database-level read-only role. A statement that slips past the parser would still run with the credentials in the DSN. Give the DSN a role that can only read, and do not rely on the parser.
-- Query results go into the model's context, and from there they can appear in summaries, notes and Telegram messages. Treat anything you let a session query as data that can leave the machine. Do not expose personal data this way.
-- A database declared `access = rw` is for owner windows only and skips these read-only checks.
+- Query results go into the window's model context, and from there they can appear in summaries, notes and Telegram messages. Treat anything you let a window query as data that can leave the machine. Do not expose personal data this way.
+- A database declared `access = rw` skips these read-only checks.
 
 ## Prompt injection
 
-Prompt injection is an acknowledged residual risk. A session has private data (the source, the model token, possibly prod query results), reads untrusted input (repository files, dependencies, web pages, CI output) and can talk to outbound hosts. foreman cannot remove that combination. Current mitigations: the host allowlist; the credentials that matter most (GitHub, Telegram) are absent; the program, not the model, controls merges and state; a separate reviewer session and CI before merge; and cost and turn caps. A determined injection can still make a session send out what it can read.
+Prompt injection is an acknowledged residual risk. A session has private data (the source, the model token), reads untrusted input (repository files, dependencies, web pages, CI output) and can talk to outbound hosts. foreman cannot remove that combination. Current mitigations: the host allowlist; the credentials that matter most (GitHub, Telegram) are absent; the program, not the model, controls merges and state; a separate reviewer session and CI before merge; and cost and turn caps. A determined injection can still make a session send out what it can read.
 
 ## Telegram
 

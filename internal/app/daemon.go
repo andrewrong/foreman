@@ -252,7 +252,6 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		p, ok := rl.Current().Projects[name]
 		return p, ok
 	}, agyCLI, log) // D-426
-	app.UseProdHooks(src.Prod)
 	tools := app.UseTools(cfg.Clock, home, eff.Runtime.Tools.PostInstall, cfg.Logf) // D-559
 	src.Tools, src.ToolsLine, src.ToolVersions = tools.Command, tools.StatusLine, tools.Matrix
 	agyUsage := app.UseAgyUsage(agyCLI, cfg.Clock, cfg.Logf) // D-521

@@ -19,7 +19,13 @@ type LocalEnv struct {
 	// TextCheck is the privguard check of one draft field that reaches a commit
 	// message or PR text (D-459): the problems for text, none when clean. nil: not checked.
 	TextCheck func(field, text string) []string
+	// PrivacyCheck judges every text of the draft for private data (D-649);
+	// when set it replaces TextCheck. nil: not checked.
+	PrivacyCheck func([]DraftText) []string
 }
+
+// DraftText is one string of a draft and the field that holds it.
+type DraftText struct{ Field, Text string }
 
 // L0Env is the environment the given L0 commands provide.
 func L0Env(cmds [][]string) LocalEnv {
@@ -93,7 +99,7 @@ func missingDeps(cmd, l0 string) []string {
 // title (PR title), the goal (PR body, commit subject) and the single step's
 // goal (commit subject) (D-459).
 func textProblems(d model.Draft, env LocalEnv) []string {
-	if env.TextCheck == nil {
+	if env.TextCheck == nil || env.PrivacyCheck != nil { // the wider scan covers these fields
 		return nil
 	}
 	out := append(env.TextCheck("spec.title", d.Spec.Title), env.TextCheck("spec.goal", d.Spec.Goal)...)

@@ -74,6 +74,10 @@ func (p Policy) AllowedNames() []string {
 	return sortedKeys(set)
 }
 
+// SessionEnv marks a process as part of a pipeline session (or its L0 check),
+// so that foreman commands that sessions may not use can say so (D-648).
+const SessionEnv = "FOREMAN_PIPELINE_SESSION"
+
 // Env builds the session environment from scratch: an explicit allowlist plus
 // the C-08 credentials given to New. It never consults os.Environ.
 func (p Policy) Env() []string {
@@ -110,6 +114,7 @@ func (p Policy) Env() []string {
 		// a newer go/toolchain line of go.mod and tries to download that toolchain
 		// into the read-only module cache ("operation not permitted").
 		"GOTOOLCHAIN": "local",
+		SessionEnv:    "1",
 		// D-082: git reads no owner or system config, only the generated file.
 		"GIT_CONFIG_GLOBAL":   p.GitConfigPath(),
 		"GIT_CONFIG_NOSYSTEM": "1",

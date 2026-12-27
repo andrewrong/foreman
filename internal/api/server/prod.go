@@ -23,9 +23,6 @@ type ProdRequest struct {
 	Tail    int    `json:"tail,omitempty"`
 	Width   int    `json:"width,omitempty"` // shot: viewport width in CSS px (D-503)
 	As      string `json:"as,omitempty"`
-	// Run is the run whose session socket carried the call (D-337). The server
-	// sets it; it is never read from a client, so it cannot be forged.
-	Run string `json:"-"`
 }
 
 // ProdHooks is what foremand offers the prod command; a nil func answers 501.
@@ -35,12 +32,11 @@ type ProdHooks struct {
 }
 
 func (s Source) mountProd(mux *http.ServeMux) {
-	mux.HandleFunc("POST "+ProdPath, prodHandler(s.Prod, nil))
+	mux.HandleFunc("POST "+ProdPath, prodHandler(s.Prod))
 }
 
-// prodHandler serves one ProdRequest per POST; force, when set, overwrites the
-// caller fields the way the socket in use dictates.
-func prodHandler(h *ProdHooks, force func(*ProdRequest)) http.HandlerFunc {
+// prodHandler serves one ProdRequest per POST.
+func prodHandler(h *ProdHooks) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if h == nil || h.Do == nil {
 			http.Error(w, "not available", http.StatusNotImplemented)
@@ -50,9 +46,6 @@ func prodHandler(h *ProdHooks, force func(*ProdRequest)) http.HandlerFunc {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&req); err != nil {
 			http.Error(w, "bad request: "+err.Error(), http.StatusBadRequest)
 			return
-		}
-		if force != nil {
-			force(&req)
 		}
 		out, err := h.Do(r.Context(), req)
 		if err != nil {

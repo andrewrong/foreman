@@ -17,7 +17,7 @@ broker:
       plan_test: "prod-log-service-allowlist；prod-log-since-grep-tail；prod-log-lines-cap；prod-log-docker-tail-cap；prod-log-docker-since-grep；prod-log-docker-redacts；prod-log-docker-failure；prod-log-docker-timeout；prod-log-docker-refuses-odd-container-name；prod-log-docker-service-end-to-end；prod-log-finds-keeper-log-without-log-path；prod-log-project-log-path-wins；prod-log-reaches-external-service；prod-log-keeper-docker-service；prod-log-keeper-services-end-to-end"
     - id: PR-8
       tool: sql
-      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，且同样只接受单条 SELECT 或 WITH 语句（D-336 ⑤；rw 的 postgres 不按语句类型限制），sqlite 以 mode=ro 打开并执行 PRAGMA query_only=ON，只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前拒绝，扩展加载保持驱动默认关闭（D-336；modernc 驱动无 authorizer）；rw 的 sqlite 不按语句类型限制，残余风险是可 ATTACH foremand 可读的其他 SQLite 文件，因 rw 只在 owner 在场时使用而接受；rw：不加只读约束，只有 caller 为 window:* 时允许，流水线会话（run:*）对 rw 库按 ro 执行；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
+      rule: "按 [[database]].access 执行。ro：postgres 在 BEGIN READ ONLY 事务内执行并设 statement_timeout = prod.sql_timeout，且同样只接受单条 SELECT 或 WITH 语句（D-336 ⑤；rw 的 postgres 不按语句类型限制），sqlite 以 mode=ro 打开并执行 PRAGMA query_only=ON，只接受单条 SELECT 或 WITH 语句，多语句、ATTACH、DETACH、PRAGMA 在执行前拒绝，扩展加载保持驱动默认关闭（D-336；modernc 驱动无 authorizer）；rw 的 sqlite 不按语句类型限制，残余风险是可 ATTACH foremand 可读的其他 SQLite 文件，因 rw 只在 owner 在场时使用而接受；rw：不加只读约束；调用方只有窗口（流水线会话没有 prod，D-648）；返回行数不超过 prod.lines_max，超出标 truncated；mysql 暂不支持，list 中标 unsupported"
       plan_test: "prod-sql-ro-postgres-readonly-tx；prod-sqlite-ro-rejects-non-select；prod-sqlite-ro-attach-fails；prod-sqlite-load-extension-fails；prod-sqlite-rw-allows-write；prod-sql-rw-window-only；prod-sql-rows-cap"
     - id: PR-9
       tool: http
@@ -28,7 +28,7 @@ broker:
       rule: "[[database]] kind = postgres 用 dsn_from = { dir, file, key } 引用 DSN：dir 是服务的密钥目录（绝对路径，必须存在、通过 secrets.CheckDir，且与会话可读根不相交），file 是其中该服务的 env 文件（如 <服务>.env，不含路径分隔符），key 是文件里的键。env 文件格式（取自真实服务的读取代码）：逐行 KEY=VALUE，按第一个 = 切分，两侧去空白；空行、不含 = 的行、# 开头的行跳过；值两端成对的同种引号去掉一层；不支持 export 前缀，不做变量展开；同一键重复时最后一行生效。文件缺失或键缺失即报错（错误文本只含库名、file 名与 key，不含值），无回退。实现优先用主流 dotenv 库（如 joho/godotenv），仅当其语义与上述不符（它接受 export 前缀并做变量展开）时才手写小解析器并在 deps 表或 D-077 自查中写明理由。internal/secrets 新增按（dir, file, key）读取的入口，仍是唯一打开密钥文件的 package（MD-5）；文件检查沿用 D-026（普通文件、perm&0o077==0、非符号链接）。值只在 foremand 内存里用于连接，不进日志、审计、API 响应与错误文本（P5 泄漏表登记）"
       plan_test: "prod-dsn-from-service-secret"
     - id: PR-11
-      rule: "foreman 的 AI 会话策略（internal/app/wire.go sessionPolicy）显式 DenyRead 与 DenyWrite：secrets_dir 与所有项目的每个 dsn_from.dir；探针证明（沿用 access.yaml 对 secrets 目录的探针）。会话里运行的 foreman prod 被同样拦住，所以只能递单子给 foremand"
+      rule: "foreman 的 AI 会话策略（internal/app/wire.go sessionPolicy）显式 DenyRead 与 DenyWrite：secrets_dir 与所有项目的每个 dsn_from.dir；探针证明（沿用 access.yaml 对 secrets 目录的探针）。流水线会话里没有 foreman prod（D-648），读不到密钥也连不上 daemon socket"
       plan_test: "prod-session-denies-secret-dirs"
   redaction:
     - id: PR-12
@@ -39,10 +39,10 @@ broker:
       plan_test: "prod-secret-leak-notice"
   caller:
     - id: PR-14
-      rule: "每个 foreman 会话有自己的 socket（D-337）：foremand 在启动会话时于该 Run 的 RunTmp 里开 prod.sock，只服务 POST /v1/prod，路径经环境变量 FOREMAN_PROD_SOCK 交给会话，会话结束或启动失败时关闭并删除；经它的请求 caller = run:<id>，由服务端写入，客户端的名字与 run 字段丢弃，流水线会话恒为 ro。没有运行凭证。命令没设 FOREMAN_PROD_SOCK 时走常规 API socket，是窗口调用方，需声明名字（--as 或 FOREMAN_CALLER，缺省拒绝），caller = window:<名字>；常规 socket 不接受客户端自称的 run。窗口名字是自报标签，不是安全边界，rw 门只防误用。沙箱不放宽：unix socket 例外只在 local_bind 打开时覆盖 RunTmp，local_bind 关闭的项目会话够不着 prod.sock；这时会话环境有 FOREMAN_PROD_UNAVAILABLE=<英文原因>，foreman prod 据此报“foreman prod is unavailable in this session: …”，socket 打不开（路径过长等）同理；FOREMAN_PROD_SOCK 已设却连不上（foremand 重启后仍在跑的会话）则提示会话 socket 不通，而不是 daemon 没运行（D-339）"
-      plan_test: "prod-caller-identity；prod-sql-rw-window-only；prod-session-socket-serves-only-prod；prod-session-socket-identifies-the-run；prod-session-socket-closes-with-the-session；prod-cli-uses-session-socket；prod-socket-follows-the-session；prod-session-socket-wired-in-app；prod-session-policy-allows-session-socket；prod-session-socket-reachable-in-srt；prod-session-daemon-socket-denied-in-srt；prod-session-socket-unreachable-without-local-bind-in-srt；prod-session-unavailable-env；prod-cli-reports-unavailable-session；prod-cli-reports-vanished-session-socket"
+      rule: "只有窗口能用 foreman prod（D-648）：走常规 API socket，需声明名字（--as 或 FOREMAN_CALLER，缺省拒绝），caller = window:<名字>。窗口名字是自报标签，不是安全边界，rw 门只防误用。流水线会话没有任何 prod 入口：沙箱拒绝 daemon socket，会话环境带 FOREMAN_PIPELINE_SESSION=1，foreman prod 见到它即报本会话没有线上数据并以 1 退出"
+      plan_test: "prod-caller-identity；prod-sql-rw-window-only；prod-refused-in-pipeline-session；prod-sessions-of-the-daemon-have-no-prod；prod-session-has-no-prod-access；prod-session-policy-denies-daemon-socket；prod-session-daemon-socket-denied-in-srt"
     - id: PR-14a
-      rule: "会话里 foreman prod 可用且被告知（D-341、D-342）：每个会话在自己的 Run 目录建私有 bin 目录，只含 foreman（硬链接或复制，不放整个 exe 目录，也不用符号链接），会话进程的 PATH 以它开头，后接配置的 PATH；只作用于会话，git、L0 与 check 的 PATH 不变；沙箱策略与 PR-11 不变，exe 在 OwnerHome 内也能按裸名执行；coder 与 reviewer 的提示词说明何时用 foreman prod <项目> list|log|sql|http（只读、有上限），FOREMAN_PROD_UNAVAILABLE 已设则不重试，不抄密钥"
+      rule: "会话私有 bin（D-341、D-342、D-648）：每个会话在自己的 Run 目录建私有 bin 目录，只含 foreman（硬链接或复制，不放整个 exe 目录，也不用符号链接），会话进程的 PATH 以它开头，后接配置的 PATH；只作用于会话，git、L0 与 check 的 PATH 不变；exe 在 OwnerHome 内也能按裸名执行（用于 foreman cpu；会话里的 foreman prod 只返回拒绝说明）。角色提示词只写没有线上数据"
       plan_test: "prod-session-path-has-foreman；prod-in-session-via-path-in-srt"
   audit:
     - id: PR-15

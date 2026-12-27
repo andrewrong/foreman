@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/foreman/internal/store/migrate"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -106,8 +107,11 @@ type draftReport struct {
 // file prints the judgement of one draft and reports whether it is valid.
 func (c draftReport) file(f string, raw []byte) bool {
 	problems := c.check(context.Background(), raw)
-	_, designProblems := designFiles(filepath.Dir(f), raw)
+	files, designProblems := designFiles(filepath.Dir(f), raw)
 	problems = append(problems, designProblems...)
+	if d, err := validate.DecodeDraft(raw); err == nil {
+		problems = append(problems, privateFiles(c.home, d, files)...)
+	}
 	for _, p := range problems {
 		fmt.Fprintf(c.out, "%s: %s\n  hint: %s\n", f, p, draftHint(p))
 	}
@@ -180,41 +184,48 @@ func projectNamed(reqID string, eff *schema.Effective) (string, schema.Project, 
 func draftChecker(home string) (func(context.Context, []byte) []string, *lifecycle.Drafts, []string) {
 	skip := "req_id prefix, req_id reuse, after and module overlap checks (FOREMAN_HOME is not set)"
 	if home == "" {
-		return bare, nil, []string{skip}
+		return bare(""), nil, []string{skip}
 	}
 	eff, err := schema.Load(home)
 	if err != nil {
-		return bare, nil, []string{"req_id prefix, req_id reuse, after and module overlap checks (config unreadable: " + firstLine(err.Error()) + ")"}
+		return bare(home), nil, []string{"req_id prefix, req_id reuse, after and module overlap checks (config unreadable: " + firstLine(err.Error()) + ")"}
 	}
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	deps := lifecycle.Deps{Home: home, Names: func() []string { return names }, Resolve: lifecycle.ResolveIn(names)}
+	deps := lifecycle.Deps{Home: home, Names: func() []string { return names }, Resolve: lifecycle.ResolveIn(names),
+		L0Env: func(project string) validate.LocalEnv {
+			return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, project)}
+		}}
 	db, err := sqlite.OpenReadOnly(filepath.Join(home, "db"), migrate.Work)
 	if err != nil {
-		return prefixOnly(names), lifecycle.New(deps), []string{"req_id reuse, after and stored-requirement module overlap checks (database not readable: " + firstLine(err.Error()) + ")"}
+		return prefixOnly(home, names), lifecycle.New(deps), []string{"req_id reuse, after and stored-requirement module overlap checks (database not readable: " + firstLine(err.Error()) + ")"}
 	}
 	deps.DB = db
 	dr := lifecycle.New(deps)
 	return dr.CheckDraft, dr, nil
 }
 
-// bare is the check of the file alone.
-func bare(_ context.Context, raw []byte) []string {
-	d, err := validate.DecodeDraft(raw)
-	if err != nil {
-		return []string{err.Error()}
+// bare is the check of the file alone, with the terms lists of home.
+func bare(home string) func(context.Context, []byte) []string {
+	return func(_ context.Context, raw []byte) []string {
+		d, err := validate.DecodeDraft(raw)
+		if err != nil {
+			return []string{err.Error()}
+		}
+		env := validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, model.ProjectOf(d.ReqID))}
+		problems, _, _ := validate.DraftFor(d, env)
+		return problems
 	}
-	problems, _, _ := validate.Draft(d)
-	return problems
 }
 
 // prefixOnly adds the req_id prefix rule, which needs only the project names.
-func prefixOnly(names []string) func(context.Context, []byte) []string {
+func prefixOnly(home string, names []string) func(context.Context, []byte) []string {
+	check := bare(home)
 	return func(ctx context.Context, raw []byte) []string {
-		problems := bare(ctx, raw)
+		problems := check(ctx, raw)
 		if d, err := validate.DecodeDraft(raw); err == nil {
 			if p := lifecycle.ReqIDPrefixProblem(d.ReqID, names); p != "" {
 				problems = append(problems, p)
@@ -235,6 +246,8 @@ func draftHint(problem string) string {
 		return "the program is not on the check environment's PATH: run it through the project's runner (for example `uv run pytest ...`) or use a program the check environment provides"
 	case strings.Contains(problem, "E-ACC.cmd_parse"):
 		return "the acceptance command is not valid shell: fix the unbalanced quote, bracket or operator named in the message"
+	case strings.Contains(problem, "E-SPEC.input.private"):
+		return "capture the real shape, then replace every private value with an invented one before it goes into the draft (D-649)"
 	case strings.Contains(problem, "E-SPEC.input."):
 		return "give each inputs entry a real sample (at most 32 KiB each, 128 KiB in all), or sample_unavailable with the reason (skill: 外部输入要附真实样本)"
 	case strings.Contains(problem, "E-SPEC.design."):

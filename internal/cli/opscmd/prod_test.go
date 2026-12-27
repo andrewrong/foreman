@@ -18,8 +18,7 @@ func prodHome(t *testing.T) string {
 	home := clitest.ShortHome(t)
 	t.Setenv("FOREMAN_HOME", home)
 	t.Setenv("FOREMAN_CALLER", "")
-	t.Setenv("FOREMAN_PROD_SOCK", "")
-	t.Setenv("FOREMAN_PROD_UNAVAILABLE", "")
+	t.Setenv("FOREMAN_PIPELINE_SESSION", "") // these tests may run inside a session
 	testkit.Mkdir(t, filepath.Join(home, "db"))
 	return home
 }
@@ -86,65 +85,20 @@ func TestProdCliFailsWhenForemandDown(t *testing.T) {
 	}
 }
 
-// test:prod-cli-uses-session-socket (D-337): a session finds its own socket in
-// FOREMAN_PROD_SOCK; the call goes there, not to the daemon socket, needs no
-// FOREMAN_HOME and carries no name of its own.
-func TestProdCliUsesSessionSocket(t *testing.T) {
-	prodHome(t)
-	t.Setenv("FOREMAN_HOME", "")
-	t.Setenv("FOREMAN_CALLER", "mallory")
-	dir := clitest.ShortHome(t)
-	var got []server.ProdRequest
-	socks := server.NewProdSockets(&server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
-		got = append(got, r)
-		return "from the session socket", nil
-	}})
-	path, err := socks.Open("run-9", dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("FOREMAN_PROD_SOCK", path)
-	var out, errb bytes.Buffer
-	if code := run([]string{"prod", "demo", "list"}, &out, &errb); code != 0 || out.String() != "from the session socket\n" {
-		t.Fatalf("code %d, stdout %q, stderr %q", code, out.String(), errb.String())
-	}
-	if len(got) != 1 || got[0].Run != "run-9" || got[0].As != "" {
-		t.Errorf("daemon saw %+v, want the run and no name", got)
-	}
-	socks.Close("run-9")
-	out.Reset()
-	errb.Reset()
-	if code := run([]string{"prod", "demo", "list"}, &out, &errb); code != 1 || out.Len() != 0 {
-		t.Errorf("after the session ended: code %d, stdout %q", code, out.String())
-	}
-}
-
-// test:prod-cli-reports-unavailable-session (D-339): a session told that foreman
-// prod is unavailable says why and does not claim the daemon is down, even when
-// a socket path is also set.
-func TestProdCliReportsUnavailableSession(t *testing.T) {
-	prodHome(t)
-	t.Setenv("FOREMAN_PROD_SOCK", "/nonexistent/prod.sock")
-	t.Setenv("FOREMAN_PROD_UNAVAILABLE", "project access.local_bind is off")
+// test:prod-refused-in-pipeline-session (D-648): foreman prod run inside a
+// pipeline session says it has no live data and never reaches the daemon.
+func TestProdRefusedInPipelineSession(t *testing.T) {
+	home := prodHome(t)
+	called := false
+	clitest.ServeSource(t, home, server.Source{Prod: &server.ProdHooks{Do: func(context.Context, server.ProdRequest) (string, error) {
+		called = true
+		return "live data", nil
+	}}})
+	t.Setenv("FOREMAN_PIPELINE_SESSION", "1")
 	var out, errb bytes.Buffer
 	code := run([]string{"prod", "demo", "list"}, &out, &errb)
-	want := "foreman prod is unavailable in this session: project access.local_bind is off\n"
-	if code != 1 || errb.String() != want || out.Len() != 0 {
-		t.Errorf("code %d, stdout %q, stderr %q, want stderr %q", code, out.String(), errb.String(), want)
-	}
-}
-
-// test:prod-cli-reports-vanished-session-socket (D-339): FOREMAN_PROD_SOCK is
-// set but nothing listens (the daemon restarted while the session ran): the
-// error names the session socket, not "start foreman daemon first".
-func TestProdCliReportsVanishedSessionSocket(t *testing.T) {
-	prodHome(t)
-	t.Setenv("FOREMAN_PROD_SOCK", "/nonexistent/prod.sock")
-	var out, errb bytes.Buffer
-	code := run([]string{"prod", "demo", "list"}, &out, &errb)
-	msg := errb.String()
-	if code != 1 || out.Len() != 0 || !strings.Contains(msg, "prod socket") || !strings.Contains(msg, "restarted") ||
-		!strings.Contains(msg, "access.local_bind") || strings.Contains(msg, "start foreman daemon") {
-		t.Errorf("code %d, stdout %q, stderr %q", code, out.String(), msg)
+	want := "foreman prod: this is a foreman pipeline session; it has no access to live data. Use the samples in the requirement and report what you could not verify.\n"
+	if code != 1 || out.Len() != 0 || errb.String() != want || called {
+		t.Errorf("code %d, daemon called %v, stdout %q, stderr %q", code, called, out.String(), errb.String())
 	}
 }

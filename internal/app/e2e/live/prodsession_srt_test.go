@@ -8,11 +8,9 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -36,8 +34,9 @@ func (scriptAdapter) ParseStream(io.Reader) iter.Seq[api.Event] {
 // TestProdInSessionViaPathInSrt (D-342): a session started through the real
 // stages.Session with the real srt and a session policy whose owner home is
 // denied runs `foreman prod p list` by bare name, although the foreman binary
-// lives in a tools directory under that owner home; the daemon side sees the
-// run as the caller. A binary placed next to foreman is not on the session PATH.
+// lives in a tools directory under that owner home, and is told that sessions
+// have no live data (D-648). A binary placed next to foreman is not on the
+// session PATH.
 func TestProdInSessionViaPathInSrt(t *testing.T) {
 	srt, node := os.Getenv("FOREMAN_TEST_SRT"), os.Getenv("FOREMAN_TEST_NODE_DIR")
 	if srt == "" || node == "" {
@@ -59,11 +58,6 @@ func TestProdInSessionViaPathInSrt(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(tools, "otherbin"), []byte("#!/bin/sh\necho other\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	var caller atomic.Value
-	socks := server.NewProdSockets(&server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
-		caller.Store(r.Run)
-		return "listed " + r.Project + " for run:" + r.Run, nil
-	}})
 	l, err := (launch.Launcher{SrtPath: srt, NodeDir: node}).Resolve()
 	if err != nil {
 		t.Fatal(err)
@@ -73,7 +67,7 @@ foreman prod p list >out.txt 2>err.txt; echo $? >code.txt
 command -v otherbin >other.txt 2>&1; echo $? >othercode.txt
 printf %s "$PATH" >path.txt`
 	s := stages.Session{
-		Launcher: l, Exe: exe, ProdSocks: socks, Finish: stages.CodeFinish,
+		Launcher: l, Exe: exe, Finish: stages.CodeFinish,
 		Policy: policy.Inputs{
 			DenyWrite: []string{filepath.Join(home, "db")}, OwnerHome: owner, LocalBind: true,
 			SessionGit: policy.SessionGit{Name: "foreman-session", Email: "foreman-session@users.noreply.example", DefaultBranch: "main"},
@@ -102,11 +96,8 @@ printf %s "$PATH" >path.txt`
 		}
 		return strings.TrimSpace(string(b))
 	}
-	if code, out := read("code.txt"), read("out.txt"); code != "0" || out != "listed p for run:r1" {
-		t.Fatalf("foreman prod by bare name: exit %s stdout %q stderr %q, PATH %q", code, out, read("err.txt"), read("path.txt"))
-	}
-	if got, _ := caller.Load().(string); got != "r1" {
-		t.Errorf("daemon side saw run %q, want r1", got)
+	if code, msg := read("code.txt"), read("err.txt"); code != "1" || !strings.Contains(msg, "it has no access to live data") {
+		t.Fatalf("foreman prod by bare name: exit %s stdout %q stderr %q, PATH %q", code, read("out.txt"), msg, read("path.txt"))
 	}
 	if read("othercode.txt") == "0" {
 		t.Errorf("otherbin next to foreman is on the session PATH: %q (PATH %q)", read("other.txt"), read("path.txt"))

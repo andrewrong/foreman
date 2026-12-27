@@ -3,6 +3,7 @@ package live
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -19,17 +20,15 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 )
 
-// prodSrt is a session policy (local_bind chosen), the real foreman binary in
-// the run directory, and a ProdSockets socket there (D-337, PR-14). It skips
-// without FOREMAN_TEST_SRT and FOREMAN_TEST_NODE_DIR.
+// prodSrt is a session policy with the real foreman binary in
+// the run directory. It skips without FOREMAN_TEST_SRT and
+// FOREMAN_TEST_NODE_DIR.
 type prodSrt struct {
-	t      *testing.T
-	home   string
-	bin    string
-	sock   string
-	caller atomic.Value // run id the prod hook saw
-	l      launch.Launcher
-	pol    policy.Policy
+	t    *testing.T
+	home string
+	bin  string
+	l    launch.Launcher
+	pol  policy.Policy
 }
 
 func newProdSrt(t *testing.T, localBind bool) *prodSrt {
@@ -49,16 +48,7 @@ func newProdSrt(t *testing.T, localBind bool) *prodSrt {
 	if out, err := exec.Command("go", "build", "-o", e.bin, "github.com/andrewrong/foreman/cmd/foreman").CombinedOutput(); err != nil {
 		t.Fatalf("build foreman: %v\n%s", err, out)
 	}
-	hooks := &server.ProdHooks{Do: func(_ context.Context, r server.ProdRequest) (string, error) {
-		e.caller.Store(r.Run)
-		return "listed " + r.Project + " for run:" + r.Run, nil
-	}}
-	socks := server.NewProdSockets(hooks)
 	var err error
-	if e.sock, err = socks.Open("r1", run); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { socks.Close("r1") })
 	if e.l, err = (launch.Launcher{SrtPath: srt, NodeDir: node}).Resolve(); err != nil {
 		t.Fatal(err)
 	}
@@ -78,13 +68,15 @@ type prodRun struct {
 	stdout, stderr string
 }
 
-// prod runs `foreman prod p list` in srt with the given env assignments.
+// prod runs `foreman prod p list` in srt with the given env assignments and
+// without the session marker, so that only the sandbox stands in the way.
 func (e *prodSrt) prod(env ...string) prodRun {
 	e.t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // hang-guard
 	defer cancel()
 	var out, errb bytes.Buffer
-	argv := append(append([]string{"/usr/bin/env"}, env...), e.bin, "prod", "p", "list")
+	argv := append([]string{"/usr/bin/env", "-u", policy.SessionEnv}, env...)
+	argv = append(argv, e.bin, "prod", "p", "list")
 	ex, err := e.l.Run(ctx, e.pol, argv, launch.IO{Stdout: &out, Stderr: &errb})
 	if err != nil {
 		e.t.Fatalf("launch: %v", err)
@@ -92,25 +84,19 @@ func (e *prodSrt) prod(env ...string) prodRun {
 	return prodRun{ex.Code, strings.TrimSpace(out.String()), strings.TrimSpace(errb.String())}
 }
 
-// TestProdSessionSocketReachableInSrt: with local_bind on, the real foreman
-// CLI inside srt reaches its run's prod.sock and the daemon side sees the run
-// as the caller.
-func TestProdSessionSocketReachableInSrt(t *testing.T) {
-	e := newProdSrt(t, true)
-	r := e.prod("FOREMAN_PROD_SOCK=" + e.sock)
-	if r.code != 0 || r.stdout != "listed p for run:r1" {
-		t.Fatalf("foreman prod in srt = %+v", r)
-	}
-	if got, _ := e.caller.Load().(string); got != "r1" {
-		t.Errorf("hook saw run %q, want r1", got)
+// TestProdSessionDaemonSocketDeniedInSrt: the daemon socket under
+// FOREMAN_HOME/db is out of reach of a session, so it cannot call prod as a
+// window (D-648), whether or not the project turns local_bind on.
+func TestProdSessionDaemonSocketDeniedInSrt(t *testing.T) {
+	for _, localBind := range []bool{false, true} {
+		t.Run(fmt.Sprintf("local_bind=%t", localBind), func(t *testing.T) {
+			daemonSocketDenied(t, newProdSrt(t, localBind))
+		})
 	}
 }
 
-// TestProdSessionDaemonSocketDeniedInSrt: in the same setup the daemon socket
-// under FOREMAN_HOME/db stays out of reach, so the session cannot call prod
-// as a window.
-func TestProdSessionDaemonSocketDeniedInSrt(t *testing.T) {
-	e := newProdSrt(t, true)
+func daemonSocketDenied(t *testing.T, e *prodSrt) {
+	t.Helper()
 	var hits atomic.Int32
 	path := server.SocketPath(e.home)
 	ln, err := net.Listen("unix", path)
@@ -139,20 +125,5 @@ func TestProdSessionDaemonSocketDeniedInSrt(t *testing.T) {
 	}
 	if !strings.HasPrefix(r.stderr, "foreman prod:") {
 		t.Errorf("stderr = %q, want a foreman prod error", r.stderr)
-	}
-}
-
-// TestProdSessionSocketUnreachableWithoutLocalBindInSrt documents the D-337
-// limit: a project session without local_bind cannot reach prod.sock.
-func TestProdSessionSocketUnreachableWithoutLocalBindInSrt(t *testing.T) {
-	e := newProdSrt(t, false)
-	r := e.prod("FOREMAN_PROD_SOCK=" + e.sock)
-	if r.code == 0 || e.caller.Load() != nil {
-		t.Fatalf("prod.sock reachable without local_bind: %+v", r)
-	}
-	// D-339: the CLI names the session socket, not a daemon that is not running.
-	if !strings.HasPrefix(r.stderr, "foreman prod:") || !strings.Contains(r.stderr, "prod socket") ||
-		strings.Contains(r.stderr, "daemon is not running") {
-		t.Errorf("stderr = %q, want the session socket named", r.stderr)
 	}
 }

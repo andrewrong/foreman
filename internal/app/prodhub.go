@@ -39,7 +39,7 @@ func (a *App) ProdHooks(cfg Config, project func(string) (*schema.Project, bool)
 	return &server.ProdHooks{Do: func(ctx context.Context, r server.ProdRequest) (string, error) {
 		return b.Do(ctx, tools.Request{
 			Project: r.Project, Tool: r.Tool, Target: r.Target, Stmt: r.Stmt, Path: r.Path, ToFile: r.ToFile, Since: r.Since,
-			Grep: r.Grep, Tail: r.Tail, Width: r.Width, Run: r.Run, As: r.As,
+			Grep: r.Grep, Tail: r.Tail, Width: r.Width, As: r.As,
 		})
 	}}
 }
@@ -93,15 +93,3 @@ func prodKeeperLogs(cfg Config, project func(string) (*schema.Project, bool), na
 	}
 	return out
 }
-
-// prodSockets is the one set of per-session prod sockets of the App (D-337).
-func (a *App) ProdSockets() *server.ProdSockets {
-	if a.prodSocks == nil {
-		a.prodSocks = server.NewProdSockets(nil)
-	}
-	return a.prodSocks
-}
-
-// UseProdHooks lets the per-session sockets serve h; call it once the daemon
-// has its configuration. Sessions started before have no prod socket.
-func (a *App) UseProdHooks(h *server.ProdHooks) { a.ProdSockets().Use(h) }
