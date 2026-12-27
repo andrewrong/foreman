@@ -185,7 +185,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman, Logf: cfg.Logf}); err != nil {
 		return err
 	}
-	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, RetryUpgrade: cfg.RetryUpgrade, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
+	a.Engine = state.NewEngine(cfg.Clock, state.Config{Models: cfg.Models, Harness: cfg.Harness, RunsDir: filepath.Join(cfg.Home, "runs"), Deadlines: stateDeadlines(cfg.Deadlines), DefaultFlow: cfg.Pipeline.Flow()})
 	a.Engine.SetLog(cfg.Log)
 	if sh.launcher, err = newLauncher(cfg); err != nil {
 		return err
@@ -249,7 +249,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	}
 	life := a.Sched.Drafts().Blueprint()
 	life.Release = cmp.Or(cfg.Release, failure.Version()) // D-368
-	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: life, Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, CheckLast: toolver.TitleMarker, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
+	a.Sched.SetBlueprint((&bpexec.Exec{DB: a.Stores.Work, Clock: cfg.Clock, Life: life, Host: a.Sched.BlueprintHost(), Harness: cfg.Harness, Tier: meter.TierNow(cfg.Clock.Now, a.Meters.ModelWindows), TierStarted: meter.TierStarted, CheckLast: toolver.TitleMarker, MaxTurns: stages.CoderTurns(cfg.SessionMaxTurns), Log: cfg.Log, Sessions: bpexec.NewSessions(filepath.Join(cfg.Home, "bp-sessions", cfg.Project), cfg.Pipeline.Resume())}).Tick)
 	if err := a.wireTracked(ctx, cfg); err != nil {
 		return err
 	}

@@ -56,6 +56,8 @@ type Status struct {
 	Waiting      []Wait     `json:"waiting"`
 	Cost         Cost       `json:"cost"`
 	Tokens       TokenUsage `json:"tokens"` // today's token use and its heaviest requirements (D-504)
+	// Tier is the model tier line: mode, tier in effect and reason (D-651).
+	Tier string `json:"tier,omitempty"`
 	// QuotaPauseUntil is when the usage-limit pause of dispatch ends (D-173, D-504); nil when none runs.
 	QuotaPauseUntil *time.Time  `json:"quota_pause_until,omitempty"`
 	Rejections      []Rejection `json:"rejections,omitempty"`     // inbox drafts rejected in the last 24 hours, newest first (D-290)

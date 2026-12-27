@@ -44,6 +44,11 @@ func Quota(ctx context.Context, socket string, c server.QuotaCommand) error {
 	return err
 }
 
+// Tier sets the model tier mode ("" for none) and returns its line (D-651).
+func Tier(ctx context.Context, socket, mode string) (string, error) {
+	return post(ctx, socket, server.TierPath, server.TierCommand{Mode: mode})
+}
+
 // NoteList returns the open notes, "" when there are none (D-378).
 func NoteList(ctx context.Context, socket string) (string, error) {
 	return post(ctx, socket, server.NoteListPath, server.Command{})

@@ -47,6 +47,7 @@ type Req struct {
 // Run is an E-RUN row.
 type Run struct {
 	ID, Role, Status, Model string
+	Effort                  string // the launch effort the run's tier asks for; empty: the configured one
 }
 
 const StepColumns = `id, req_id, seq, type, goal, state, stage, reason, acceptance, depends_on, deadline, last_reviewed_sha, fix_for, counters, queued_at, EXISTS (SELECT 1 FROM runs WHERE runs.step_id = steps.id)`

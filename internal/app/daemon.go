@@ -26,6 +26,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
+	"github.com/andrewrong/foreman/internal/resource/meter"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/secrets"
@@ -102,7 +103,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
 		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, SysvIPC: first.SysvIPC, R1Declared: first.R1Declared, RectifyUntil: first.RectifyUntil, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, Guardrails: first.Guardrails, More: projects[1:],
 		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(), ModelEnv: rt.Models.Env(),
-		Clock: clock.Real(), BrowserPath: os.Getenv("FOREMAN_BROWSER"), BrowserCache: userCache(), Harness: "claude", Models: eff.Models(), RetryUpgrade: eff.CoderRetryUpgrade(),
+		Clock: clock.Real(), BrowserPath: os.Getenv("FOREMAN_BROWSER"), BrowserCache: userCache(), Harness: "claude", Models: eff.Models(),
 		SrtPath: rt.Sandbox.SrtPath, SrtSysvPath: rt.Sandbox.SrtSysvPath, NodeDir: rt.Sandbox.NodeDir,
 		SessionLimits: launch.Limits{Nice: rt.Sandbox.SessionNice, CPUPercent: rt.Sandbox.CPUWatchPercent, CPUAfter: rt.Sandbox.CPUWatchAfter.D()},
 		ReadPaths:     rt.Sandbox.ReadPaths, HeadlessShell: rt.Sandbox.HeadlessShell, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
@@ -247,6 +248,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	src.Repo = func(name string) string { return rl.Current().Projects[name].GitHubRepo }
 	src.WindowNote = WindowNote(home)                                  // D-421
 	src.Quota, src.Logf = app.QuotaHook(cfg.Clock, cfg.Logf), cfg.Logf // D-521, D-527
+	src.Tier = meter.TierCommand(app.Stores.Work, cfg.Clock.Now, app.Meters.ModelWindows)
 	agyCLI := agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}
 	src.WindowCap = WindowCap(home, cfg.Clock, func(name string) (schema.Project, bool) {
 		p, ok := rl.Current().Projects[name]

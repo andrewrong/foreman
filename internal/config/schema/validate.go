@@ -189,9 +189,6 @@ func validateRoles(file string, roles map[string]Role) []error {
 		if r.Advisor && !modelRE.MatchString(r.AdvisorModel) {
 			c.bad(k+"advisor_model", "advisor is on but model %q is invalid", r.AdvisorModel)
 		}
-		if r.RetryUpgradeModel != "" && !modelRE.MatchString(r.RetryUpgradeModel) {
-			c.bad(k+"retry_upgrade_model", "invalid model name %q", r.RetryUpgradeModel)
-		}
 	}
 	return c.errs
 }

@@ -85,7 +85,6 @@ var keyTable = []keyRow{
 	{"role.coder.model", "roles.toml", "string", "sonnet", "skills.yaml, D-040", ""},
 	{"role.coder.advisor", "roles.toml", "bool", "true", "skills.yaml, D-044", ""},
 	{"role.coder.advisor_model", "roles.toml", "string", "opus", "skills.yaml, D-044", ""},
-	{"role.coder.retry_upgrade_model", "roles.toml", "string", "none", "skills.yaml, D-053", ""},
 	{"role.reviewer.model", "roles.toml", "string", "opus", "skills.yaml, D-040", ""},
 	{"role.diagnoser.model", "roles.toml", "string", "opus", "skills.yaml", "v2"},
 	{"role.improver.model", "roles.toml", "string", "opus", "skills.yaml", "v2"},

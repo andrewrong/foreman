@@ -33,7 +33,9 @@ func (m Machine) RaisedCap() float64 {
 // owner or by the automatic first raise (D-299). A cap above its start with
 // no counter is a raise made before the counter existed.
 func (m Machine) Raised() bool {
-	return m.CostRaises > 0 || m.CostCap > m.CostBase+m.baseCap()
+	// The tolerance absorbs float sums: a widened cap equals base plus its parts
+	// only up to rounding (D-651), and a real raise is whole dollars.
+	return m.CostRaises > 0 || m.CostCap > m.CostBase+m.baseCap()+1e-9
 }
 
 // AddCost records the cost of one finished model session under its role.
@@ -331,6 +333,9 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		}
 	case e == "set_budget": // D-642: the tier's start, never below what is stored
 		b := BudgetOf(ev.EstLines)
+		if n.OpusCap {
+			b.CostUSD *= opusCapFactor
+		}
 		n.TurnCeiling = max(n.TurnCeiling, b.Turns)
 		n.CostCap, n.BaseCap = max(n.CostCap, b.CostUSD), b.CostUSD
 	case e == "add_turn_ceiling":
@@ -344,7 +349,7 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		n.InfraKey, n.InfraSame, n.ResumedFault = "", 0, ""
 		n.CostBase = old.CostTotal()
 		b := BudgetOf(ev.EstLines)
-		n.CostCap, n.BaseCap, n.CostRaises = n.CostBase+b.CostUSD, b.CostUSD, 0
+		n.CostCap, n.BaseCap, n.CostRaises, n.OpusCap = n.CostBase+b.CostUSD, b.CostUSD, 0, false
 		n.TurnCeiling = max(old.TurnCeiling, old.Turns+b.Turns)
 	case e == "drop_requirement":
 		n.DropReason = strings.TrimSpace(ev.Reason)

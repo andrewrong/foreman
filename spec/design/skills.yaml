@@ -23,8 +23,8 @@ roles:
         metric: "review 中命名类问题数"
 
   - role: coder         # 写代码：一次会话一个步骤
-    model: sonnet      # D-040
-    # D-220：coder 重试不升级模型（原 retry_upgrade 取消）
+    model: sonnet      # D-040；高配档下大需求（est_lines ≥400）与修复轮用 Opus（D-651）
+    # D-220：普通档下 coder 重试不升级模型
     advisor: { model: opus, default: on, note: "D-044：会话内拿不准时咨询 Opus；每次调用记录成本与是否改变结果；harness 能力位 can_advise；claude 适配器以 --settings {'advisorModel': '<model>'} 按 Run 传入（与交互式 /advisor 写入的 settings 键相同），不修改 owner 的个人配置；headless 会话中 advisor 工具是否出现由 probe 确认一次" }
     skills:
       # D-282：coder 自己按红绿循环写测试（D-223 的设计），带 tdd（流水线版：不问用户、seam 自选）；
@@ -38,7 +38,7 @@ roles:
         metric: "原因证明一次通过率"
 
   - role: reviewer      # review：结构化 findings
-    model: opus        # D-040：写与审用不同模型；默认值，CF-02 可改
+    model: opus        # D-040：写与审用不同模型；默认值，CF-02 可改；高配档 effort 为 medium（D-651）
     skills:
       - name: codebase-design
         metric: "review 架构类问题被采纳比例"

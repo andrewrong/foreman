@@ -19,6 +19,10 @@ type ModelWindow struct {
 	Source                   string // which window or session sent the reading (D-527)
 }
 
+// StaleAfter is how old a model quota reading may be before it no longer tells
+// what is left.
+const StaleAfter = 30 * time.Minute
+
 // Resource is the meter resource name of the window.
 func (w ModelWindow) Resource() string {
 	return "model/" + w.Harness + "/" + w.Account + "/" + w.Window

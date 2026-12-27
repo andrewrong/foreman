@@ -8,6 +8,17 @@ import (
 	"github.com/andrewrong/foreman/internal/api/server"
 )
 
+// section writes a titled block of indented lines, nothing when there are none.
+func section(b *strings.Builder, title string, lines []string) {
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "\n%s\n", title)
+	for _, l := range lines {
+		fmt.Fprintf(b, "  %s\n", l)
+	}
+}
+
 // Render is the plain-text layout of `foreman status`. Section order and
 // headings are fixed; ages are relative to st.Now, and the clock line and the
 // cost windows use loc.
@@ -19,6 +30,9 @@ func Render(st server.Status, loc *time.Location) string {
 	fmt.Fprintf(&b, "foreman status  %s\n", st.Now.In(loc).Format("2006-01-02 15:04:05 -0700"))
 	b.WriteString(daemonLine(st))
 	b.WriteString("\n")
+	if st.Tier != "" {
+		fmt.Fprintf(&b, "\n%s\n", st.Tier)
+	}
 	if st.Breaker != "" {
 		fmt.Fprintf(&b, "\n全局熔断：%s，所有项目暂停派发\n", st.Breaker)
 	}
@@ -43,40 +57,11 @@ func Render(st server.Status, loc *time.Location) string {
 		fmt.Fprintf(&b, "\n%s\n", st.Tools)
 	}
 
-	if len(st.Config) > 0 {
-		b.WriteString("\n配置\n")
-		for _, l := range st.Config {
-			fmt.Fprintf(&b, "  %s\n", l)
-		}
-	}
-
-	if len(st.Checkouts) > 0 {
-		b.WriteString("\n项目目录\n")
-		for _, l := range st.Checkouts {
-			fmt.Fprintf(&b, "  %s\n", l)
-		}
-	}
-
-	if len(st.Caches) > 0 {
-		b.WriteString("\n项目缓存\n")
-		for _, l := range st.Caches {
-			fmt.Fprintf(&b, "  %s\n", l)
-		}
-	}
-
-	if len(st.Health) > 0 {
-		b.WriteString("\n项目体检\n")
-		for _, l := range st.Health {
-			fmt.Fprintf(&b, "  %s\n", l)
-		}
-	}
-
-	if len(st.Onboarding) > 0 {
-		b.WriteString("\n项目接入（隐私项）\n")
-		for _, l := range st.Onboarding {
-			fmt.Fprintf(&b, "  %s\n", l)
-		}
-	}
+	section(&b, "配置", st.Config)
+	section(&b, "项目目录", st.Checkouts)
+	section(&b, "项目缓存", st.Caches)
+	section(&b, "项目体检", st.Health)
+	section(&b, "项目接入（隐私项）", st.Onboarding)
 
 	if len(st.Issues) > 0 {
 		b.WriteString("\nforeman 自身问题\n")

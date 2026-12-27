@@ -27,3 +27,22 @@ func (m Machine) baseCap() float64 {
 	}
 	return BudgetOf(0).CostUSD
 }
+
+// opusCapFactor widens the cost cap where the coder runs on Opus. The list price
+// of Opus 5.6 is exactly twice Sonnet 5.6 in every category (input 4 vs 2,
+// output 20 vs 10, cache read 0.20 vs 0.10, cache writes likewise), so twice the
+// cap allows the same amount of work (D-651).
+const opusCapFactor = 2.0
+
+// Launched records that a process of the active coder session started on model
+// in tier: the session keeps both (D-651). Opus in the high tier (opus) widens
+// the current budget's cap once; a cap already raised stays as it is, and so
+// does one the raise would still leave at or below the spend (inv8).
+func (m *Machine) Launched(model, tier string, opus bool) {
+	m.Started = Started{Session: m.Active, Model: model, Tier: tier}
+	bonus := (opusCapFactor - 1) * m.baseCap()
+	if !opus || m.OpusCap || m.Raised() || m.CostCap+bonus <= m.CostTotal() {
+		return
+	}
+	m.CostCap, m.BaseCap, m.OpusCap = m.CostCap+bonus, opusCapFactor*m.baseCap(), true
+}

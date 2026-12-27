@@ -66,6 +66,17 @@ func save(ctx context.Context, tx *sql.Tx, reqID string, m blueprint.Machine, ke
 	return err
 }
 
+// Launched stores on the requirement's machine that a process of its coder
+// session started (blueprint.Machine.Launched).
+func Launched(ctx context.Context, tx *sql.Tx, reqID, model, tier string, opus bool) error {
+	m, err := Load(ctx, tx, reqID)
+	if err != nil {
+		return err
+	}
+	m.Launched(model, tier, opus)
+	return save(ctx, tx, reqID, m, true)
+}
+
 // Apply decides ev for the requirement, checks inv1..inv13 on the result and
 // stores the new machine, all in tx. An event outside the table, an invalid
 // input or an invariant violation returns an error and writes nothing.

@@ -133,7 +133,17 @@ type Machine struct {
 	PartIdx         int                `json:"part_idx,omitempty"`     // D-593: the part being built, from 0
 	CostBase        float64            `json:"cost_base,omitempty"`    // D-593: the spend when the current part began; its cap starts there
 	BaseCap         float64            `json:"base_cap,omitempty"`     // D-642: the cap the current budget started with; a higher one was raised
+	OpusCap         bool               `json:"opus_cap,omitempty"`     // D-651: the current budget was widened for Opus coding
+	Started         Started            `json:"started,omitzero"`       // D-651: what the last started coder session runs on
 	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
+}
+
+// Started is the coder session a process was last started for, with the model
+// and tier it was started on.
+type Started struct {
+	Session string `json:"session"`
+	Model   string `json:"model"`
+	Tier    string `json:"tier"`
 }
 
 // Event is one event with the facts the guards need.

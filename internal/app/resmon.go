@@ -75,7 +75,7 @@ func (a *App) quotaStatusWith(mc meter.Config) *server.Quota {
 	now := a.Watch.Clock.Now()
 	for _, w := range a.Meters.ModelWindows() {
 		reset := !w.ResetsAt.IsZero() && now.After(w.ResetsAt) // D-527: rolled over, no newer reading
-		stale := now.Sub(w.MeasuredAt) > quotaStaleAfter || reset
+		stale := now.Sub(w.MeasuredAt) > meter.StaleAfter || reset
 		q.Windows = append(q.Windows, server.QuotaWindow{Harness: w.Harness, Account: w.Account, Window: w.Window, UsedPct: w.UsedPct, ResetsAt: w.ResetsAt, MeasuredAt: w.MeasuredAt,
 			Status: w.Status, Stale: stale, OverageStatus: w.OverageStatus, OverageReason: w.OverageReason, UsingOverage: w.UsingOverage, Source: w.Source, Reset: reset})
 	}

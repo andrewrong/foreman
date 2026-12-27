@@ -78,7 +78,7 @@ func (s *Scheduler) sessionJob(ctx context.Context, st stepRow, req reqRow, run 
 	if err != nil {
 		return SessionJob{}, err
 	}
-	return SessionJob{RunID: run.ID, StepID: st.ID, Role: role, Model: run.Model, RunDir: s.runDir(run.ID),
+	return SessionJob{RunID: run.ID, StepID: st.ID, Role: role, Model: run.Model, Effort: run.Effort, RunDir: s.runDir(run.ID),
 		SessionRepo: repo, Acceptance: st.Acceptance, Brief: brief, Lease: lease}, nil
 }
 

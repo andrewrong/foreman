@@ -3,6 +3,9 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
@@ -32,6 +35,14 @@ func (h BPHost) Serves(id string) bool                { return h.s.pj(id) != nil
 func (h BPHost) Model(role string) string             { return h.s.d.Models[role] }
 func (h BPHost) Dir(runID string) string              { return h.s.runDir(runID) }
 func (h BPHost) Finished(runID, outcome string) error { return h.s.removeRunFiles(runID, outcome) }
+
+// Launched reports whether the run's process was started (its launch lock is
+// there), its pid read or not. Only a missing lock means it was not: any other
+// error leaves the run as it is.
+func (h BPHost) Launched(runID string) bool {
+	_, err := os.Stat(filepath.Join(h.s.runDir(runID), recover.LockFileName))
+	return !errors.Is(err, os.ErrNotExist)
+}
 func (h BPHost) Release(ctx context.Context, id string) error {
 	return h.s.settle(ctx, h.s.takeLease(id+"/S1"))
 }
@@ -93,7 +104,15 @@ func (h BPHost) Exec(ctx context.Context, id, runID, state string) (*model.Event
 		}
 		st.Deadline, _ = time.Parse(rw.TimeLayout, due)
 	}
-	out := h.s.execute(ctx, st, req, runRow{ID: runID, Model: h.s.d.Models[map[string]string{"coding": "coder", "reviewing": "reviewer"}[state]]})
+	// The session starts with what the run row recorded (D-651): the model of
+	// its tier, and medium effort for a high-tier review.
+	run := runRow{ID: runID}
+	if err := h.s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT COALESCE(model, ''), CASE WHEN role = 'reviewer' AND tier = 'high' THEN 'medium' ELSE '' END FROM runs WHERE id = ?`, runID).Scan(&run.Model, &run.Effort)
+	}); err != nil {
+		return nil, err
+	}
+	out := h.s.execute(ctx, st, req, run)
 	return out.Event, out.Err
 }
 
