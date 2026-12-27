@@ -123,7 +123,7 @@ func jobTail(log string, maxLines, maxBytes int) []string {
 }
 
 // fitLines renders lines within both limits (a line counts its newline). Over a
-// limit, the parts (each failed test's output, each run of other lines) take
+// limit, the parts (see splitParts) take
 // lines in turn, so short ones stay whole and long ones share the rest: a test's
 // output from its first lines and its end, other lines from the end. Each gap
 // gets one line saying how many lines it left out (D-645).
@@ -172,11 +172,12 @@ func fitLines(lines []tailLine, maxLines, maxBytes int) []string {
 }
 
 // splitParts cuts lines into [from, to) ranges: one per failed test's output
-// and one per run of other lines.
+// and one per run of other lines, which also ends at a failed step's exit line
+// so that a later step cannot take an earlier one's share (D-653).
 func splitParts(lines []tailLine) [][2]int {
 	var parts [][2]int
 	for i, l := range lines {
-		if i == 0 || l.header || l.dump != lines[i-1].dump {
+		if i == 0 || l.header || l.dump != lines[i-1].dump || strings.HasPrefix(lines[i-1].text, stepExitLine) {
 			parts = append(parts, [2]int{i, i})
 		}
 		parts[len(parts)-1][1] = i + 1

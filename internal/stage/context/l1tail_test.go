@@ -313,4 +313,17 @@ func TestCiLogStepOutputBounded(t *testing.T) {
 	if !strings.Contains(got, "src/a.go:3:1: broken") || strings.Contains(got, "vet noise") {
 		t.Errorf("a step with a failure line must keep its excerpt:\n%s", got)
 	}
+
+	// Failed steps share the limits: a later long one does not push out the
+	// reason of an earlier one, recognised or not.
+	exit := "##[error]Process completed with exit code 1."
+	for name, reason := range map[string]string{"recognised": "src/a.go:3:1: broken", "plain": "lint: a.txt has no newline"} {
+		got = tailReport(t, stamped(append(step("./first", reason, exit), step("./budget", append(out, exit)...)...)...))
+		for _, want := range []string{reason, "budget: entry 199", "budget: entry 130"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s first step: log tail lacks %q:\n%s", name, want, got)
+			}
+		}
+		withinLimits(t, got)
+	}
 }
