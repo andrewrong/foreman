@@ -40,6 +40,20 @@ socket.create_connection(s.getsockname(), timeout=5).close()
 print("own ok")
 `
 
+// knownScript listens on the port it is given and connects to it.
+const knownScript = `
+import socket, sys
+p = int(sys.argv[1])
+s = socket.socket()
+s.bind(("127.0.0.1", p))
+s.listen(8)
+try:
+    socket.create_connection(("127.0.0.1", p), timeout=5).close()
+    print("known ok")
+except OSError:
+    print("known no")
+`
+
 func realLoopbackLauncher(t *testing.T, localBind bool) (launch.Launcher, policy.Policy) {
 	t.Helper()
 	srt := envOrSkip(t, "FOREMAN_TEST_SRT")
@@ -51,11 +65,7 @@ func realLoopbackLauncher(t *testing.T, localBind bool) (launch.Launcher, policy
 	if err != nil {
 		t.Fatal(err)
 	}
-	root, err := os.MkdirTemp(testkit.ShortRoot(), "fmlo")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := testkit.ShortDir(t, "fmlo")
 	mustMkdir(t, root+"/repo", root+"/run", root+"/home")
 	pol, err := policy.New(policy.Inputs{
 		SessionRepo: root + "/repo", RunTmp: root + "/run", ForemanHome: root + "/home", Path: "/usr/bin:/bin",
@@ -80,8 +90,12 @@ func runSandboxed(t *testing.T, l launch.Launcher, pol policy.Policy, argv ...st
 	return ex.Code, out.String(), errb.String()
 }
 
-func lanIP() string {
-	addrs, _ := net.InterfaceAddrs()
+func lanIP(t *testing.T) string {
+	t.Helper()
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, a := range addrs {
 		if n, ok := a.(*net.IPNet); ok && !n.IP.IsLoopback() && n.IP.To4() != nil && !n.IP.IsLinkLocalUnicast() {
 			return n.IP.String()
@@ -113,10 +127,12 @@ func TestSandboxLoopbackLivePortsDenied(t *testing.T) {
 		t.Fatal(err)
 	}
 	knownPort := later.Addr().(*net.TCPAddr).Port
-	later.Close()
+	if err := later.Close(); err != nil {
+		t.Fatal(err)
+	}
 	l.KnownPorts = func() ([]int, error) { return []int{knownPort}, nil }
 	var targets []string
-	for _, h := range []string{"127.0.0.1", "localhost", "::1", "0.0.0.0", lanIP()} {
+	for _, h := range []string{"127.0.0.1", "localhost", "::1", "0.0.0.0", lanIP(t)} {
 		if h != "" {
 			targets = append(targets, fmt.Sprintf("%s|%d", h, port))
 		}
@@ -150,26 +166,9 @@ func TestSandboxLoopbackLivePortsDenied(t *testing.T) {
 	}
 }
 
-const knownScript = `
-import socket, sys
-p = int(sys.argv[1])
-s = socket.socket()
-s.bind(("127.0.0.1", p))
-s.listen(8)
-try:
-    socket.create_connection(("127.0.0.1", p), timeout=5).close()
-    print("known ok")
-except OSError:
-    print("known no")
-`
-
 // D-650: srt changing shape means no sandbox, never an unrestricted one.
 func TestSrtPatchRefusesUnknownFormat(t *testing.T) {
-	node := envOrSkip(t, "FOREMAN_TEST_NODE_DIR")
-	if runtime.GOOS != "darwin" {
-		t.Skip("seatbelt only")
-	}
-	_, pol := realLoopbackLauncher(t, true)
+	real, pol := realLoopbackLauncher(t, true)
 	const anchor = `profile.push('(allow network-outbound (remote ip "localhost:*"))');`
 	const cli = `import { spawn } from 'child_process';
 import { build } from './sandbox/macos-sandbox-utils.js';
@@ -185,13 +184,12 @@ spawn('echo sandbox-exec ' + JSON.stringify(build()), { shell: true, stdio: 'inh
 		"block never runs": {"export function build() { const profile = []; if (0) { " + anchor + " } return 'x'; }", false},
 	} {
 		dir := t.TempDir()
-		mustMkdir(t, filepath.Join(dir, "sandbox"))
 		mustWrite(t, filepath.Join(dir, "cli.js"), cli)
 		mustWrite(t, filepath.Join(dir, "package.json"), `{"type":"module"}`)
 		mustWrite(t, filepath.Join(dir, "sandbox/macos-sandbox-utils.js"), tc.utils)
 		var out bytes.Buffer
 		fr := &captureRunner{}
-		l := launch.Launcher{SrtPath: filepath.Join(dir, "cli.js"), NodeDir: node, Runner: fr,
+		l := launch.Launcher{SrtPath: filepath.Join(dir, "cli.js"), NodeDir: real.NodeDir, Runner: fr,
 			Listening: func(context.Context) ([]int, error) { return []int{1234}, nil }}
 		if _, err := l.Run(context.Background(), pol, []string{"true"}, launch.IO{NoGoCache: true}); err != nil {
 			t.Fatal(err)

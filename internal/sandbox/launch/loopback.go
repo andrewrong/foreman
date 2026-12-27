@@ -26,9 +26,8 @@ import (
 // throws, and so does the spawn of a command that lacks the marker.
 const denyJS = `import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import cp from 'node:child_process';
-const ports = PORTS;
+const { ports, anchor } = CONFIG;
 const marker = 'foreman-deny-ports';
-const anchor = %s;
 const fail = (m) => { throw new Error('foreman: ' + m + ' (D-650); sandbox not started'); };
 let patched = false;
 registerHooks({ load(url, context, next) {
@@ -76,9 +75,11 @@ func (l Launcher) denyLivePorts(ctx context.Context, pol policy.Policy) ([]strin
 		return nil, fmt.Errorf("launch: live ports to deny: %w (D-650)", err)
 	}
 	slices.Sort(ports)
-	js, _ := json.Marshal(slices.Compact(ports))
-	anchor, _ := json.Marshal(srtAnchor)
-	src := fmt.Sprintf(strings.Replace(denyJS, "PORTS", string(js), 1), anchor)
+	config, err := json.Marshal(map[string]any{"ports": slices.Compact(ports), "anchor": srtAnchor})
+	if err != nil {
+		return nil, fmt.Errorf("launch: port denies: %w", err)
+	}
+	src := strings.Replace(denyJS, "CONFIG", string(config), 1)
 	// A data: URL, not a file: nothing a session could write runs unsandboxed.
 	return []string{"--import", "data:text/javascript;base64," + base64.StdEncoding.EncodeToString([]byte(src))}, nil
 }

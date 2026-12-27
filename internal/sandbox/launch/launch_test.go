@@ -24,19 +24,13 @@ func (f *fakeRunner) Start(_ context.Context, s Spec) (Process, error) {
 	return fakeProc{}, nil
 }
 
-func newPolicy(t *testing.T) policy.Policy {
+func newPolicy(t *testing.T, mods ...func(*policy.Inputs)) policy.Policy {
 	t.Helper()
-	root, err := os.MkdirTemp(testkit.ShortRoot(), "fml") // short: srt socket path limit
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
+	root := testkit.ShortDir(t, "fml") // short: srt socket path limit
 	for _, d := range []string{"/repo", "/run", "/home"} {
-		if err := os.MkdirAll(root+d, 0o700); err != nil {
-			t.Fatal(err)
-		}
+		testkit.Mkdir(t, root+d)
 	}
-	p, err := policy.New(policy.Inputs{
+	in := policy.Inputs{
 		SessionRepo: root + "/repo",
 		RunTmp:      root + "/run",
 		ForemanHome: root + "/home",
@@ -44,7 +38,11 @@ func newPolicy(t *testing.T) policy.Policy {
 		SessionGit:  policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"},
 		Families:    []policy.Family{policy.FamilyGo},
 		Model:       &policy.ModelToken{Name: "MODEL_TOKEN", Value: "v"},
-	})
+	}
+	for _, mod := range mods {
+		mod(&in)
+	}
+	p, err := policy.New(in)
 	if err != nil {
 		t.Fatal(err)
 	}

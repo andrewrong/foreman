@@ -4,38 +4,15 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
-	"github.com/andrewrong/foreman/internal/testkit"
 )
 
-func bindPolicy(t *testing.T, localBind bool) policy.Policy {
-	t.Helper()
-	root, err := os.MkdirTemp(testkit.ShortRoot(), "fml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { os.RemoveAll(root) })
-	for _, d := range []string{"/repo", "/run", "/home"} {
-		if err := os.MkdirAll(root+d, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
-	p, err := policy.New(policy.Inputs{
-		SessionRepo: root + "/repo", RunTmp: root + "/run", ForemanHome: root + "/home", Path: "/usr/bin",
-		SessionGit: policy.SessionGit{Name: "n", Email: "n@users.noreply.example", DefaultBranch: "main"},
-		LocalBind:  localBind,
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return p
-}
+func localBind(in *policy.Inputs) { in.LocalBind = true }
 
 func ports(p ...int) func(context.Context) ([]int, error) {
 	return func(context.Context) ([]int, error) { return p, nil }
@@ -66,7 +43,7 @@ func TestLocalBindSandboxDeniesLivePorts(t *testing.T) {
 	fr := &fakeRunner{}
 	l := Launcher{SrtPath: "/opt/srt", NodeDir: node, Runner: fr,
 		Listening: ports(5432, 8080), KnownPorts: func() ([]int, error) { return []int{27740, 8080}, nil }}
-	if _, err := l.Run(context.Background(), bindPolicy(t, true), []string{"true"}, IO{}); err != nil {
+	if _, err := l.Run(context.Background(), newPolicy(t, localBind), []string{"true"}, IO{}); err != nil {
 		t.Fatal(err)
 	}
 	got := fr.got[0]
@@ -84,7 +61,7 @@ func TestNoLocalBindSandboxUnchanged(t *testing.T) {
 	fr := &fakeRunner{}
 	l := Launcher{SrtPath: "/opt/srt", NodeDir: node, Runner: fr,
 		Listening: func(context.Context) ([]int, error) { return nil, errors.New("must not be asked") }}
-	if _, err := l.Run(context.Background(), bindPolicy(t, false), []string{"true"}, IO{}); err != nil {
+	if _, err := l.Run(context.Background(), newPolicy(t), []string{"true"}, IO{}); err != nil {
 		t.Fatal(err)
 	}
 	if got := fr.got[0]; got.Args[0] != "/opt/srt" {
@@ -110,7 +87,7 @@ func TestLocalBindSandboxRefusedWithoutPortList(t *testing.T) {
 	} {
 		fr := &fakeRunner{}
 		tc.l.Runner = fr
-		_, err := tc.l.Run(context.Background(), bindPolicy(t, true), []string{"true"}, IO{})
+		_, err := tc.l.Run(context.Background(), newPolicy(t, localBind), []string{"true"}, IO{})
 		if err == nil || !strings.Contains(err.Error(), tc.want) || len(fr.got) != 0 {
 			t.Errorf("%s: err %v, started %d", name, err, len(fr.got))
 		}

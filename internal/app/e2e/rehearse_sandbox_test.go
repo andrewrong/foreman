@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -38,13 +37,9 @@ exec "$@"
 
 // writeFakeSandbox puts both stand-ins under c.Home and points c at them.
 func writeFakeSandbox(t *testing.T, c *app.Config) {
-	testkit.WriteFiles(t, c.Home, map[string]string{"fake-srt": fakeSrt, "fake-node/node": fakeNode})
 	c.SrtPath, c.NodeDir = filepath.Join(c.Home, "fake-srt"), filepath.Join(c.Home, "fake-node")
-	for _, p := range []string{c.SrtPath, filepath.Join(c.NodeDir, "node")} {
-		if err := os.Chmod(p, 0o700); err != nil {
-			t.Fatal(err)
-		}
-	}
+	testkit.WriteFileMode(t, c.SrtPath, fakeSrt, 0o700)
+	testkit.WriteFileMode(t, filepath.Join(c.NodeDir, "node"), fakeNode, 0o700)
 }
 
 // bindTest is a project test that needs a loopback bind; the fake sandbox
@@ -116,11 +111,7 @@ func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
 	if _, err := a.OnboardRehearse(context.Background(), "p"); err != nil {
 		t.Fatal(err)
 	}
-	recorded, err := os.ReadFile(imports)
-	if err != nil {
-		t.Fatalf("no sandboxed command carried a module: %v", err)
-	}
-	first, _, _ := strings.Cut(string(recorded), "\n")
+	first, _, _ := strings.Cut(testkit.ReadFile(t, imports), "\n") // no file: no command carried a module
 	module, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(first, "data:text/javascript;base64,"))
 	if err != nil {
 		t.Fatal(err)
