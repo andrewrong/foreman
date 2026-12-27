@@ -37,6 +37,7 @@ type tierRig struct {
 	dir     string
 	tier    string
 	slot    bool
+	coder   string // role.coder.model
 	session int
 	ran     []string // "model/tier" of every run row Exec was asked to run
 	started []string // the tiers recorded as session starts
@@ -51,8 +52,8 @@ func (r *tierRig) Launched(run string) bool {
 	_, err := os.Stat(filepath.Join(r.Dir(run), recover.LockFileName))
 	return err == nil
 }
-func (*tierRig) Model(role string) string {
-	return map[string]string{"coder": "sonnet", "reviewer": "opus"}[role]
+func (r *tierRig) Model(role string) string {
+	return map[string]string{"coder": r.coder, "reviewer": "opus"}[role]
 }
 
 func (r *tierRig) Exec(_ context.Context, _, run, _ string) (*model.Event, error) {
@@ -73,7 +74,7 @@ func (r *tierRig) Exec(_ context.Context, _, run, _ string) (*model.Event, error
 
 func newTierRig(t *testing.T) *tierRig {
 	t.Helper()
-	r := &tierRig{t: t, ctx: context.Background(), dir: t.TempDir(), tier: "normal", slot: true}
+	r := &tierRig{t: t, ctx: context.Background(), dir: t.TempDir(), tier: "normal", slot: true, coder: "sonnet"}
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	st, err := sqlite.Open(r.ctx, filepath.Join(r.dir, "db"), clk)
 	if err != nil {
@@ -233,4 +234,68 @@ func TestTierLeavesALaunchedRunAlone(t *testing.T) {
 	r.launch(lockOnly, "sonnet/normal", 1)
 	r.tier = tierHigh
 	r.launch(alive, "sonnet/normal", 1)
+}
+
+// paused is what a quota or volume pause, and a row from before the upgrade,
+// look like: pending, no launch lock, the old pid still there.
+func (r *tierRig) paused() {
+	r.t.Helper()
+	runs, err := filepath.Glob(filepath.Join(r.dir, "*", recover.LockFileName))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	for _, f := range runs {
+		if err := os.Remove(f); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	r.sql(`UPDATE runs SET status = 'pending', pid = 1, pid_start = '1' WHERE status IN ('pending', 'running')`)
+}
+
+// test:tier-leaves-a-launched-run-alone (D-651): an old pid on a pending run
+// without a launch lock is no started process.
+func TestTierIgnoresAStalePid(t *testing.T) {
+	t.Run("coder", func(t *testing.T) {
+		r := newTierRig(t)
+		r.dispatch()
+		r.launch(notLaunched, "sonnet/normal", 1)
+		r.paused()
+		r.tier = tierHigh
+		r.launch(notLaunched, "opus/high", 1)
+		if m := r.machine(); m.Started.Session != "" || len(r.started) != 0 {
+			t.Errorf("recorded %+v %v with no process started", m.Started, r.started)
+		}
+	})
+	t.Run("reviewer restart", func(t *testing.T) {
+		r := newTierRig(t)
+		r.dispatch()
+		for _, name := range []string{"coder_ok", "check_pass"} {
+			if _, err := r.e.Life.Apply(r.ctx, "R-1", blueprint.Event{Name: name}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r.launch(alive, "opus/normal", 1)
+		r.paused()
+		r.tier = tierHigh
+		r.launch(alive, "opus/high", 1)
+		if len(r.started) != 2 || r.started[1] != tierHigh {
+			t.Errorf("recorded %v, want the restart in high too", r.started)
+		}
+	})
+}
+
+// test:tier-retry-keeps-the-session-model (D-651): below the large estimate the
+// high tier runs the configured coder model, never a lower one.
+func TestTierHighKeepsTheConfiguredCoderModel(t *testing.T) {
+	for _, configured := range []string{"opus", "haiku"} {
+		r := newTierRig(t)
+		r.coder, r.tier = configured, tierHigh
+		r.sql(`UPDATE requirements SET spec = json_set(spec, '$.sizing', json('{"est_lines": 100}')) WHERE id = 'R-1'`)
+		r.dispatch()
+		r.session = notLaunched
+		r.tick()
+		if len(r.ran) != 1 || r.ran[0] != configured+"/high" {
+			t.Errorf("launched %v, want %s/high", r.ran, configured)
+		}
+	}
 }

@@ -500,7 +500,7 @@ func reasonLog(tail string) string {
 }
 
 // openRun returns the open run of role, the model it runs with and whether its
-// pid is recorded, creating the run when there is none (the first entry to the
+// process is already recorded as started, creating the run when there is none (the first entry to the
 // state, or a restart that lost the stage's in-memory work). A run whose process
 // was not launched takes the tier in effect now; a launched one keeps what it
 // was started with (D-651).
@@ -538,7 +538,7 @@ func (e *Exec) openRun(ctx context.Context, reqID, role string, v view) (id, mdl
 			id, reqID, role, nullIf(l.model), nullIf(l.tier), reqID, harness, e.Host.Dir(id), e.Clock.Now().UTC().Format(rows.TimeLayout))
 		return err
 	})
-	return id, mdl, started, err
+	return id, mdl, started && e.Host.Launched(id), err
 }
 
 func nullIf(s string) any {

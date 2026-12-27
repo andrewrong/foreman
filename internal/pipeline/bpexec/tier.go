@@ -14,7 +14,8 @@ const (
 )
 
 // launch is what a model session of a requirement is started with: the tier,
-// and in the high tier Opus for a large or repair coder run (D-651). The
+// and in the high tier Opus for a large or repair coder run, else the configured
+// coder model (D-651). The
 // reviewer's effort follows from the run's tier. A coder session that already
 // started keeps what it started with, whatever the tier does since; only between
 // normal tiers does the configured model apply, as before.
@@ -33,7 +34,6 @@ func (e *Exec) launch(ctx context.Context, tx *sql.Tx, role string, v view) (lau
 		return launch{p.Model, p.Tier}, nil
 	}
 	if l.tier == tierHigh && role == "coder" {
-		l.model = "sonnet"
 		if v.estLines >= largeLines || v.m.RepairKind != "" {
 			l.model = "opus"
 		}
@@ -42,7 +42,8 @@ func (e *Exec) launch(ctx context.Context, tx *sql.Tx, role string, v view) (lau
 }
 
 // commitLaunch writes what follows from a model session's process having
-// started, which the run row shows by its pid: the coder session keeps its
+// started, which the run row's pid together with the launch lock shows (a pid
+// alone may be left from an earlier process): the coder session keeps its
 // model and tier (an Opus one widens the cap), and a session start is
 // remembered for the tier's hysteresis. before says the pid was already there
 // when this step began.
@@ -54,7 +55,7 @@ func (e *Exec) commitLaunch(ctx context.Context, id, runID, role string, v view,
 	return e.DB.Write(ctx, func(tx *sql.Tx) error {
 		var l launch
 		var started bool
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(model, ''), COALESCE(tier, ''), pid IS NOT NULL FROM runs WHERE id = ?`, runID).Scan(&l.model, &l.tier, &started); err != nil || !started {
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(model, ''), COALESCE(tier, ''), pid IS NOT NULL FROM runs WHERE id = ?`, runID).Scan(&l.model, &l.tier, &started); err != nil || !started || !e.Host.Launched(runID) {
 			return err
 		}
 		known := coder && v.m.Started.Session == v.m.Active // a session that ran before

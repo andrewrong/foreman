@@ -33,7 +33,9 @@ func (m Machine) RaisedCap() float64 {
 // owner or by the automatic first raise (D-299). A cap above its start with
 // no counter is a raise made before the counter existed.
 func (m Machine) Raised() bool {
-	return m.CostRaises > 0 || m.CostCap > m.CostBase+m.baseCap()
+	// The tolerance absorbs float sums: a widened cap equals base plus its parts
+	// only up to rounding (D-651), and a real raise is whole dollars.
+	return m.CostRaises > 0 || m.CostCap > m.CostBase+m.baseCap()+1e-9
 }
 
 // AddCost records the cost of one finished model session under its role.

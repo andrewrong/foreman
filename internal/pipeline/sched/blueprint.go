@@ -3,6 +3,7 @@ package sched
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"os"
 	"path/filepath"
 	"time"
@@ -36,10 +37,11 @@ func (h BPHost) Dir(runID string) string              { return h.s.runDir(runID)
 func (h BPHost) Finished(runID, outcome string) error { return h.s.removeRunFiles(runID, outcome) }
 
 // Launched reports whether the run's process was started (its launch lock is
-// there), its pid read or not.
+// there), its pid read or not. Only a missing lock means it was not: any other
+// error leaves the run as it is.
 func (h BPHost) Launched(runID string) bool {
 	_, err := os.Stat(filepath.Join(h.s.runDir(runID), recover.LockFileName))
-	return err == nil
+	return !errors.Is(err, os.ErrNotExist)
 }
 func (h BPHost) Release(ctx context.Context, id string) error {
 	return h.s.settle(ctx, h.s.takeLease(id+"/S1"))

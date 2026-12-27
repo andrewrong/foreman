@@ -45,6 +45,22 @@ func TestBlueprintOpusCapAtOrBelowSpend(t *testing.T) {
 	}
 }
 
+// A widened cap that was never raised reads as not raised, whatever the float
+// sum of the part's base gives, so the automatic raise (D-299) still applies; a
+// real raise on top of it is still seen.
+func TestBlueprintOpusCapWidenedIsNotRaised(t *testing.T) {
+	r := newRun(t)
+	r.m.CostBase, r.m.CostCap, r.m.BaseCap = 3.1414, 3.1414+15, 15
+	r.opusStarted()
+	if r.m.Raised() {
+		t.Fatalf("cap %v base %v+%v reads as raised", r.m.CostCap, r.m.CostBase, r.m.BaseCap)
+	}
+	r.m.CostCap += 5
+	if !r.m.Raised() {
+		t.Fatalf("a raise to %v is not seen", r.m.CostCap)
+	}
+}
+
 // The next part of a bundle has a budget of its own, widened again when it
 // needs Opus, from its own base.
 func TestBlueprintOpusCapPerPart(t *testing.T) {

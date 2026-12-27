@@ -91,7 +91,7 @@ func TestSchedulerVolumeRequeueBounded(t *testing.T) {
 		if got := volRunStatus(t, s, "rv"); got[:7] != "pending" {
 			t.Fatalf("requeue %d: run = %q", i, got)
 		}
-		execSQL(t, s, `UPDATE runs SET status = 'running' WHERE id = 'rv'`)
+		execSQL(t, s, `UPDATE runs SET status = 'running', pid = 1, pid_start = 's' WHERE id = 'rv'`) // relaunched: a launch records its pid
 		appendTo(t, filepath.Join(job.RunDir, "stdout.log"), "operation not permitted\n")
 	}
 	calls = 0
