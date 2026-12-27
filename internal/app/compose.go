@@ -11,6 +11,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/toolwire"
 	"github.com/andrewrong/foreman/internal/ops/window"
 	"github.com/andrewrong/foreman/internal/procid"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 	"log/slog"
 	"path/filepath"
 	"sync"
@@ -289,9 +290,10 @@ type App struct {
 	backupNext time.Time         // after a failed backup, none is tried before this time (backup.go)
 	cacheNext  atomic.Int64      // unix nanoseconds: no cache trim is started before this time (cachetrim.go, D-385)
 	cacheBusy  atomic.Bool
-	systemic   *failure.Systemic // reports failures that several Runs share (D-141 4)
-	quota      *failure.Quota    // usage-limit pause (D-173); nil when there is no breaker
-	breaker    *failure.Breaker  // the global circuit breaker (D-110 1); nil in tests that do not look at it
+	windows    shorttmp.WindowCaches // the hourly cap of the window Go caches (D-657)
+	systemic   *failure.Systemic     // reports failures that several Runs share (D-141 4)
+	quota      *failure.Quota        // usage-limit pause (D-173); nil when there is no breaker
+	breaker    *failure.Breaker      // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool
 	// Onboard holds the results of the privacy onboarding checks (OB-4..OB-8);
 	// a project is served only while none failed. obTargets are what it checks.

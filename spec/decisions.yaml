@@ -1559,3 +1559,9 @@ decisions:
     enforced_by: "test:lint-cache-warmed-and-private；test:lint-warm-failure-only-slower；test:warm-builds-go-tools"
     status: active
     # end D-656
+  - id: D-657
+    date: 2026-12-27
+    statement: "（任务 669；owner 认为窗口缓存太大，要求按大小和时间控制；事因：某项目窗口的 go-build 长到 31 GiB，没有任何限制。）D-657：foremand 每小时在后台扫一遍 <用户缓存目录>/foreman-window 下的各个窗口，只处理各自的 go-build（gomod、gopath、uv、npm、pnpm、mise、xdg 等一律不动），每个窗口单独计，不在运行的窗口也处理。① 大小：超过 5 GiB 时按最久未用优先删到上限的 90%。② 时间：超过 2 天没用过的条目即使未超限也删；Go 仅当 mtime 超过 1 小时才刷新它（cmd/go/internal/cache 的 mtimeInterval），mtime 最多比真实使用早 1 小时，故按 mtime 超过 49 小时判定。③ 保护：mtime 不到 2 小时的条目不删（大于刷新间隔，一小时内用过的条目一定保住），因此缓存可能暂时高于上限；删除前重读 mtime。④ 沿用 D-599 的锁文件，被占用则本轮跳过；窗口里直接运行的 go 不持该锁。依据 Go 源码可证实：删掉索引文件（-a）只是缓存未命中、重新编译；删掉输出文件（-d）且发生在查到它之后、打开它之前，该次构建会报缺文件；推断（未实测）：查到与打开间隔小于 1 小时的构建不受影响。⑤ 不跟随符号链接（窗口目录、go-build、子目录、条目、锁文件）；缺目录不算错，读不了的部分跳过并继续其他，每个窗口的同一错误只记一次。未覆盖：go run/go tool 的可执行缓存目录不计大小也不删（由 Go 自身的 5 天清理处理）；单次最多删 100000 个文件，特别大的缓存分几轮收敛；列目录与删除之间被换成符号链接的竞争未防。"
+    enforced_by: "test:window-go-cache-trims-oldest-first；test:window-go-cache-drops-entries-unused-for-two-days；test:window-go-cache-leaves-siblings；test:window-go-cache-counts-each-window；test:window-go-cache-keeps-recently-used；test:window-go-cache-never-follows-symlinks；test:window-go-cache-logs-error-once；test:window-go-cache-skips-while-in-use；test:window-go-cache-walks-hourly；test:daemon-loop-caps-window-go-cache"
+    status: active
+    # end D-657

@@ -13,7 +13,7 @@ import (
 // itself, each with its directory below the window's cache.
 func cacheDirs() map[string]string {
 	return map[string]string{
-		"GOCACHE":               "go-build",
+		"GOCACHE":               shorttmp.WindowGoCacheDir,
 		"GOMODCACHE":            "gomod",
 		"GOPATH":                "gopath",
 		"GOBIN":                 "gobin",
@@ -55,7 +55,7 @@ func privateDirs(e Env, id string) (cache, tmp string) {
 		root = r
 	}
 	tmp = shorttmp.WindowName(e.Home, id)
-	return filepath.Join(resolve(e.UserHome), "Library", "Caches", "foreman-window", id+"-"+strings.TrimPrefix(tmp, "fw-")),
+	return filepath.Join(shorttmp.WindowCacheRoot(resolve(e.UserHome)), id+"-"+strings.TrimPrefix(tmp, "fw-")),
 		filepath.Join(root, tmp)
 }
 
