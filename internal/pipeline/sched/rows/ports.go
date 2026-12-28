@@ -120,9 +120,6 @@ type CheckJob struct {
 	Acceptance []AccCmd
 	// CIItems are the verify=ci items: deferred to CI, never run by the check (D-296).
 	CIItems []CIItem
-	// RedGreen are the requirement's acceptance item ids: the check walks the
-	// session history for red-green when set (D-282).
-	RedGreen []string
 }
 
 // AccCmd is one executable acceptance item: its id and the shell command.

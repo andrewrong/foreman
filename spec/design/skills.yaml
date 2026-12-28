@@ -30,7 +30,7 @@ roles:
       # D-282：coder 自己按红绿循环写测试（D-223 的设计），带 tdd（流水线版：不问用户、seam 自选）；
       # codebase-design 供选 seam；bug 需求再带 diagnosing-bugs。D-245 曾因 author 与 tdd 冲突去掉它们，author 取消后恢复。
       - name: tdd
-        metric: "先红后绿门禁一次通过率；每个验收项都有 covers 标记的比例"
+        metric: "每个验收项都有 covers 标记的比例；评审因测试无效打回的比例"
       - name: codebase-design
         metric: "红测试在 seam 上的比例；测试因重构返工的次数"
       - name: diagnosing-bugs

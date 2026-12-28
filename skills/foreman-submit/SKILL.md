@@ -66,7 +66,7 @@ foreman gives the coder, for each `command` item, a line `selects tests: <names>
 - Write the verify command so the selector names the tests the requirement will create: `go test ./internal/api/... -run 'TestSummaryMissingMonth404'`, `pytest tests/test_summary.py -k missing_month`. One real-looking name per behavior; alternation `-run 'TestA|TestB'` is fine, every branch must be created.
 - Commands foreman cannot read a selector from (`npm test`, `pytest` without `-k`) work but give the coder no names. Prefer a selector.
 - The coder writes the tests itself, test-first, and may edit them. Do not name tests that exist only in your head, and do not use a pattern that selects nothing unless this requirement creates the test.
-- Red-first is advisory: a test that never failed first no longer fails the check. The reviewer is told, and the coder may explain with a `No-Red: <reason>` commit trailer. Still describe new behavior; a requirement that only adds tests for behavior that already shipped draws a `draft check` warning.
+- The coder writes the tests first, and the reviewer judges whether they assert the acceptance items. Describe new behavior, not only that code should have tests.
 
 ## 外部输入要附真实样本
 

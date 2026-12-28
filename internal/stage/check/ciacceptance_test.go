@@ -31,22 +31,6 @@ func TestAcceptanceCiDeferredInCheck(t *testing.T) {
 	}
 }
 
-// test:red-green-exempts-ci-covers (D-296): a covers test of an item verified by
-// CI sits in a build-tagged file L0 does not run; the gate does not report it
-// (D-295 reports it for an item L0 should have judged).
-func TestRedGreenExemptsCiCovers(t *testing.T) {
-	t.Parallel()
-	w := newWorldSeeded(t, nil, map[string]string{"sum.go": sumGo("a + b")})
-	w.commit(map[string]string{"pg_test.go": pgTaggedTest})
-	r := w.redGreenReq("A1")
-	ev, err := Run(context.Background(), w.env, r)
-	wantWarning(t, ev, err, "TestPgSum", "not run by L0") // D-300: without the exemption the proof warns
-	r.CIItems = []CIItem{{ID: "A1", Jobs: []string{"test-pg"}}}
-	if ev = checkRun(t, w.env, r); ev.Name != model.EventCheckPass || strings.Contains(ev.Note, RedGreenWarning) {
-		t.Fatalf("event %+v; want a clean check_pass, the tagged test belongs to a CI item", ev)
-	}
-}
-
 // test:envclass-db-dial (D-296): a log that says the test could not reach a
 // database or other service (dial unix/tcp, no such file or connection refused)
 // is an environment failure, so it is infra and not a code failure to repair.

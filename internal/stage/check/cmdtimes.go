@@ -27,7 +27,7 @@ func recordCmdTime(env Env, j l0Job, prepare bool, argv []string, startedAt, end
 	if j.RunDir == "" {
 		return
 	}
-	phase, code := model.CmdPhase(j.LogFile == AcceptanceLogFile, j.Replay != nil), exit.Code
+	phase, code := model.CmdPhase(j.LogFile == AcceptanceLogFile), exit.Code
 	if err != nil || exit.Signaled {
 		code = -1
 	}

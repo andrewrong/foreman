@@ -169,12 +169,6 @@ func (s *Scheduler) runCheck(ctx context.Context, st stepRow, req reqRow, run ru
 	}
 	job := CheckJob{RunID: run.ID, StepID: st.ID, SessionRepo: req.SessionRepo, SessionBranch: req.Branch, RunDir: s.runDir(run.ID), Acceptance: rw.ExecutableAcceptance(req.Spec.Outcome, st.Acceptance)}
 	job.CIItems = rw.CIItems(req.Spec.Outcome, st.Acceptance)
-	if st.RedGreen { // D-282
-		for _, a := range req.Spec.Outcome {
-			job.RedGreen = append(job.RedGreen, a.ID)
-		}
-		job.CIItems = rw.CIItems(req.Spec.Outcome, job.RedGreen) // the gate exempts the covers of every CI item
-	}
 	if st.Type == "fix" { // S41f: a fix step the integrate review follows is merged back by its check, without a review of its own (D-162)
 		all, err := s.stepsOf(ctx, st.ReqID)
 		if err != nil {
@@ -200,7 +194,7 @@ func (s *Scheduler) runIntegrate(ctx context.Context, st stepRow, req reqRow, ru
 		return fail(err)
 	}
 	var coverage []rw.AccText
-	if st.RedGreen {
+	if st.CoverTable {
 		for _, a := range req.Spec.Outcome {
 			coverage = append(coverage, rw.AccText{ID: a.ID, Text: a.EARS})
 		}

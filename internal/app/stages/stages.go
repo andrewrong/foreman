@@ -213,7 +213,7 @@ func (c Check) runEnv() stagecheck.Env {
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
 	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
-			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), CIItems: ciItems(job.CIItems), RedGreen: job.RedGreen})
+			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), CIItems: ciItems(job.CIItems)})
 }
 
 // accItems is the executable acceptance of a check job as the check stage's items (D-238).
@@ -280,10 +280,10 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
 }
 
-// withCoverage is the job's body with the red-green table appended (D-282): one row per
-// acceptance item with its tests, the commit that made them red and the final verdict,
+// withCoverage is the job's body with the coverage table appended (D-282): one row per
+// acceptance item with its tests, the commit that added them and the final verdict,
 // read from the requirement branch's history. A branch whose history cannot be read
-// sends the body without the table; the gate already judged the history.
+// sends the body without the table.
 func (i Integrate) withCoverage(ctx context.Context, job sched.IntegrateJob) string {
 	if len(job.Coverage) == 0 || i.Integ == nil {
 		return job.Body
