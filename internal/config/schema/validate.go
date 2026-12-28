@@ -119,6 +119,7 @@ func validateRuntime(file string, r *Runtime) []error {
 	}
 	c.polls(r.Pipeline)
 	c.sweep(r.Sweep)
+	c.privacyReview(r.PrivacyReview)
 	c.tools(r.Tools)
 	c.dockerPrune(r.Docker)
 	c.models(r.Models)

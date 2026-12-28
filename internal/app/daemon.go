@@ -108,7 +108,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SessionLimits: launch.Limits{Nice: rt.Sandbox.SessionNice, CPUPercent: rt.Sandbox.CPUWatchPercent, CPUAfter: rt.Sandbox.CPUWatchAfter.D()},
 		ReadPaths:     rt.Sandbox.ReadPaths, HeadlessShell: rt.Sandbox.HeadlessShell, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
-		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), LoopbackAddrs: schema.LoopbackAddrs(eff), Workers: rt.Parallel.Workers, ModelQuotaFloorPct: rt.Resources.QuotaFloorPercent, ModelQuotaWarnPct: rt.Resources.QuotaWarnPercent, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
+		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, PrivacyReview: rt.PrivacyReview, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), LoopbackAddrs: schema.LoopbackAddrs(eff), Workers: rt.Parallel.Workers, ModelQuotaFloorPct: rt.Resources.QuotaFloorPercent, ModelQuotaWarnPct: rt.Resources.QuotaWarnPercent, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: withMiseDir(wsgit.SystemPath()), Mise: miseData(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml"), ToolEnv: model.ToolEnv(profiles)},
 	}, nil
@@ -236,7 +236,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		_ = apiLn.Close()
 		return fail(err)
 	}
-	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Caches: app.CacheLines, Checkouts: func() []string { return window.CheckoutLines(home) }, Resources: app.ResourceStatus,
+	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Caches: app.CacheLines, Privacy: func() []string { return app.Privacy.Lines(app.Stores.Global) }, Checkouts: func() []string { return window.CheckoutLines(home) }, Resources: app.ResourceStatus,
 		Breaker: app.breaker.Reason, QuotaPause: app.breaker.PausedUntil, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, WebOp: app.WebOpHook(cfg.Clock), SyncNow: func(c context.Context, source string) server.SyncNowReply { return app.SyncNow(c, cfg.Clock, source) }, Onboard: app.OnboardCommand, Rehearse: app.OnboardRehearse, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
 		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home, cfg.Clock), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines,
 		Prod: app.ProdHooks(cfg, func(name string) (*schema.Project, bool) {

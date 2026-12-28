@@ -49,6 +49,7 @@ type Status struct {
 	Health       []string   `json:"health,omitempty"`     // lines of unhealthy projects (D-104)
 	Checkouts    []string   `json:"checkouts,omitempty"`  // project directories left behind and why (D-565)
 	Caches       []string   `json:"caches,omitempty"`     // size of each project's warm cache (D-385)
+	Privacy      []string   `json:"privacy,omitempty"`    // the daily privacy review (D-660)
 	Issues       []string   `json:"issues,omitempty"`     // open foreman issues (D-105 1)
 	Onboarding   []string   `json:"onboarding,omitempty"` // failed or unconfirmed privacy onboarding items (D-127)
 	Requirements []Req      `json:"requirements"`

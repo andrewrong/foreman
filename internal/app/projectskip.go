@@ -23,10 +23,8 @@ func (a *App) skipProject(cfg Config, name string, err error) {
 
 // scrub removes the tokens of cfg from s.
 func (c Config) scrub(s string) string {
-	for _, tok := range []string{c.GitHubToken, c.ModelToken} {
-		if tok != "" {
-			s = strings.ReplaceAll(s, tok, "[redacted]")
-		}
+	for _, tok := range c.OwnSecrets() {
+		s = strings.ReplaceAll(s, tok, "[redacted]")
 	}
 	return s
 }

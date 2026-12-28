@@ -82,24 +82,25 @@ type Runtime struct {
 	SecretsDir string `toml:"secrets_dir"`
 	// TmpRoot is the directory the per-Run temp dirs and the ship gate's
 	// scratch dirs live in (D-499). Empty means the system temp dirs.
-	TmpRoot    string        `toml:"tmp_root"`
-	Parallel   Parallel      `toml:"parallel"`       // CF-04
-	Limits     Limits        `toml:"limits"`         // CF-05
-	Improve    Improve       `toml:"improve"`        // CF-09
-	Resources  ResourceCfg   `toml:"resources"`      // CF-11
-	Sandbox    Sandbox       `toml:"sandbox"`        // D-080, D-081
-	SessionGit SessionGit    `toml:"session_git"`    // D-082
-	API        API           `toml:"api"`            // D-140
-	Web        Web           `toml:"web"`            // D-490
-	Run        Run           `toml:"run"`            // D-141
-	Deadlines  Deadlines     `toml:"deadlines"`      // D-153
-	Pipeline   Pipeline      `toml:"pipeline"`       // D-232
-	Window     RuntimeWindow `toml:"window"`         // D-426
-	Ship       Ship          `toml:"ship"`           // D-267
-	Sweep      WorktreeSweep `toml:"worktree_sweep"` // D-450
-	Tools      Tools         `toml:"tools"`          // D-536
-	Models     ModelMap      `toml:"models"`         // D-582
-	Docker     DockerPrune   `toml:"docker_prune"`   // D-602
+	TmpRoot       string        `toml:"tmp_root"`
+	Parallel      Parallel      `toml:"parallel"`       // CF-04
+	Limits        Limits        `toml:"limits"`         // CF-05
+	Improve       Improve       `toml:"improve"`        // CF-09
+	Resources     ResourceCfg   `toml:"resources"`      // CF-11
+	Sandbox       Sandbox       `toml:"sandbox"`        // D-080, D-081
+	SessionGit    SessionGit    `toml:"session_git"`    // D-082
+	API           API           `toml:"api"`            // D-140
+	Web           Web           `toml:"web"`            // D-490
+	Run           Run           `toml:"run"`            // D-141
+	Deadlines     Deadlines     `toml:"deadlines"`      // D-153
+	Pipeline      Pipeline      `toml:"pipeline"`       // D-232
+	Window        RuntimeWindow `toml:"window"`         // D-426
+	Ship          Ship          `toml:"ship"`           // D-267
+	Sweep         WorktreeSweep `toml:"worktree_sweep"` // D-450
+	PrivacyReview PrivacyReview `toml:"privacy_review"` // D-660
+	Tools         Tools         `toml:"tools"`          // D-536
+	Models        ModelMap      `toml:"models"`         // D-582
+	Docker        DockerPrune   `toml:"docker_prune"`   // D-602
 }
 
 // DockerPrune is the keeper's weekly cleanup of unused docker images (D-602).
@@ -136,6 +137,13 @@ type Tools struct {
 	// installed, as <argv...> <tool> <version> <install dir>, without a shell.
 	// Empty means no hook.
 	PostInstall []string `toml:"post_install"`
+}
+
+// PrivacyReview is the daily privacy review of public repositories (D-660).
+type PrivacyReview struct {
+	Program string `toml:"program"` // the privguard executable; empty: off
+	Home    string `toml:"home"`    // privguard's --home; its config lists the repositories
+	At      string `toml:"at"`      // local time of day, HH:MM
 }
 
 // WorktreeSweep is the periodic stale-worktree sweep of foremand (D-450).

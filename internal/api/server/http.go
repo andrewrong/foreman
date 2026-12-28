@@ -119,6 +119,8 @@ type Source struct {
 	ToolsLine func() string
 	// ToolVersions is the read-only project x tool table (D-560).
 	ToolVersions ToolVersionsFunc
+	// Privacy is the line of the daily privacy review (D-660); nil while off.
+	Privacy func() []string
 	// Caches returns one line per project with the size of its warm cache
 	// (D-385); nil when none is measured yet.
 	Caches func() []string
@@ -248,6 +250,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Checkouts != nil {
 		st.Checkouts = s.Checkouts()
+	}
+	if s.Privacy != nil {
+		st.Privacy = s.Privacy()
 	}
 	if s.Caches != nil {
 		st.Caches = s.Caches()

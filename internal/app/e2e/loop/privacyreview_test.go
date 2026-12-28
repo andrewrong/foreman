@@ -1,0 +1,70 @@
+package loop
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/api/client"
+	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/notify/note"
+	"github.com/andrewrong/foreman/internal/testkit"
+)
+
+// The running daemon reviews the public repositories of privguard once, leaves
+// a note about a finding and shows the run in "foreman status" (D-660).
+func TestPrivacyReviewDailyLoop(t *testing.T) {
+	dir := t.TempDir()
+	program := filepath.Join(dir, "privguard")
+	testkit.WriteFile(t, program, "#!/bin/sh\necho 'notes.md@1a2b3c4:12: account: an account name [0011aabb]'\nexit 1\n")
+	if err := os.Chmod(program, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	testkit.WriteFile(t, filepath.Join(dir, "config.toml"), "version = 1\n[[repo]]\nname = \"alpha\"\npath = \"/src/alpha\"\nvisibility = \"public\"\n")
+	testkit.WriteFile(t, filepath.Join(dir, "review", "alpha.json"), `{"version":1,"position":{"done":"abc"}}`)
+	s := NewScenarioTuned(t, NoSeed, func(c *app.Config) {
+		c.PrivacyReview = schema.PrivacyReview{Program: program, Home: dir, At: "00:00"}
+	})
+	sv := Serve(t, s.App, s.Cfg, s.Clk, time.Hour, nil)
+	<-sv.Ticks
+	notes, err := note.Store{DB: s.App.Stores.Work, Clock: s.Clk}.Open(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(notes) != 1 || !strings.Contains(notes[0].Text, "alpha notes.md@1a2b3c4:12 account [0011aabb]") {
+		t.Fatalf("notes = %+v", notes)
+	}
+	// The status API of the daemon, over its own review state.
+	home := testkit.ShortDir(t, "pr")
+	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := server.Listen(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := server.Source{Work: s.App.Stores.Work, Clock: s.Clk, Home: home, Alive: stages.ProcAlive,
+		Privacy: func() []string { return s.App.Privacy.Lines(s.App.Stores.Global) }}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() { done <- server.Serve(ctx, ln, src.Handler()) }()
+	t.Cleanup(func() { cancel(); <-done })
+	var status bytes.Buffer
+	if err := client.Status(context.Background(), home, s.Clk, time.UTC, stages.ProcAlive, &status); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"隐私复查\n  ", "alpha", "发现 1 处"} {
+		if !strings.Contains(status.String(), want) {
+			t.Errorf("status lacks %q:\n%s", want, status.String())
+		}
+	}
+	sv.Stop()
+}
