@@ -3,6 +3,7 @@
 package privreview
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -40,11 +41,25 @@ type state struct {
 	Unread   []string  `json:"unread"`
 	Failed   []string  `json:"failed"`
 	CostUSD  float64   `json:"cost_usd"`
+	Running  string    `json:"running,omitempty"` // being read; still set means cut off
+	// Why keeps, per pending repository, why the last attempt did not finish it.
+	Why map[string]string `json:"why,omitempty"`
+}
+
+// interrupted records a repository whose review was killed. privguard may have
+// moved past content it never reported, so a later clean run does not undo it.
+func (st *state) interrupted() {
+	if st.Running != "" {
+		st.Failed = union(st.Failed, []string{st.Running + "：复查被中断，结果可能不全"})
+		st.Running = ""
+	}
 }
 
 // Daily runs the review off the caller's goroutine, one run at a time.
 type Daily struct {
 	on, busy atomic.Bool
+	// bound puts the attempt limit on a run; nil is attemptLimit.
+	bound func(context.Context) (context.Context, context.CancelFunc)
 }
 
 // Tick starts the day's review, or its next attempt, when it is due. It is off
@@ -66,62 +81,110 @@ func (d *Daily) Tick(ctx context.Context, cfg schema.PrivacyReview, home string,
 	if !open {
 		st = state{Day: now.Format(time.DateOnly)}
 	}
+	bound := d.bound
+	if bound == nil {
+		bound = func(ctx context.Context) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, attemptLimit) // real-clock: bounds a real subprocess
+		}
+	}
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
 		defer d.busy.Store(false)
-		attempt(ctx, runner{cfg: cfg, home: home}, st, now, db, note)
+		attempt(ctx, bound, runner{cfg: cfg, home: home}, st, now, db, note)
 	}()
 }
 
 // attempt reviews the pending repositories once. The attempt is recorded before
-// it starts, so a daemon stopped in the middle does not repeat it at once.
-func attempt(ctx context.Context, r runner, st state, now time.Time, db *sqlite.DB, note func(context.Context, string) error) {
+// it starts, so a daemon stopped in the middle does not repeat it at once, and
+// after each repository, because privguard does not say everything twice.
+func attempt(ctx context.Context, bound func(context.Context) (context.Context, context.CancelFunc), r runner, st state, now time.Time, db *sqlite.DB, note func(context.Context, string) error) {
+	st.interrupted() // the daemon died during the last attempt
 	st.Attempts, st.Last, st.Next = st.Attempts+1, now, now.Add(retryAfter)
 	repos, err := r.repos()
-	if err != nil {
-		st.Failed, st.Pending = append(st.Failed, err.Error()), nil
-	}
 	if st.Attempts == 1 {
 		for _, p := range repos {
 			st.Repos = append(st.Repos, p.Name)
 		}
-		st.Pending = st.Repos
+		st.Pending = slices.Clone(st.Repos)
+	}
+	if err != nil {
+		st.Failed = union(st.Failed, []string{err.Error()})
 	}
 	if save(ctx, db, st) != nil {
 		return
 	}
-	run, cancel := context.WithTimeout(ctx, attemptLimit) // real-clock: bounds a real subprocess
+	run, cancel := bound(ctx)
 	defer cancel()
-	var again, reasons []string
-	for _, p := range repos {
-		if !slices.Contains(st.Pending, p.Name) {
+	if st.read(ctx, run, r, repos, db) != nil {
+		return
+	}
+	if ctx.Err() != nil { // the daemon is stopping: keep what was read
+		_ = save(context.WithoutCancel(ctx), db, st)
+		return
+	}
+	st.interrupted() // the attempt limit
+	st.closeDay(ctx, note)
+	_ = save(ctx, db, st)
+}
+
+// read reviews the pending repositories until run is over, saving after each
+// one. Its error is a state that could not be saved.
+func (st *state) read(ctx, run context.Context, r runner, repos []repo, db *sqlite.DB) error {
+	if st.Why == nil {
+		st.Why = map[string]string{}
+	}
+	for _, name := range slices.Clone(st.Pending) {
+		if run.Err() != nil {
+			break
+		}
+		drop := func() { st.Pending = slices.DeleteFunc(st.Pending, func(s string) bool { return s == name }) }
+		i := slices.IndexFunc(repos, func(p repo) bool { return p.Name == name })
+		if i < 0 {
+			st.Failed = append(st.Failed, name+"："+cmp.Or(st.Why[name], "尚未复查")+"（已从登记中移除）")
+			drop()
 			continue
 		}
-		res := r.review(run, p)
+		st.Running = name
+		if err := save(ctx, db, *st); err != nil {
+			return err
+		}
+		res := r.review(run, repos[i])
 		st.CostUSD += res.cost
 		st.Findings = union(st.Findings, res.findings)
 		st.Unread = union(st.Unread, res.unread)
-		switch {
-		case res.retry:
-			again, reasons = append(again, p.Name), append(reasons, p.Name+"："+res.failure)
-		case res.failure != "":
-			st.Failed = append(st.Failed, p.Name+"："+res.failure)
+		if run.Err() != nil {
+			break // killed: Running stays set
 		}
-	}
-	if ctx.Err() != nil { // the daemon is stopping: what it killed did not fail
-		return
-	}
-	st.Pending = again
-	if st.Done = len(again) == 0 || st.Attempts >= maxAttempts; st.Done {
-		st.Failed, st.Pending = append(st.Failed, reasons...), nil
-		if text := st.note(); text != "" {
-			if err := note(ctx, text); err != nil {
-				st.Failed = append(st.Failed, "提醒未写入："+err.Error())
+		st.Running = ""
+		if res.retry {
+			st.Why[name] = res.failure
+		} else {
+			drop()
+			if res.failure != "" {
+				st.Failed = append(st.Failed, name+"："+res.failure)
 			}
 		}
+		if err := save(ctx, db, *st); err != nil {
+			return err
+		}
 	}
-	_ = save(ctx, db, st)
+	return nil
+}
+
+// closeDay ends the day once nothing is pending or the attempts are used up,
+// and leaves the owner its note.
+func (st *state) closeDay(ctx context.Context, note func(context.Context, string) error) {
+	if st.Done = len(st.Pending) == 0 || st.Attempts >= maxAttempts; !st.Done {
+		return
+	}
+	for _, name := range st.Pending {
+		st.Failed = append(st.Failed, name+"："+cmp.Or(st.Why[name], "没有读完"))
+	}
+	st.Pending = nil
+	if text := st.note(); text != "" && note(ctx, text) != nil {
+		st.Failed = append(st.Failed, "提醒未写入")
+	}
 }
 
 func union(a, b []string) []string {
@@ -159,7 +222,7 @@ func (d *Daily) Lines(db *sqlite.DB) []string {
 	st, err := load(context.Background(), db)
 	switch {
 	case err != nil:
-		return []string{"记录读取失败：" + err.Error()}
+		return []string{"记录读取失败"}
 	case st.Day == "":
 		return []string{"尚未运行"}
 	}

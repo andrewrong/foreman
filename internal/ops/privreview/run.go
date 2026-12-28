@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -48,7 +49,11 @@ func (r runner) repos() ([]repo, error) {
 		Repos []repo `toml:"repo"`
 	}
 	if _, err := toml.DecodeFile(filepath.Join(r.cfg.Home, "config.toml"), &c); err != nil {
-		return nil, fmt.Errorf("读不了 privguard 的登记：%w", err)
+		// The error's own text carries the path or a line of the config.
+		if pe := (toml.ParseError{}); errors.As(err, &pe) {
+			return nil, fmt.Errorf("privguard 的登记第 %d 行有误", pe.Position.Line)
+		}
+		return nil, errors.New("读不了 privguard 的登记")
 	}
 	var out []repo
 	for _, p := range c.Repos {
@@ -90,13 +95,16 @@ func (r runner) review(ctx context.Context, p repo) result {
 	}
 	costs, err := os.CreateTemp("", "privacy-cost-*")
 	if err != nil {
-		res.failure = err.Error()
+		res.failure = "无法建立费用记录文件"
 		return res
 	}
 	_ = costs.Close()
 	defer func() { _ = os.Remove(costs.Name()) }()
 	cmd := exec.CommandContext(ctx, r.cfg.Program, "review", "--home", r.cfg.Home, p.Path)
 	cmd.WaitDelay = 10 * time.Second
+	// The model command and claude are privguard's children: kill them with it.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.Env = append(cmd.Environ(), costEnv+"="+costs.Name(), "FOREMAN_HOME="+r.home)
 	// privguard finds "foreman privacy-ask" beside this binary, whose directory
 	// changes with every release.
@@ -109,7 +117,7 @@ func (r runner) review(ctx context.Context, p repo) result {
 	if exit := (*exec.ExitError)(nil); errors.As(err, &exit) {
 		code = exit.ExitCode()
 	} else if err != nil {
-		res.failure = "无法运行 privguard：" + err.Error()
+		res.failure = "无法运行 privguard"
 		return res
 	}
 	res.parse(p.Name, string(out), code)
