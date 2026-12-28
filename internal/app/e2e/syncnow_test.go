@@ -97,6 +97,7 @@ func (r *syncRig) mustAllow(at string) {
 // interval makes the next tick read GitHub at once, the PR page's sync time and
 // CI move, and the force is spent after one pass.
 func TestSyncNowTriggersMirror(t *testing.T) {
+	t.Parallel()
 	r := newSyncRig(t)
 	r.gh.setCI("SUCCESS")
 	r.clk.Advance(30 * time.Second) // inside the mirror's own interval
@@ -116,6 +117,7 @@ func TestSyncNowTriggersMirror(t *testing.T) {
 // test:sync-now-rate-limit (D-506): a second call inside 60 seconds is refused
 // with the wait and reads nothing; it is allowed again at 60 seconds.
 func TestSyncNowRateLimit(t *testing.T) {
+	t.Parallel()
 	r := newSyncRig(t)
 	r.mustAllow("first")
 	r.tick()
@@ -139,6 +141,7 @@ func TestSyncNowRateLimit(t *testing.T) {
 // test:sync-now-audited (D-506): every call, allowed or refused, is a web_audit
 // row with its op, source and result.
 func TestSyncNowAudited(t *testing.T) {
+	t.Parallel()
 	r := newSyncRig(t)
 	r.mustAllow("first")
 	r.syncNow()

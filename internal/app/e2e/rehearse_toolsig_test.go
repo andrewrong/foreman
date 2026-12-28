@@ -17,6 +17,7 @@ import (
 // rehearsal, the same warmIfAdvanced the daemon runs on start) extends that
 // version in place and writes the record, and the pass after it is a no-op.
 func TestStartupRewarmsCacheWithoutToolRecord(t *testing.T) {
+	t.Parallel()
 	f, a, _, _ := kit.WorldTuned(t, &kit.ScriptQueue{}, func(*app.Config) {})
 	f.PushMain(map[string]string{"p.go": "package p\n"}, "move the head")
 	head := f.RemoteSHA("refs/heads/" + f.TargetName())

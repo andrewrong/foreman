@@ -1,4 +1,4 @@
-package e2e
+package quota
 
 import (
 	"context"
@@ -120,7 +120,7 @@ func TestQuotaAgyPoll(t *testing.T) {
 	a := composeQuota(t, f, clk)
 	calls := filepath.Join(t.TempDir(), "calls")
 	fake := filepath.Join(t.TempDir(), "agy")
-	capture, err := filepath.Abs(filepath.Join("..", "..", "harness", "agy", "testdata", "usage.json")) // the real agy 1.5.32 capture
+	capture, err := filepath.Abs(filepath.Join("..", "..", "..", "harness", "agy", "testdata", "usage.json")) // the real agy 1.5.32 capture
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -81,6 +81,7 @@ func (h *mirrorHub) calls() (graphql, rest int) {
 // interval and reading the page cost GitHub nothing; a pending check is read
 // again once the interval has passed.
 func TestGhMirrorFeedsPrsEndpoint(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	f := kit.NewFixture(t)
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0).UTC())

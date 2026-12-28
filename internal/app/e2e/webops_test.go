@@ -16,6 +16,7 @@ import (
 // requirement are refused with a Chinese reason, and both come back newest
 // first from the audit list.
 func TestWebOpsComposed(t *testing.T) {
+	t.Parallel()
 	r := newSyncRig(t)
 	src := server.Source{Work: r.a.Stores.Work, Clock: r.clk, WebOp: r.a.WebOpHook(r.clk)}
 	h := src.Handler()
