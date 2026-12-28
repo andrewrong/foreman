@@ -136,3 +136,38 @@ func TestDraftCheckJudgesSamplesInProduction(t *testing.T) {
 		t.Fatalf("code %d:\n%s%s", code, out.String(), errb.String())
 	}
 }
+
+// test:draft-fake-refuses-until-built (D-666): the command reads its arguments
+// and input but, with no generator yet, writes nothing a pipe could take for a
+// faked sample, and repeats none of the input.
+func TestDraftFakeRefusesUntilBuilt(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "in.json")
+	if err := os.WriteFile(file, []byte(`{"account":"`+realMarker+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name string
+		args []string
+		code int
+		want string
+	}{
+		{"file", []string{"--keep", "status", "--keep", "kind", file}, 1, "cannot generate"},
+		{"stdin jsonl", []string{"--jsonl", "-"}, 1, "cannot generate"},
+		{"text", []string{"--text", "-"}, 1, "--text is not available"},
+		{"both formats", []string{"--jsonl", "--text", "-"}, 2, "usage:"},
+		{"no input", []string{"--jsonl"}, 2, "usage:"},
+		{"two inputs", []string{file, file}, 2, "usage:"},
+		{"unknown flag", []string{"--nope", "-"}, 2, "usage:"},
+		{"missing file", []string{file + ".gone"}, 2, "in.json.gone"},
+	} {
+		var out, errb bytes.Buffer
+		code := fakeCommand(strings.NewReader(realMarker+"\n"), c.args, &out, &errb)
+		if code != c.code || !strings.Contains(errb.String(), c.want) || out.Len() != 0 || strings.Contains(errb.String(), realMarker) {
+			t.Errorf("%s: code %d, stdout %q, stderr %q", c.name, code, out.String(), errb.String())
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := Run("", newAccFake(t).acc, []string{"fake", file}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "cannot generate") {
+		t.Errorf("through Run: code %d, stdout %q, stderr %q", code, out.String(), errb.String())
+	}
+}

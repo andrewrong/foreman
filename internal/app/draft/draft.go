@@ -1,4 +1,4 @@
-// Package draft is `foreman draft check|submit` (D-372, D-420): the inbox's own
+// Package draft is `foreman draft check|submit|fake` (D-372, D-420, D-666): the inbox's own
 // judgement of a draft file, its acceptance commands on a clean checkout of the
 // base branch, and the delivery into the inbox. cmd/foreman only parses the
 // command line and supplies the home (D-469).
@@ -23,7 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-const draftUsage = "usage: foreman draft check <file>... | draft submit <file>"
+const draftUsage = "usage: foreman draft check <file>... | draft submit <file> | draft fake <file|->"
 
 // Run is `foreman draft check <file>...`, the inbox's own judgement of
 // each draft, read-only, so an agent can fix a draft before delivering it, and
@@ -37,6 +37,9 @@ func Run(home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer)
 }
 
 func run(judges func(home, project string) Judge, home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "fake" {
+		return fakeCommand(os.Stdin, args[1:], stdout, stderr)
+	}
 	submit := len(args) == 2 && args[0] == "submit"
 	if !submit && (len(args) < 2 || args[0] != "check") {
 		fmt.Fprintln(stderr, draftUsage)

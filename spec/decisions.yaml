@@ -1621,6 +1621,6 @@ decisions:
   - id: D-666
     date: 2026-12-28
     statement: "（任务 676；事因：窗口把生产真实值贴进 inputs[].sample，coder 原样拷进 testdata 进了公开仓库。补充 D-522 ①④ 与 D-649 ③，只在文本里引用，不修改它们，F8。）D-666：只有造假过的样本可以进需求。① inputs 增加可选 keep（不造假的 JSON 字段名）。② draft check、draft submit 与收件经同一校验，对每个带样本的 input（含包内各部分）判定：JSON、JSONL 交 JSON 判定，其他文本交文本判定，kind 为 db 的纯文本拒绝（改为每行一个 JSON 对象）；拒绝码 E-SPEC.input.fake，只给字段路径或行号，不重复任何值，要求用 foreman draft fake 生成而非手改；sample_unavailable 不变，E-SPEC.input.private 照旧。判定函数未接入时一律拒绝。③ 会话侧：通过判定的样本写为 NN-name.fake.json、.fake.jsonl、.fake.txt，可原样拷进 testdata；未通过的（本决定之前入库的）保留原名（名字里的 .fake 改写），context.md 写明未证明为假、不得拷贝、按同样结构自编夹具。④ 数字之间的不变量（求和、顺序、正负）造假后不保留，由需求写成规则。"
-    enforced_by: "test:draft-sample-check-every-input；test:sample-format-by-content；test:draft-sample-judged-by-format；test:draft-check-submit-inbox-refuse-unfaked-sample；test:draft-check-judges-samples-in-production；test:inbox-refuses-private-data-wired；test:context-marks-faked-samples；test:brief-marks-proven-samples；test:session-request-carries-proven-samples"
+    enforced_by: "test:draft-sample-check-every-input；test:sample-format-by-content；test:draft-sample-judged-by-format；test:draft-check-submit-inbox-refuse-unfaked-sample；test:draft-check-judges-samples-in-production；test:inbox-refuses-private-data-wired；test:context-marks-faked-samples；test:brief-marks-proven-samples；test:session-request-carries-proven-samples；test:draft-fake-refuses-until-built"
     status: active
     # end D-666

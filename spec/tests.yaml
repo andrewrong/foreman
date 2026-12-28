@@ -614,6 +614,7 @@ tests:
 - {"name":"test:draft-cli-passes-home-and-args","covers":["D-469"]}
 - {"name":"test:draft-design-files-checked","covers":["D-524"]}
 - {"name":"test:draft-design-rules","covers":["D-524"]}
+- {"name":"test:draft-fake-refuses-until-built","covers":["D-666"]}
 - {"name":"test:draft-input-sample-required","covers":["D-522"]}
 - {"name":"test:draft-input-size-cap","covers":["D-522"]}
 - {"name":"test:draft-input-without-sample-rejected","covers":["D-522"]}
