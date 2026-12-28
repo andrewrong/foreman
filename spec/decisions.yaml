@@ -1585,3 +1585,23 @@ decisions:
     enforced_by: "test:privacy-review-daily-loop；test:privacy-review-runs-once-a-day；test:privacy-review-findings-noted；test:privacy-review-retries-then-fails；test:privacy-review-retry-recovers；test:privacy-review-errors-are-not-clean；test:privacy-review-needs-a-starting-point；test:privacy-review-no-repositories-is-not-clean；test:privacy-review-off-without-program；test:privacy-review-config；test:privacy-ask-command；test:privacy-ask-answers-bare-json；test:privacy-ask-refuses-anything-else；test:privacy-review-stop-keeps-what-was-read；test:privacy-review-attempt-limit-is-interrupted；test:privacy-review-removed-repository-stays-failed；test:privacy-review-failure-carries-no-path-or-config-text"
     status: active
     # end D-660
+  - id: D-661
+    date: 2026-12-28
+    amends: [D-660]
+    statement: "（任务 673；owner 指定：每日隐私复查固定用 Haiku、effort medium。）D-661：foreman privacy-ask 的模型调用固定带 CLI 参数 --effort medium，并给该进程设 CLAUDE_CODE_EFFORT_LEVEL=medium（该环境变量优先于参数，继承来的值不得改变复查强度）。Oneshot 的其他调用方不设 effort，参数与环境不变。"
+    enforced_by: "test:privacy-ask-command；test:harness-oneshot"
+    status: active
+    # end D-661
+  - id: D-662
+    date: 2026-12-28
+    statement: "（任务 673；补充 D-127、D-133、D-146，只在文本里引用，不修改它们，F8；事因：全局敏感词表文件丢失时推送闸门与需求草稿检查把它当作空表静默放行。）D-662：① 全局表 config/sensitive-terms.txt 不存在时，推送与需求草稿（draft check、收件、提交）一律拒绝，理由按角色说明缺的是全局敏感词表，不含绝对路径与词条；项目表不存在照旧放行；全局表存在但为空或只有注释照旧。② 首次安装不变：还没有任何项目记录过 OB-4 时，上线检查按模板创建全局表（未经 owner 确认，不阻断）；一旦记录过 OB-4，文件缺失即 OB-4 未通过、不再自动创建，项目停止服务，经现有的 status 与上线检查通知告知 owner。③ 限制：全局库丢失后按首次安装处理；check 阶段扫描与 PR 标题、合并信息的词表检查仍把缺失当空表（推送与 OB-4 已拦住）。"
+    enforced_by: "test:global-terms-list-missing-refuses；test:project-not-served-without-privacy-config"
+    status: active
+    # end D-662
+  - id: D-663
+    date: 2026-12-28
+    amends: [D-654]
+    statement: "（任务 673；事因：privguard 合并了更宽的默认文件类型表。）D-663：go.mod 的 privguard 固定到提交 56dc6f4 的伪版本。推送闸门随之变化：常见源码类型（含 py、rs、swift、jsx、mjs、lock、plist）与无扩展名的文本文件默认放行，内容照常扫描；xml、csv、tsv、ipynb、pdf、log 与二进制仍拒绝。无扩展名的私钥等文件不再因类型被拒，只靠内容规则。foreman 自己的检查不放松。"
+    enforced_by: "test:push-gate-file-types"
+    status: active
+    # end D-663

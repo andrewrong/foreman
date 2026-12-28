@@ -38,11 +38,11 @@ func TestHarnessOneshot(t *testing.T) {
 	if res.Text != "VERDICT: PASS" || res.CostUSD != 0.01 || res.InputTokens != 5 || res.OutputTokens != 7 {
 		t.Fatalf("result = %+v", res)
 	}
+	// The exact argv: a caller that sets no effort passes no --effort (D-661).
 	gotArgs, _ := os.ReadFile(argv)
-	for _, want := range []string{"-p", "--model\nopus", "--setting-sources\n", "--strict-mcp-config", "--disable-slash-commands", "--tools\n", "--system-prompt\nbe brief", "--output-format\njson"} {
-		if !strings.Contains(string(gotArgs), want) {
-			t.Errorf("argv lacks %q:\n%s", want, gotArgs)
-		}
+	want := "-p\n--model\nopus\n--setting-sources\n\n--strict-mcp-config\n--disable-slash-commands\n--tools\n\n--output-format\njson\n--system-prompt\nbe brief\n"
+	if string(gotArgs) != want {
+		t.Errorf("argv = %q, want %q", gotArgs, want)
 	}
 	if in, _ := os.ReadFile(stdin); strings.TrimSpace(string(in)) != "review this diff" {
 		t.Errorf("stdin = %q", in)

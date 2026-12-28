@@ -16,7 +16,7 @@ import (
 // Chinese notice between them; the pause lifts by the clock without
 // resume-all, and a message without a time pauses for the fallback.
 func TestUsageLimitPausesOnce(t *testing.T) {
-	clk := clock.NewFake(time.Date(2026, 12, 1, 2, 0, 0, 0, time.UTC))
+	clk := clock.NewFake(time.Date(2026, 12, 1, 15, 0, 0, 0, time.UTC))
 	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {
 		t.Fatal(err)
@@ -31,8 +31,8 @@ func TestUsageLimitPausesOnce(t *testing.T) {
 		sent = append(sent, text)
 		return nil
 	}}
-	kl, _ := time.LoadLocation("Asia/Kuala_Lumpur")
-	reset := time.Date(2026, 12, 1, 11, 30, 0, 0, kl) // 03:30 UTC, ninety minutes away
+	ny, _ := time.LoadLocation("America/New_York")
+	reset := time.Date(2026, 12, 1, 11, 30, 0, 0, ny) // 16:30 UTC, ninety minutes away
 	for i := 0; i < 5; i++ {
 		q.Hit(context.Background(), reset)
 	}

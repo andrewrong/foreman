@@ -10,7 +10,6 @@ package schema
 
 import (
 	"fmt"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -476,24 +475,6 @@ type ProfileTable struct {
 	// removes roots (repository-relative, D-201); the L0 and the base run skip the rest.
 	Roots        []string `toml:"roots"`
 	ExcludeRoots []string `toml:"exclude_roots"`
-}
-
-// TermsFile is the global sensitive-terms list inside Dir (CF-13).
-const TermsFile = "sensitive-terms.txt"
-
-// ProjectTermsSuffix ends the name of a project's own terms list,
-// config/projects/<project>.terms.txt (D-127 2). It is not a config file, so
-// Load skips it.
-const ProjectTermsSuffix = ".terms.txt"
-
-// TermsPaths are the sensitive-terms lists that apply to project under home:
-// the global one and, with a project, its own.
-func TermsPaths(home, project string) []string {
-	paths := []string{filepath.Join(home, Dir, TermsFile)}
-	if project != "" {
-		paths = append(paths, filepath.Join(home, Dir, ProjectsDir, project+ProjectTermsSuffix))
-	}
-	return paths
 }
 
 // Service declares a service of the project and where its logs are.

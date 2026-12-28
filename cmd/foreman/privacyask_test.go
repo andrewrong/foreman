@@ -33,6 +33,7 @@ func TestPrivacyAskCommand(t *testing.T) {
 d=$(dirname "$0")
 printf '%s\n' "$@" > "$d/args"
 printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > "$d/token"
+printf '%s' "$CLAUDE_CODE_EFFORT_LEVEL" > "$d/effort"
 cat > "$d/prompt"
 printf '%s\n' '{"result":"`+"```"+`json\n{\"findings\":[]}\n`+"```"+`","total_cost_usd":0.5}'
 `, 0o700)
@@ -45,6 +46,7 @@ printf '%s\n' '{"result":"`+"```"+`json\n{\"findings\":[]}\n`+"```"+`","total_co
 	os.Stdin = in
 	t.Cleanup(func() { os.Stdin = old; _ = in.Close() })
 	t.Setenv("FOREMAN_HOME", home)
+	t.Setenv("CLAUDE_CODE_EFFORT_LEVEL", "high") // would override the flag
 	t.Setenv("FOREMAN_PRIVACY_COSTS", filepath.Join(root, "costs"))
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 
@@ -60,10 +62,13 @@ printf '%s\n' '{"result":"`+"```"+`json\n{\"findings\":[]}\n`+"```"+`","total_co
 		return string(b)
 	}
 	args := read(filepath.Join(bin, "args"))
-	for _, want := range []string{"--model\nclaude-haiku-5-5\n", "--tools\n\n", "--no-session-persistence\n"} {
+	for _, want := range []string{"--model\nclaude-haiku-5-5\n", "--tools\n\n", "--no-session-persistence\n", "--effort\nmedium\n"} {
 		if !strings.Contains(args, want) {
 			t.Errorf("claude args %q lack %q", args, want)
 		}
+	}
+	if got := read(filepath.Join(bin, "effort")); got != "medium" {
+		t.Errorf("claude got CLAUDE_CODE_EFFORT_LEVEL %q", got)
 	}
 	if got := read(filepath.Join(bin, "token")); got != token {
 		t.Errorf("claude got token %q", got)
