@@ -26,7 +26,20 @@ func (d *Dir) MergeBaseInto(ctx context.Context, head, label string) (string, er
 	if err != nil {
 		return "", err
 	}
-	out, err := d.r.Run(ctx, d.Path, "merge-tree", "--write-tree", "--name-only", "--no-messages", head, base)
+	tree, err := d.mergeTree(ctx, head, base)
+	if err != nil {
+		return "", err
+	}
+	msg := "Merge " + d.Default + " into " + label
+	return d.r.Line(ctx, d.Path, "commit-tree", tree, "-p", head, "-p", base, "-m", msg)
+}
+
+// mergeTree is the tree of merging commits a and b with git's own strategy,
+// which builds a virtual base when they have several merge bases. It touches
+// neither the working tree nor any ref. A real content conflict is a
+// *ConflictError naming the files.
+func (d *Dir) mergeTree(ctx context.Context, a, b string) (string, error) {
+	out, err := d.r.Run(ctx, d.Path, "merge-tree", "--write-tree", "--name-only", "--no-messages", a, b)
 	var ge *git.Error
 	switch {
 	case errors.As(err, &ge) && ge.ExitCode == 1: // conflicts: the tree id, then the conflicted paths
@@ -42,8 +55,7 @@ func (d *Dir) MergeBaseInto(ctx context.Context, head, label string) (string, er
 	if tree == "" {
 		return "", fmt.Errorf("integrate: merge-tree printed no tree")
 	}
-	msg := "Merge " + d.Default + " into " + label
-	return d.r.Line(ctx, d.Path, "commit-tree", tree, "-p", head, "-p", base, "-m", msg)
+	return tree, nil
 }
 
 // SyncBranch brings the requirement branch up to the default branch by

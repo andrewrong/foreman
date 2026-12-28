@@ -1636,3 +1636,9 @@ decisions:
     enforced_by: "test:check-refuses-head-off-requirement-branch；test:fetch-from-session-refuses-head-off-branch；test:merge-back-refuses-head-off-requirement-branch"
     status: active
     # end D-668
+  - id: D-672
+    date: 2026-12-28
+    statement: "（任务 682；线上 R-pi-agent-lab-102 在合回时对 8 个文件报内容冲突并转人工，而两边并不冲突；补充 D-150、D-154、D-413，只在文本里引用（F8））根因：main 前进后，需求分支由 D-413 的 SyncBase 合了一次，会话分支由 coder 按 D-154 又合了一次，两个合并提交不同，两边因此有两个 merge base；SquashMergeBack 只取 git merge-base 给出的其中一个作 squash 的父提交，另一个带进来的内容两边各自出现，报成冲突。改为：当需求分支尖端与会话 head 有两个以上 merge base、且 squash 起点是其中之一（没有用 Step-Head 记录）时，用 git merge-tree 直接合并两个 head（git 自己构造虚拟 base），结果作为单父提交接在需求分支尖端上，PR-Body 只从 尖端..会话 head 取。真实冲突仍是 ConflictError，分支不动；单一 merge base 与 Step-Head 起点的路径不变。用线上会话仓库的副本重放：无冲突，结果树与会话 head 一致。未做：SyncBase 在会话有未合回提交时仍会把默认分支合进需求分支（D-413 原样）；有 Step-Head 起点时两边各合默认分支的情形未处理（会话在合回后都会重建，实际走不到）。"
+    enforced_by: "test:review-merge-back-after-both-sides-merged-main；test:review-merge-back-two-merge-bases-real-conflict"
+    status: active
+    # end D-672

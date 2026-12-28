@@ -1584,7 +1584,9 @@ tests:
 - {"name":"test:retryable-api-error-classified","covers":["D-141"]}
 - {"name":"test:reused-run-dir-leases-same-version-while-it-exists","covers":["D-178"]}
 - {"name":"test:review-cache-write-measured","covers":["D-155"]}
+- {"name":"test:review-merge-back-after-both-sides-merged-main","covers":["D-672"]}
 - {"name":"test:review-merge-back-base-branch-local","covers":["D-538"]}
+- {"name":"test:review-merge-back-two-merge-bases-real-conflict","covers":["D-672"]}
 - {"name":"test:review-packet-bounded","covers":["D-155","D-162"]}
 - {"name":"test:review-packet-complete","covers":["D-155","D-162"]}
 - {"name":"test:review-usage-records-diff-size","covers":["D-162"]}

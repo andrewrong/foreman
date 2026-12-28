@@ -163,9 +163,22 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	if stepTree == mbTree {
 		return d.trailerOnlyMerge(ctx, s, branch, tip, mb, stepHead)
 	}
+	// The default branch merged into the requirement branch and into the session
+	// branch by two different commits leaves two merge bases. A squash has one
+	// parent, and either base alone conflicts on what the other one brought in,
+	// so git merges the two heads itself (D-672). A recorded Step-Head is never
+	// among them: the squash left it out of the requirement branch.
+	bases, err := d.r.Run(ctx, d.Path, "merge-base", "--all", tip, stepHead)
+	if err != nil {
+		return MergeResult{}, err
+	}
+	from, apply := mb, d.squashRebase
+	if all := strings.Fields(bases); len(all) > 1 && slices.Contains(all, mb) {
+		from, apply = tip, d.squashMergeTree
+	}
 	// The squash drops the coder's commit messages; the PR-Body trailers (D-137)
 	// are carried over so that PRBodyLines can read them from the branch.
-	carried, err := d.trailerLines(ctx, mb+".."+stepHead, PRBodyKey)
+	carried, err := d.trailerLines(ctx, from+".."+stepHead, PRBodyKey)
 	if err != nil {
 		return MergeResult{}, err
 	}
@@ -173,22 +186,7 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	for _, l := range carried {
 		msg += "\n" + PRBodyKey + ": " + l
 	}
-	squash, err := d.r.Line(ctx, d.Path, "commit-tree", stepTree, "-p", mb, "-m", msg)
-	if err != nil {
-		return MergeResult{}, err
-	}
-	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", "--detach", squash); err != nil {
-		return MergeResult{}, err
-	}
-	if _, err := d.r.Run(ctx, d.Path, "rebase", "--quiet", reqRef); err != nil {
-		files, _ := d.r.Run(ctx, d.Path, "diff", "--name-only", "--diff-filter=U")
-		_, _ = d.r.Run(ctx, d.Path, "rebase", "--abort")
-		if _, ok := err.(*git.Error); !ok {
-			return MergeResult{}, err
-		}
-		return MergeResult{}, &ConflictError{Files: strings.Fields(files)}
-	}
-	rebased, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "HEAD")
+	rebased, err := apply(ctx, mb, tip, stepTree, stepHead, msg)
 	if err != nil {
 		return MergeResult{}, err
 	}
@@ -211,6 +209,40 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 		return MergeResult{}, err
 	}
 	return MergeResult{SHA: final}, nil
+}
+
+// squashRebase commits stepTree on mb and rebases that one commit onto tip.
+func (d *Dir) squashRebase(ctx context.Context, mb, tip, stepTree, _, msg string) (string, error) {
+	squash, err := d.r.Line(ctx, d.Path, "commit-tree", stepTree, "-p", mb, "-m", msg)
+	if err != nil {
+		return "", err
+	}
+	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", "--detach", squash); err != nil {
+		return "", err
+	}
+	if _, err := d.r.Run(ctx, d.Path, "rebase", "--quiet", tip); err != nil {
+		files, _ := d.r.Run(ctx, d.Path, "diff", "--name-only", "--diff-filter=U")
+		_, _ = d.r.Run(ctx, d.Path, "rebase", "--abort")
+		if _, ok := err.(*git.Error); !ok {
+			return "", err
+		}
+		return "", &ConflictError{Files: strings.Fields(files)}
+	}
+	return d.r.Line(ctx, d.Path, "rev-parse", "--verify", "HEAD")
+}
+
+// squashMergeTree commits the merge of tip and stepHead on tip, or returns tip
+// when the merge changes nothing.
+func (d *Dir) squashMergeTree(ctx context.Context, _, tip, _, stepHead, msg string) (string, error) {
+	tree, err := d.mergeTree(ctx, tip, stepHead)
+	if err != nil {
+		return "", err
+	}
+	tipTree, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", tip+"^{tree}")
+	if err != nil || tree == tipTree {
+		return tip, err
+	}
+	return d.r.Line(ctx, d.Path, "commit-tree", tree, "-p", tip, "-m", msg)
 }
 
 // withDefaultParent returns rebased, or a merge commit with the same tree and
