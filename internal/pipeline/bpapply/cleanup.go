@@ -18,6 +18,9 @@ type Cleaner interface {
 	PRClose(ctx context.Context, reqID string, number int) error
 	// RefDelete deletes the requirement's remote branch.
 	RefDelete(ctx context.Context, reqID, branch string) error
+	// SweepRefs removes the branches and refs a finished requirement left
+	// behind; a cancelled one keeps what is found nowhere else.
+	SweepRefs(ctx context.Context, reqID string, cancelled bool, pr int) error
 }
 
 // droppedReq is a dropped requirement with something left to clean.

@@ -13,6 +13,8 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/workspace/git"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
@@ -21,6 +23,7 @@ import (
 type remoteCleaner interface {
 	PRClose(ctx context.Context, call ops.Call, r ops.Repo, n int) error
 	RefDelete(ctx context.Context, call ops.Call, r ops.Repo, branch string) error
+	PRGet(ctx context.Context, call ops.Call, r ops.Repo, n int) (ops.PR, error)
 }
 
 // Cleaner is bpapply.Cleaner over the forge and the session
@@ -37,6 +40,10 @@ type Cleaner struct {
 	// CacheDir is the project's cache master: the venvs kept there for a
 	// requirement go with its session repo (D-592). Empty: none are removed.
 	CacheDir string
+	// Integ and Mirror are the project's integration directory and mirror, where
+	// the refs of a finished requirement are removed (D-670). Nil: none are.
+	Integ  *integrate.Dir
+	Mirror *session.Mirror
 }
 
 func (c Cleaner) call(reqID string) ops.Call {
@@ -94,4 +101,57 @@ func (c Cleaner) RefDelete(ctx context.Context, reqID, branch string) error {
 		return nil
 	}
 	return err
+}
+
+// SweepRefs removes what a finished requirement left behind (D-670): first its
+// remote branch when what that holds is merged, then its refs in the
+// integration directory (a cancelled one keeps unique content, DropRefs).
+func (c Cleaner) SweepRefs(ctx context.Context, reqID string, cancelled bool, pr int) error {
+	if c.Integ == nil || c.Mirror == nil {
+		return nil
+	}
+	if err := c.sweepRemote(ctx, reqID, cancelled, pr); err != nil {
+		return err
+	}
+	return c.Integ.DropRefs(ctx, reqID, cancelled, pr > 0)
+}
+
+// sweepRemote deletes foreman/<reqID> on the remote when its tip, asked of the
+// remote now, is on the target branch or is the head GitHub merged for the
+// requirement's pull request; a squash merge leaves only the latter. Commits
+// pushed afterwards fail both, so the branch stays. The mirror says which
+// branches to ask about, so a requirement without one costs no network.
+func (c Cleaner) sweepRemote(ctx context.Context, reqID string, cancelled bool, pr int) error {
+	branch, err := git.RequirementBranch(reqID)
+	if err != nil {
+		return err
+	}
+	if _, err := c.Mirror.BranchSHA(ctx, branch); err != nil {
+		return nil
+	}
+	tip, err := c.Mirror.RemoteHead(ctx, branch)
+	var ge *git.Error
+	if errors.As(err, &ge) && ge.ExitCode == 2 { // ls-remote --exit-code: no such branch
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	target, err := c.Mirror.TargetBranch(ctx)
+	if err != nil {
+		return err
+	}
+	onTarget, err := c.Integ.Contains(ctx, "refs/remotes/mirror/"+target, tip)
+	merged := err == nil && onTarget // a tip not fetched here counts as not shown
+	if !merged && !cancelled && pr > 0 {
+		p, err := c.Ops.PRGet(ctx, c.call(reqID), c.Repo, pr)
+		if err != nil {
+			return err
+		}
+		merged = p.Merged && p.Head.Ref == branch && p.Head.SHA == tip
+	}
+	if !merged {
+		return nil
+	}
+	return c.RefDelete(ctx, reqID, branch)
 }

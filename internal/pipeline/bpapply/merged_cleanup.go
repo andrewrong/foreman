@@ -7,6 +7,14 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
+// mergedDone holds for a requirement r whose pull requests are all merged and
+// that the state machine will do nothing more with (CleanMerged, SweepRefs).
+const mergedDone = `COALESCE(r.dropped_reason, '') = '' AND ((r.flow = 'legacy' AND r.status = 'submitted') OR (r.flow = 'blueprint' AND json_extract(r.bp, '$.state') = 'done')) AND r.hold = 'none' AND r.pending_run = 'none'
+  AND EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id)
+  AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged')
+  AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.req_id = r.id AND s.state NOT IN ('done', 'dropped'))
+  AND NOT EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.status IN ('pending', 'running', 'killing'))`
+
 // CleanMerged is the reconciler row "all pull requests merged and a session
 // repository left" (D-179): delete the session repository of a merged
 // requirement and mark it released. Nothing after the merge reads the
@@ -28,12 +36,8 @@ func CleanMerged(ctx context.Context, db *sqlite.DB, cleanerOf func(reqID string
 	var list []todo
 	err := db.Read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT r.id, r.session_repo FROM requirements r
-			WHERE COALESCE(r.dropped_reason, '') = '' AND ((r.flow = 'legacy' AND r.status = 'submitted') OR (r.flow = 'blueprint' AND json_extract(r.bp, '$.state') = 'done')) AND r.hold = 'none' AND r.pending_run = 'none'
-			  AND COALESCE(r.session_repo, '') <> '' AND r.session_repo_state IN ('active', 'releasing')
-			  AND EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id)
-			  AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged')
-			  AND NOT EXISTS (SELECT 1 FROM steps s WHERE s.req_id = r.id AND s.state NOT IN ('done', 'dropped'))
-			  AND NOT EXISTS (SELECT 1 FROM runs u WHERE u.req_id = r.id AND u.status IN ('pending', 'running', 'killing'))
+			WHERE COALESCE(r.session_repo, '') <> '' AND r.session_repo_state IN ('active', 'releasing')
+			  AND `+mergedDone+`
 			ORDER BY r.id`)
 		if err != nil {
 			return err

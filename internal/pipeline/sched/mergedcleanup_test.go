@@ -37,6 +37,8 @@ func (c *dirCleaner) RefDelete(context.Context, string, string) error {
 	return nil
 }
 
+func (c *dirCleaner) SweepRefs(context.Context, string, bool, int) error { return nil }
+
 // mergedEnv is a scheduler whose project cleans real directories under home;
 // every requirement has its session repository on disk, a merged pull request
 // and only finished steps.

@@ -658,6 +658,11 @@ tests:
 - {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255","D-658"]}
 - {"name":"test:drain-starts-no-new-check","covers":["D-533"]}
 - {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
+- {"name":"test:drop-refs-cancelled-keeps-unique","covers":["D-670"]}
+- {"name":"test:drop-refs-cancelled-pushed-pr","covers":["D-670"]}
+- {"name":"test:drop-refs-failure-retried","covers":["D-670"]}
+- {"name":"test:drop-refs-fetched-session-head","covers":["D-670"]}
+- {"name":"test:drop-refs-merged-requirement","covers":["D-670"]}
 - {"name":"test:e2e-base-red-no-round","covers":["D-449"]}
 - {"name":"test:e2e-binary-tracks-short-tmp","covers":["D-569"]}
 - {"name":"test:e2e-ci-fail-extra-round-reaches-coder","covers":["D-304"]}
@@ -1137,6 +1142,7 @@ tests:
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
+- {"name":"test:merged-requirement-leaves-no-branches","covers":["D-670"]}
 - {"name":"test:merges-since-counts-merges-after-the-last-doc-commit","covers":["D-143"]}
 - {"name":"test:mirror-backs-off-on-rate-limit-error","covers":["D-494"]}
 - {"name":"test:mirror-backs-off-when-rate-limit-is-low","covers":["D-494"]}
@@ -1917,6 +1923,9 @@ tests:
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
 - {"name":"test:supervise-crash-cap","covers":["D-479"]}
 - {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
+- {"name":"test:sweep-refs-finished-only","covers":["D-670"]}
+- {"name":"test:sweep-refs-remote-branch","covers":["D-670"]}
+- {"name":"test:sweep-refs-remote-retried","covers":["D-670"]}
 - {"name":"test:sweep-run-dirs-continues-past-remove-error","covers":["D-600"]}
 - {"name":"test:sync-now-audited","covers":["D-506"]}
 - {"name":"test:sync-now-rate-limit","covers":["D-506"]}
@@ -2259,9 +2268,11 @@ tests:
 - {"name":"test:workspace-sync-base-brings-main-into-session-repo","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-keeps-unmerged-session-commits","covers":["D-413"]}
 - {"name":"test:workspace-sync-base-reports-conflict","covers":["D-413"]}
+- {"name":"test:worktree-sweep-branch-target","covers":["D-670"]}
 - {"name":"test:worktree-sweep-config","covers":["D-450"]}
 - {"name":"test:worktree-sweep-daemon-off","covers":["D-450"]}
 - {"name":"test:worktree-sweep-daemon-tick","covers":["D-450"]}
+- {"name":"test:worktree-sweep-deletes-merged-agent-branches","covers":["D-670"]}
 - {"name":"test:worktree-sweep-dry-run","covers":["D-450"]}
 - {"name":"test:worktree-sweep-keeps-locked","covers":["D-450"]}
 - {"name":"test:worktree-sweep-keeps-recently-modified","covers":["D-450"]}

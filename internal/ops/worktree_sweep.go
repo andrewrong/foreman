@@ -24,7 +24,10 @@ type SweepOptions struct {
 	Leftovers string        // where patches of dirty worktrees go; default <main>/.local/worktree-leftovers
 	Idle      time.Duration // a worktree with a file modified more recently than this is live
 	Apply     bool          // false: only report
-	Clk       clock.Clock
+	// Target is what a branch must be merged into to be deleted (D-670); empty
+	// or unknown: the upstream of the main worktree's branch, else its HEAD.
+	Target string
+	Clk    clock.Clock
 }
 
 type sweepWorktree struct {
@@ -35,8 +38,8 @@ type sweepWorktree struct {
 // SweepWorktrees removes the stale checkouts of the repository's worktrees
 // under o.Under (D-450) and prints one line per candidate. Liveness is the lock
 // and file mtimes only: HEAD or merged state says nothing about a live agent.
-// Branches and commits are never touched; changes in a removed checkout are
-// first saved as a patch.
+// Changes in a removed checkout are first saved as a patch. Afterwards merged
+// agent and task branches no worktree holds are deleted (sweepBranches).
 func SweepWorktrees(ctx context.Context, o SweepOptions, out io.Writer) error {
 	main, list, err := listWorktrees(ctx, o.Repo)
 	if err != nil {
@@ -57,11 +60,12 @@ func SweepWorktrees(ctx context.Context, o SweepOptions, out io.Writer) error {
 		leftovers = filepath.Join(main, ".local", "worktree-leftovers")
 	}
 	cutoff := o.Clk.Now().Add(-o.Idle)
+	removable := map[string]bool{} // what a dry run would remove: its branch is free afterwards
 	for _, w := range list {
 		if w.path == main || !strings.HasPrefix(w.path, under+string(filepath.Separator)) {
 			continue
 		}
-		if err := sweepOne(ctx, o, main, leftovers, cutoff, w, out); err != nil {
+		if err := sweepOne(ctx, o, main, leftovers, cutoff, w, out, removable); err != nil {
 			fmt.Fprintf(out, "keep %s (error: %v)\n", w.path, err)
 		}
 	}
@@ -70,10 +74,10 @@ func SweepWorktrees(ctx context.Context, o SweepOptions, out io.Writer) error {
 			return err
 		}
 	}
-	return nil
+	return sweepBranches(ctx, o, main, cutoff, removable, out)
 }
 
-func sweepOne(ctx context.Context, o SweepOptions, main, leftovers string, cutoff time.Time, w sweepWorktree, out io.Writer) error {
+func sweepOne(ctx context.Context, o SweepOptions, main, leftovers string, cutoff time.Time, w sweepWorktree, out io.Writer, removable map[string]bool) error {
 	if w.locked {
 		fmt.Fprintf(out, "keep %s (locked)\n", w.path)
 		return nil
@@ -92,6 +96,7 @@ func sweepOne(ctx context.Context, o SweepOptions, main, leftovers string, cutof
 	}
 	dirty := strings.TrimSpace(status) != ""
 	if !o.Apply {
+		removable[w.path] = true
 		fmt.Fprintf(out, "would remove %s (%s)\n", w.path, map[bool]string{true: "dirty", false: "clean"}[dirty])
 		return nil
 	}

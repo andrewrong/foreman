@@ -132,6 +132,7 @@ type Scheduler struct {
 
 	mu     sync.Mutex
 	leases map[string]*gate.Lease // step id -> lease held while the step runs
+	tried  map[string]int         // requirement id -> rows.CleanUp's memory of its sweep (D-670)
 	procs  map[string]Proc        // run id -> session started by this process
 	checks map[string]*checkRun   // run id -> L0 run in flight in this process (checkrun.go); guarded by mu
 	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
@@ -181,7 +182,7 @@ func New(d Deps) (*Scheduler, error) {
 	for i, p := range list {
 		order[i] = p.Name
 	}
-	return &Scheduler{d: d, projects: byName, order: order, leases: map[string]*gate.Lease{}, procs: map[string]Proc{}, bp: func(context.Context) (bool, error) { return false, nil }}, nil
+	return &Scheduler{d: d, projects: byName, order: order, leases: map[string]*gate.Lease{}, tried: map[string]int{}, procs: map[string]Proc{}, bp: func(context.Context) (bool, error) { return false, nil }}, nil
 }
 
 // Tick does one scheduling round and reports whether any Transition was
@@ -219,7 +220,7 @@ func (s *Scheduler) Tick(ctx context.Context) (bool, error) {
 // by rows.CleanUp.
 // It never fails and is not held back by Halted: it only removes things.
 func (s *Scheduler) cleanup(ctx context.Context) (bool, error) {
-	return rows.CleanUp(ctx, s.d.DB, s.pj, s.logf, mergedCleanPerPass), nil
+	return rows.CleanUp(ctx, s.d.DB, s.pj, s.logf, s.tried, mergedCleanPerPass), nil
 }
 
 func (s *Scheduler) logf(format string, args ...any) {
@@ -320,7 +321,7 @@ func sortedStrings(in []string) []string {
 }
 
 // mergedCleanPerPass bounds the session repositories deleted per reconciler
-// pass for merged requirements (D-179): the first pass after a deployment may
+// pass for merged requirements (D-179), and the finished ones swept (D-670): the first pass after a deployment may
 // find dozens of ~4,000-file directories; the rest follow on the next passes.
 const mergedCleanPerPass = 8
 
