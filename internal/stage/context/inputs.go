@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/validate"
 )
 
 // InputRef is one real sample of external input the requirement window
@@ -15,9 +17,15 @@ type InputRef struct {
 	Name, Kind, Source, CapturedAt string
 	Sample, Unavailable            string
 	Path                           string
+	// Proven says the fake judge passed Sample (D-666); only then may the
+	// session copy the file into the repository.
+	Proven bool
 }
 
-var unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+var (
+	unsafeName = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+	fakeMark   = regexp.MustCompile(`(?i)\.fake`)
+)
 
 // InputPath is the file the i-th sample (0-based) is written to in runDir.
 func InputPath(runDir string, i int, name string) string {
@@ -33,6 +41,15 @@ func WithInputPaths(runDir string, in []InputRef) []InputRef {
 	out := make([]InputRef, len(in))
 	for i, r := range in {
 		r.Path = InputPath(runDir, i, r.Name)
+		if r.Proven {
+			name := r.Name
+			if ext := filepath.Ext(name); ext == ".json" || ext == ".jsonl" || ext == ".txt" {
+				name = strings.TrimSuffix(name, ext)
+			}
+			r.Path = InputPath(runDir, i, name) + ".fake." + validate.SampleFormat(r.Sample)
+		} else { // a plain name must not read as a faked one
+			r.Path = filepath.Join(filepath.Dir(r.Path), fakeMark.ReplaceAllString(filepath.Base(r.Path), "_fake"))
+		}
 		out[i] = r
 	}
 	return out
@@ -61,9 +78,9 @@ func inputSections(section func(string, ...string), in Input, reviewer bool) {
 	if len(in.Inputs) > 0 {
 		var lines []string
 		if reviewer {
-			lines = append(lines, "The requirement window captured these real samples of the external input the change consumes. Check that the tests parse or use them (a copy under testdata is fine). A test that only uses a fixture of another shape, invented by the coder, is a finding; so is an edge case visible in a sample (absent field, disabled entry, remaining versus used) that no test covers.")
+			lines = append(lines, "The requirement window captured these samples of the external input the change consumes. Check that the tests parse or use them: a copy under testdata is fine only for a sample marked faked, and a copy of one not proven fake is a blocking finding. A test that only uses a fixture of another shape, invented by the coder, is a finding; so is an edge case visible in a sample (absent field, disabled entry, remaining versus used) that no test covers.")
 		} else {
-			lines = append(lines, "The requirement window captured these real samples of the external input the change consumes. You run offline, so these files are all you have of the real format. Your tests must use them (copy the file into testdata and read it), not a fixture you invent. Cover every edge case visible in a sample: absent fields, disabled entries, remaining versus used. The files are not committed; copy what you need.")
+			lines = append(lines, "The requirement window captured these samples of the external input the change consumes. You run offline, so these files are all you have of the real format. Your tests must use them: copy a file marked faked into testdata and read it; for a file not proven fake write an invented fixture of the same shape. Cover every edge case visible in a sample: absent fields, disabled entries, remaining versus used. The files are not committed.")
 		}
 		for _, r := range in.Inputs {
 			head := fmt.Sprintf("- %s (%s)", r.Name, r.Kind)
@@ -75,6 +92,11 @@ func inputSections(section func(string, ...string), in Input, reviewer bool) {
 			}
 			if r.Sample != "" {
 				head += ": `" + r.Path + "`"
+				if r.Proven {
+					head += " (faked, may be copied unchanged to testdata)"
+				} else {
+					head += " (not proven fake: do not copy it or any value from it; write an invented fixture of the same shape)"
+				}
 			} else {
 				head += ": no sample, " + strings.TrimSpace(r.Unavailable) + ". Say in your work which format you assumed."
 			}

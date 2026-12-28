@@ -52,7 +52,7 @@ func briefInput(b sched.Brief) ctxmd.Input {
 	}
 	in.Assumptions = b.Assumptions
 	for _, i := range b.Inputs {
-		in.Inputs = append(in.Inputs, ctxmd.InputRef{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.Unavailable})
+		in.Inputs = append(in.Inputs, ctxmd.InputRef{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.Unavailable, Proven: i.Proven})
 	}
 	for _, d := range b.Design {
 		in.Design = append(in.Design, ctxmd.DesignRef{Name: d.Name, Note: d.Note, Src: d.Req})

@@ -15,7 +15,8 @@
       "kind": "cli",
       "source": "usagetool status --json",
       "captured_at": "2026-12-18T08:30:00Z",
-      "sample": "{\"plan\":\"pro\",\"windows\":[{\"name\":\"5h\",\"used\":42,\"limit\":100,\"resets_at\":\"2026-12-18T09:00:00Z\"},{\"name\":\"weekly\",\"disabled\":true}]}"
+      "keep": ["plan", "name"],
+      "sample": "{\"plan\":\"pro\",\"windows\":[{\"name\":\"session\",\"used\":2.49,\"limit\":732,\"resets_at\":\"2000-01-01T00:00:00Z\"},{\"name\":\"weekly\",\"disabled\":true}]}"
     },
     {
       "name": "usage-error",
@@ -35,7 +36,7 @@
       { "module": "internal/quota" }
     ],
     "change": [
-      "Add a parser for the usagetool status JSON in internal/quota; a window marked disabled is skipped, not shown as zero left."
+      "Add a parser for the usagetool status JSON in internal/quota; a window marked disabled is skipped, not shown as zero left. Rule (faked samples do not keep it): used is never negative, and remaining is limit minus used, zero when used is above limit."
     ],
     "outcome": [
       {

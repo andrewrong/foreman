@@ -269,6 +269,8 @@ type Input struct {
 	Sample            string `yaml:"sample,omitempty" json:"sample,omitempty"`
 	SampleUnavailable string `yaml:"sample_unavailable,omitempty" json:"sample_unavailable,omitempty"`
 	CapturedAt        string `yaml:"captured_at,omitempty" json:"captured_at,omitempty"`
+	// Keep names the JSON fields of Sample left unfaked (D-666).
+	Keep []string `yaml:"keep,omitempty" json:"keep,omitempty"`
 }
 
 // Sizing is the declared size facts of a draft. Large marks an estimate in the

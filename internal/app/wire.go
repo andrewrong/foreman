@@ -373,6 +373,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	localEnv := validate.L0Env(cfg.L0)
 	localEnv.TextCheck = draft.TextCheck(cfg.Home, cfg.Project)
 	localEnv.PrivacyCheck = draft.PrivacyCheck(cfg.Home, cfg.Project)
+	localEnv.SampleCheck = draft.SampleCheck(draft.HomeJudge(cfg.Home, cfg.Project))
 	localEnv.Workflows = func() (map[string]string, error) { return p.Mirror.WorkflowFiles(context.Background()) }
 	return p, sched.Project{
 		Name:         cfg.Project,

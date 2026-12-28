@@ -1,4 +1,4 @@
-// Package draft is `foreman draft check|submit` (D-372, D-420): the inbox's own
+// Package draft is `foreman draft check|submit|fake` (D-372, D-420, D-666): the inbox's own
 // judgement of a draft file, its acceptance commands on a clean checkout of the
 // base branch, and the delivery into the inbox. cmd/foreman only parses the
 // command line and supplies the home (D-469).
@@ -23,7 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-const draftUsage = "usage: foreman draft check <file>... | draft submit <file>"
+const draftUsage = "usage: foreman draft check <file>... | draft submit <file> | draft fake [--keep <field>]... [--jsonl] <file|->"
 
 // Run is `foreman draft check <file>...`, the inbox's own judgement of
 // each draft, read-only, so an agent can fix a draft before delivering it, and
@@ -33,6 +33,13 @@ const draftUsage = "usage: foreman draft check <file>... | draft submit <file>"
 // usage or file error. home is the foreman home ("" when there is none) and
 // acc the acceptance environment (D-420).
 func Run(home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer) int {
+	return run(HomeJudge, home, acc, args, stdout, stderr)
+}
+
+func run(judges func(home, project string) Judge, home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "fake" {
+		return fakeCommand(judges, home, os.Stdin, args[1:], stdout, stderr)
+	}
 	submit := len(args) == 2 && args[0] == "submit"
 	if !submit && (len(args) < 2 || args[0] != "check") {
 		fmt.Fprintln(stderr, draftUsage)
@@ -53,7 +60,7 @@ func Run(home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer)
 		raws[i] = raw
 	}
 	c := draftReport{out: stdout, home: home, acc: acc}
-	c.check, c.inbox, c.skipped = draftChecker(home)
+	c.check, c.inbox, c.skipped = draftChecker(judges, home)
 	if home != "" {
 		c.eff, _ = schema.Load(home) // unreadable config: the checker already said so, the wiring rule stays off
 	}
@@ -181,14 +188,14 @@ func projectNamed(reqID string, eff *schema.Effective) (string, schema.Project, 
 // draftChecker returns the inbox's check over what the home offers, read-only,
 // the Drafts that look for module overlaps (nil without a config; the inbox
 // only without a database) and the checks it had to skip.
-func draftChecker(home string) (func(context.Context, []byte) []string, *lifecycle.Drafts, []string) {
+func draftChecker(judges func(home, project string) Judge, home string) (func(context.Context, []byte) []string, *lifecycle.Drafts, []string) {
 	skip := "req_id prefix, req_id reuse, after and module overlap checks (FOREMAN_HOME is not set)"
 	if home == "" {
-		return bare(""), nil, []string{skip}
+		return bare(judges, ""), nil, []string{skip}
 	}
 	eff, err := schema.Load(home)
 	if err != nil {
-		return bare(home), nil, []string{"req_id prefix, req_id reuse, after and module overlap checks (config unreadable: " + firstLine(err.Error()) + ")"}
+		return bare(judges, home), nil, []string{"req_id prefix, req_id reuse, after and module overlap checks (config unreadable: " + firstLine(err.Error()) + ")"}
 	}
 	names := make([]string, 0, len(eff.Projects))
 	for n := range eff.Projects {
@@ -197,11 +204,11 @@ func draftChecker(home string) (func(context.Context, []byte) []string, *lifecyc
 	sort.Strings(names)
 	deps := lifecycle.Deps{Home: home, Names: func() []string { return names }, Resolve: lifecycle.ResolveIn(names),
 		L0Env: func(project string) validate.LocalEnv {
-			return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, project)}
+			return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, project), SampleCheck: SampleCheck(judges(home, project))}
 		}}
 	db, err := sqlite.OpenReadOnly(filepath.Join(home, "db"), migrate.Work)
 	if err != nil {
-		return prefixOnly(home, names), lifecycle.New(deps), []string{"req_id reuse, after and stored-requirement module overlap checks (database not readable: " + firstLine(err.Error()) + ")"}
+		return prefixOnly(judges, home, names), lifecycle.New(deps), []string{"req_id reuse, after and stored-requirement module overlap checks (database not readable: " + firstLine(err.Error()) + ")"}
 	}
 	deps.DB = db
 	dr := lifecycle.New(deps)
@@ -209,21 +216,22 @@ func draftChecker(home string) (func(context.Context, []byte) []string, *lifecyc
 }
 
 // bare is the check of the file alone, with the terms lists of home.
-func bare(home string) func(context.Context, []byte) []string {
+func bare(judges func(home, project string) Judge, home string) func(context.Context, []byte) []string {
 	return func(_ context.Context, raw []byte) []string {
 		d, err := validate.DecodeDraft(raw)
 		if err != nil {
 			return []string{err.Error()}
 		}
-		env := validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, model.ProjectOf(d.ReqID))}
+		project := model.ProjectOf(d.ReqID)
+		env := validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, project), SampleCheck: SampleCheck(judges(home, project))}
 		problems, _, _ := validate.DraftFor(d, env)
 		return problems
 	}
 }
 
 // prefixOnly adds the req_id prefix rule, which needs only the project names.
-func prefixOnly(home string, names []string) func(context.Context, []byte) []string {
-	check := bare(home)
+func prefixOnly(judges func(home, project string) Judge, home string, names []string) func(context.Context, []byte) []string {
+	check := bare(judges, home)
 	return func(ctx context.Context, raw []byte) []string {
 		problems := check(ctx, raw)
 		if d, err := validate.DecodeDraft(raw); err == nil {
@@ -248,6 +256,8 @@ func draftHint(problem string) string {
 		return "the acceptance command is not valid shell: fix the unbalanced quote, bracket or operator named in the message"
 	case strings.Contains(problem, "E-SPEC.input.private"):
 		return "capture the real shape, then replace every private value with an invented one before it goes into the draft (D-649)"
+	case strings.Contains(problem, fakeCode):
+		return fakeFix + "; a sample that is not JSON goes in sample_unavailable (real values must never enter a requirement; D-666)"
 	case strings.Contains(problem, "E-SPEC.input."):
 		return "give each inputs entry a real sample (at most 32 KiB each, 128 KiB in all), or sample_unavailable with the reason (skill: 外部输入要附真实样本)"
 	case strings.Contains(problem, "E-SPEC.design."):

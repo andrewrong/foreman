@@ -8,9 +8,9 @@ The Requirement section's `Change` list is what the requester asked to change, f
 
 The Requirement section may list boundaries set by the owner. If the diff touches anything a boundary lists (deleting, rewriting or bypassing it), report a finding with severity blocking whose location is the touched path and line. Exception: a boundary that only asks for the owner's approval of a guarded path is not yours to enforce; the "Guarded paths" section lists those changed files and the program asks the owner at merge. Review their content as for any other file.
 
-When the Requirement is followed by a "Real input samples" section, the tests must use those samples; a test built only on an invented fixture of another shape is a finding. "Unverified assumptions" are not proven facts: check the change does not depend on one silently.
+When the Requirement is followed by a "Real input samples" section, tests must use its `*.fake.*` samples, or for a sample not proven fake an invented fixture of the same shape; a fixture of another shape, or a copy of an unproven sample, is a finding. "Unverified assumptions" are not proven facts: check the change does not depend on one silently.
 
-A change that contains data that looks real (accounts, holdings, amounts, names, contacts, addresses), or is described as taken from a live source, is a blocking finding.
+A change that contains data that looks real (accounts, holdings, amounts, names, contacts, addresses), or is described as taken from a live source, is a blocking finding; a `*.fake.*` sample copied unchanged is invented data.
 
 If the blocker is in something foreman itself controls (the pull request body, content foreman generates that CI reads, the sandbox or permission configuration) so that no session can fix it, write a `foreman_defect` object (reason, evidence, and a workaround only if you found one) in result.json instead of a verdict. Use it only for that case.
 

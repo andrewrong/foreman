@@ -67,7 +67,7 @@ func draftFor(d model.Draft, env LocalEnv, split string) ([]string, model.Requir
 	problems = append(problems, textProblems(d, env)...)
 	problems = append(problems, ciNameProblems(d.Spec.Outcome, env)...)
 	problems = append(problems, remoteRefProblems(d.Spec.Outcome)...)
-	problems = append(problems, sampleProblems(d.Inputs)...)
+	problems = append(problems, sampleProblems(d.Inputs, env)...)
 	problems = append(problems, designProblems(d.Design)...)
 	req.Spec.Design = slices.Clone(d.Design)
 	req.Spec.Inputs, req.Spec.Assumptions = slices.Clone(d.Inputs), slices.Clone(d.Assumptions)

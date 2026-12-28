@@ -14,9 +14,7 @@ import (
 func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, role string) (Brief, error) {
 	in := Brief{Role: role, Constitution: s.d.Constitution, Goal: req.Spec.Goal, Boundaries: req.Spec.Boundaries, Change: req.Spec.Change, StepID: st.ID, StepGoal: st.Goal}
 	in.Assumptions = req.Spec.Assumptions
-	for _, i := range req.Spec.Inputs {
-		in.Inputs = append(in.Inputs, InputSample{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.SampleUnavailable})
-	}
+	in.Inputs = rows.InputSamples(req.Spec.Inputs, s.l0Env(s.nameOf(req.ID)).SampleCheck)
 	for _, d := range req.Spec.Design {
 		in.Design = append(in.Design, DesignFile{Req: req.ID, Name: d.Name(), Note: d.Note})
 	}

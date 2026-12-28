@@ -38,7 +38,7 @@ func writeDraft(t *testing.T, dir, name string, m map[string]any) string {
 func draftCheck(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errb bytes.Buffer
-	code := Run(os.Getenv("FOREMAN_HOME"), newAccFake(t).acc, append([]string{"check"}, args...), &out, &errb)
+	code := run(testJudge, os.Getenv("FOREMAN_HOME"), newAccFake(t).acc, append([]string{"check"}, args...), &out, &errb)
 	return code, out.String(), errb.String()
 }
 

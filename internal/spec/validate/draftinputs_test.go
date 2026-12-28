@@ -3,6 +3,7 @@ package validate
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,5 +102,51 @@ func TestDraftInputsReachSpec(t *testing.T) {
 	}
 	if len(req.Spec.Inputs) != 2 || req.Spec.Inputs[0].Sample == "" || req.Spec.Inputs[1].SampleUnavailable == "" || len(req.Spec.Assumptions) != 2 {
 		t.Errorf("spec lost the inputs: %+v", req.Spec)
+	}
+}
+
+// test:draft-sample-check-every-input (D-666): DraftFor hands every input that
+// has a sample to SampleCheck, bundle parts included, and reports its problems.
+func TestDraftSampleCheckEveryInput(t *testing.T) {
+	var got []string
+	env := LocalEnv{SampleCheck: func(field string, in model.Input) []string {
+		got = append(got, field+"="+in.Sample+"/"+strings.Join(in.Keep, ","))
+		return []string{field + ": E-SPEC.input.fake: refused"}
+	}}
+	inputs := []model.Input{{Name: "a", Kind: "cli", Sample: "s1", Keep: []string{"status"}},
+		{Name: "b", Kind: "cli", SampleUnavailable: "no login"}, {Name: "c", Kind: "log", Sample: "s3"}}
+	p, _, _ := DraftFor(model.Draft{Inputs: inputs}, env)
+	want := []string{"inputs[0].sample=s1/status", "inputs[2].sample=s3/"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("checked %q, want %q", got, want)
+	}
+	if !strings.Contains(strings.Join(p, "\n"), "inputs[2].sample: E-SPEC.input.fake") {
+		t.Errorf("problems lack the check's: %q", p)
+	}
+	got = nil
+	p, _, _ = DraftFor(model.Draft{Parts: []model.Draft{{Inputs: inputs[:1]}, {Inputs: inputs[2:]}}}, env)
+	if !slices.Equal(got, []string{want[0], "inputs[0].sample=s3/"}) {
+		t.Fatalf("parts: checked %q", got)
+	}
+	if !strings.Contains(strings.Join(p, "\n"), "部分 2：inputs[0].sample: E-SPEC.input.fake") {
+		t.Errorf("part problem not attributed: %q", p)
+	}
+}
+
+// test:sample-format-by-content (D-666): the format picks the judge and the
+// file extension.
+func TestSampleFormatByContent(t *testing.T) {
+	for sample, want := range map[string]string{
+		`{"a":1}`:                     "json",
+		"[\n {\"a\":1}\n]\n":          "json",
+		"{\"a\":1}\n{\"a\":2}\n\n":    "jsonl",
+		"1\n2\n":                      "txt",
+		"{\"a\":1}\nnot json\n":       "txt",
+		" id | total\n----+-------\n": "txt",
+		`{"a":`:                       "txt",
+	} {
+		if got := SampleFormat(sample); got != want {
+			t.Errorf("SampleFormat(%q) = %q, want %q", sample, got, want)
+		}
 	}
 }

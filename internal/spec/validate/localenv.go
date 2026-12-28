@@ -22,6 +22,9 @@ type LocalEnv struct {
 	// PrivacyCheck judges every text of the draft for private data (D-649);
 	// when set it replaces TextCheck. nil: not checked.
 	PrivacyCheck func([]DraftText) []string
+	// SampleCheck says why the sample of one input is not proven faked (D-666):
+	// its problems, none when it is. nil: not checked.
+	SampleCheck func(field string, in model.Input) []string
 }
 
 // DraftText is one string of a draft and the field that holds it.

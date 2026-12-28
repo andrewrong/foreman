@@ -1618,3 +1618,9 @@ decisions:
     enforced_by: "test:privacy-review-unreviewed-part；test:privacy-review-unreviewed-with-blocks-left"
     status: active
     # end D-667
+  - id: D-666
+    date: 2026-12-28
+    statement: "（任务 676；事因：窗口把生产真实值贴进 inputs[].sample，coder 原样拷进 testdata 进了公开仓库。补充 D-522 ①④ 与 D-649 ③，只在文本里引用，不修改它们，F8。）D-666：只有造假过的样本可以进需求。① inputs 增加可选 keep（不造假的 JSON 字段名）。② draft check、draft submit 与收件经同一校验，对每个带样本的 input（含包内各部分）判定：JSON、JSONL 用 privguard fake.Check（带全局与项目敏感词表）；其他文本在 privguard 能判文本（R-privguard-9）之前一律拒绝，改用 sample_unavailable 说明原因；kind 为 db 的纯文本拒绝（改为每行一个 JSON 对象）。拒绝码 E-SPEC.input.fake；只转述 *fake.Refusal 的字段路径或行号，其他错误只说类别；keep 里有样本中不存在的字段单独说明。sample_unavailable 不变，E-SPEC.input.private 照旧。判定只证明写法、不证明来源（三位以内有效数字的金额、保留字段里的单词会通过），样本必须用命令生成。已收下的需求不重新判定、不退回。③ 会话侧：通过判定的样本写为 NN-name.fake.json、.fake.jsonl、.fake.txt，可原样拷进 testdata；未通过的（本决定之前入库的）保留原名（名字里的 .fake 改写），context.md 写明未证明为假、不得拷贝、按同样结构自编夹具。④ 数字之间的不变量（求和、顺序、正负）造假后不保留，由需求写成规则。⑤ foreman draft fake [--keep f]... [--jsonl] <file|-> 生成样本，输出先过与 draft check 相同的判定才写出；--text 暂不可用。⑥ go.mod 的 privguard 固定到提交 152b4f6 的伪版本（D-663 只在文本里引用）。"
+    enforced_by: "test:draft-sample-check-every-input；test:sample-format-by-content；test:draft-sample-judged-by-format；test:draft-check-submit-inbox-refuse-unfaked-sample；test:draft-check-judges-samples-in-production；test:inbox-refuses-private-data-wired；test:context-marks-faked-samples；test:brief-marks-proven-samples；test:session-request-carries-proven-samples；test:draft-fake-output-passes-the-check；test:draft-fake-refuses-without-output；test:blueprint-inputs-reach-sessions；test:draft-fake-output-passes-privacy-gates"
+    status: active
+    # end D-666
