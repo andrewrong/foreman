@@ -109,3 +109,92 @@ func TestReviewMergeBackBaseBranchLocal(t *testing.T) {
 		t.Errorf("main in the re-cloned session repo is %s, want %s", got, newMain)
 	}
 }
+
+// crissCross builds the history of R-pi-agent-lab-102 (D-672): the first part is
+// merged back and the session re-cloned; during the next part main moves and is
+// merged twice with two different commits, into the requirement branch (the
+// sync before a coder round, D-413) and into the session branch (the coder,
+// D-154), so the two have two merge bases. It returns the requirement branch tip.
+func crissCross(t *testing.T, w *world) string {
+	t.Helper()
+	ctx := context.Background()
+	must := func(args ...string) {
+		t.Helper()
+		if _, err := w.git.Run(ctx, w.sess.Dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	part := func(body, note string) {
+		t.Helper()
+		w.commit("x.txt", body)
+		must("commit", "--amend", "-q", "-m", "coder x.txt\n\nPR-Body: "+note)
+	}
+	part("one\n", "part one")
+	if ev, err := Run(ctx, w.env, w.request(approve, true)); err != nil || ev.Name != model.EventReviewApprove {
+		t.Fatalf("first part: %+v err %v", ev, err)
+	}
+	part("one\nthree\n", "part three")
+	w.advanceMain("m.txt", "main\n")
+	if err := w.env.Mirror.Update(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.integ.SyncFromMirror(ctx); err != nil {
+		t.Fatal(err)
+	}
+	tip, err := w.integ.SyncBranch(ctx, "r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.integ.SessionDefault(ctx, w.sess.Dir); err != nil {
+		t.Fatal(err)
+	}
+	must("merge", "-q", "--no-ff", "-m", "merge main", integrate.DefaultRef)
+	w.commit("m.txt", "main, adjusted by the coder\n")
+	return tip
+}
+
+// test:review-merge-back-after-both-sides-merged-main (D-672): the merge-back
+// after the two merges of main applies only what the coder changed; a single one
+// of the two merge bases as the squash base conflicts on files that are not.
+func TestReviewMergeBackAfterBothSidesMergedMain(t *testing.T) {
+	w := newWorld(t)
+	tip := crissCross(t, w)
+	ev, err := Run(context.Background(), w.env, w.request(approve, true))
+	if err != nil || ev.Name != model.EventReviewApprove {
+		t.Fatalf("event %+v err %v", ev, err)
+	}
+	for file, want := range map[string]string{"x.txt": "one\nthree", "m.txt": "main, adjusted by the coder"} {
+		if got := w.mustLine(w.integ.Path, "show", ev.Head+":"+file); got != want {
+			t.Errorf("%s = %q, want %q", file, got, want)
+		}
+	}
+	if p := w.mustLine(w.integ.Path, "rev-parse", ev.Head+"^"); p != tip {
+		t.Errorf("squash parent %s, want the requirement branch tip %s", p, tip)
+	}
+	if msg := w.mustLine(w.integ.Path, "log", "-1", "--format=%B", ev.Head); !strings.Contains(msg, "PR-Body: part three") || strings.Contains(msg, "PR-Body: part one") {
+		t.Errorf("the squash carries the wrong PR-Body lines:\n%s", msg)
+	}
+}
+
+// test:review-merge-back-two-merge-bases-real-conflict (D-672): with the same two
+// merge bases, a change the requirement branch and the coder both made to one
+// line is still a conflict and nothing is merged.
+func TestReviewMergeBackTwoMergeBasesRealConflict(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	crissCross(t, w)
+	w.mustLine(w.integ.Path, "checkout", "-q", "--force", "foreman/r1") // SyncBranch moved only the ref
+	if err := os.WriteFile(filepath.Join(w.integ.Path, "x.txt"), []byte("one\nother\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seed := []string{"-c", "user.name=seed", "-c", "user.email=seed@users.noreply.example"}
+	w.mustLine(w.integ.Path, append(seed, "commit", "-q", "-a", "-m", "another step")...)
+	tip := w.mustLine(w.integ.Path, "rev-parse", "refs/heads/foreman/r1")
+	ev, err := Run(ctx, w.env, w.request(approve, true))
+	if err != nil || ev.Name != model.EventMergeBackConfl || ev.Detail != "real content conflict in: x.txt" {
+		t.Fatalf("event %+v err %v, want a conflict in x.txt only", ev, err)
+	}
+	if got := w.mustLine(w.integ.Path, "rev-parse", "refs/heads/foreman/r1"); got != tip {
+		t.Errorf("requirement branch moved to %s on a conflict", got)
+	}
+}
