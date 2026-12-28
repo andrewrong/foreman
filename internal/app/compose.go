@@ -9,11 +9,13 @@ import (
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/app/toolwire"
+	"github.com/andrewrong/foreman/internal/ops/privreview"
 	"github.com/andrewrong/foreman/internal/ops/window"
 	"github.com/andrewrong/foreman/internal/procid"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -79,6 +81,7 @@ type Config struct {
 	Deadlines                  schema.Deadlines     // deadlines.* (D-153)
 	Pipeline                   *schema.Pipeline     // pipeline.*; nil means the defaults (D-232)
 	WorktreeSweep              schema.WorktreeSweep // worktree_sweep.*: periodic stale worktree sweep; no repos = off (D-450)
+	PrivacyReview              schema.PrivacyReview // privacy_review.*: daily privacy review; no program = off (D-660)
 
 	Clock clock.Clock
 	// DockerExec runs docker for foreman prod log of a container service
@@ -307,6 +310,7 @@ type App struct {
 	ciQuiet     func() bool
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
+	Privacy     privreview.Daily
 	// the periodic default branch look (D-371); basePolled is owned by the one running it.
 	baseBusy   atomic.Bool
 	ghBusy     atomic.Bool  // the GitHub mirror pass (D-494) is running
@@ -453,13 +457,7 @@ func shortTmpRoot() string {
 // gates and owner-text checks match them exactly and refuse or mask them
 // whatever their shape (D-287). Empty values are left out; nothing prints them.
 func (c Config) OwnSecrets() []string {
-	var out []string
-	for _, v := range []string{c.GitHubToken, c.ModelToken} {
-		if v != "" {
-			out = append(out, v)
-		}
-	}
-	return out
+	return slices.DeleteFunc([]string{c.GitHubToken, c.ModelToken}, func(v string) bool { return v == "" })
 }
 
 // advisoryLogf is the Warn of a privacy gate: advisory findings go to the log

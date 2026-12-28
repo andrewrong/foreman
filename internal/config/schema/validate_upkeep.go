@@ -36,6 +36,22 @@ func (c *checker) sweep(w WorktreeSweep) {
 	}
 }
 
+// privacyReview checks the daily privacy review (D-660); an empty program is off.
+func (c *checker) privacyReview(p PrivacyReview) {
+	if t, err := time.Parse("15:04", p.At); err != nil || t.Format("15:04") != p.At {
+		c.bad("privacy_review.at", "%q is not a HH:MM time", p.At)
+	}
+	if p.Program == "" {
+		return
+	}
+	if !filepath.IsAbs(p.Program) {
+		c.bad("privacy_review.program", "must be an absolute path")
+	}
+	if !filepath.IsAbs(p.Home) {
+		c.bad("privacy_review.home", "must be an absolute path")
+	}
+}
+
 // dockerPrune checks the image prune interval (D-602).
 func (c *checker) dockerPrune(d DockerPrune) {
 	if v := d.Interval.D(); v < time.Hour || v > 90*24*time.Hour {

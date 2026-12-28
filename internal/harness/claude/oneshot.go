@@ -17,6 +17,8 @@ type OneshotSpec struct {
 	Model  string
 	System string
 	Prompt string // fed on stdin
+	// NoSession keeps the CLI from saving a transcript of the call (D-660).
+	NoSession bool
 }
 
 // OneshotResult is the reply text and what it cost.
@@ -45,6 +47,9 @@ func (c Consult) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, err
 	}
 	args := []string{"-p", "--model", s.Model, "--setting-sources", "", "--strict-mcp-config",
 		"--disable-slash-commands", "--tools", "", "--output-format", "json"}
+	if s.NoSession {
+		args = append(args, "--no-session-persistence")
+	}
 	if s.System != "" {
 		args = append(args, "--system-prompt", s.System)
 	}

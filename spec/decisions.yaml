@@ -1579,3 +1579,9 @@ decisions:
     enforced_by: "test:lint-warm-uses-each-projects-l0；test:warm-builds-go-tools；test:warm-logs-failed-step"
     status: active
     # end D-659
+  - id: D-660
+    date: 2026-12-28
+    statement: "（任务 672；owner 批准范围：Haiku 每天检查一次当天给 foreman 与 privguard 加的内容，只提醒，不挡推送。）D-660：foremand 每天到 privacy_review.at（默认 09:30，本地时间）后跑一次公开仓库隐私复查，privacy_review.program 不配置即关闭；不挡任何推送、合并或部署，不新增 Telegram 消息类别（D-290），不用 launchd。① 仓库只在 privguard 自己的登记里写一次，只复查 visibility=public 且 review 未关的；privguard 里还没有该仓库的复查起点时记为失败、不运行（避免把整个工作树发给模型）。② 模型命令是 foreman privacy-ask（privguard 的 [review] command）：标准输入是提示词，经 internal/harness 做一次无工具、不保存会话的调用（claude-haiku-5-5），只去掉代码围栏后输出裸 JSON，其余一律出错；只记录每次调用费用，不记录提示词与回答。③ 复查在 tick 之外单飞运行；模型失败或未读完（privguard 退出码 3、4）当天隔一小时重试，最多 3 次，之后记失败；状态存 global.db 的 meta，每读完一个仓库就保存，重启不重跑也不丢已发现项；守护进程停止或超过单次 1 小时时限时按进程组结束 privguard 及其子进程，正在读的仓库在当天记为“复查被中断”，不显示为干净；重试之间从登记中移除的仓库保留此前的失败。④ 结果进 foreman status 的“隐私复查”段（时间、仓库、发现数、费用或失败原因）；有发现、有读不全的文件或最终失败时留一条 note，只含仓库、文件:行与类别，不含匹配到的文字。失败或没跑成不显示为干净；失败原因只用固定文字（登记有误时加行号），不带路径与配置内容。已知限制：这些调用不经过守护进程的配额闸门与熔断；出错或被结束的调用不计入费用；历史被改写时 privguard 会重读整棵树，一次读不完则之后记为“尚无起点”（不显示为干净）；未 dismiss 的发现每天重复提醒。"
+    enforced_by: "test:privacy-review-daily-loop；test:privacy-review-runs-once-a-day；test:privacy-review-findings-noted；test:privacy-review-retries-then-fails；test:privacy-review-retry-recovers；test:privacy-review-errors-are-not-clean；test:privacy-review-needs-a-starting-point；test:privacy-review-no-repositories-is-not-clean；test:privacy-review-off-without-program；test:privacy-review-config；test:privacy-ask-command；test:privacy-ask-answers-bare-json；test:privacy-ask-refuses-anything-else；test:privacy-review-stop-keeps-what-was-read；test:privacy-review-attempt-limit-is-interrupted；test:privacy-review-removed-repository-stays-failed；test:privacy-review-failure-carries-no-path-or-config-text"
+    status: active
+    # end D-660
