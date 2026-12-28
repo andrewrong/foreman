@@ -27,6 +27,7 @@ func TestSquashMergeBack(t *testing.T) {
 	w.fetchStep("step/s3", "s3")
 	w.fetchStep("step/s4", "s4")
 	baseSHA := w.integLine("rev-parse", "refs/remotes/mirror/main")
+	untouched := w.integLine("status", "--porcelain") // a merge-back checks nothing out
 
 	// s1: two commits become one commit on top of the base, with a Step-Id trailer.
 	res1, err := w.merge("s1", ref("s1"))
@@ -86,8 +87,8 @@ func TestSquashMergeBack(t *testing.T) {
 	if got := w.integLine("rev-parse", "refs/heads/"+base); got != res3.SHA {
 		t.Fatalf("branch moved on conflict: %s", got)
 	}
-	if st := w.integLine("status", "--porcelain"); st != "" {
-		t.Fatalf("integration dir dirty after conflict:\n%s", st)
+	if st := w.integLine("status", "--porcelain"); st != untouched {
+		t.Fatalf("integration dir changed by the merges:\n%s", st)
 	}
 
 	// A step that adds nothing is reported Empty and does not move the branch.
@@ -192,6 +193,7 @@ func TestSquashMergeBackKeepsTrailerOnlyStep(t *testing.T) {
 	w := newWorld(t, "main")
 	base := w.sess.Branch
 	ref := StepRefPrefix + "steps/s1"
+	untouched := w.integLine("status", "--porcelain")
 
 	w.commitOnBranch("step/s1", base, map[string]string{"one.txt": "1\n"}, "s1 work\n\nPR-Body: Contracts: additions only")
 	w.fetchStep("step/s1", "s1")
@@ -219,8 +221,8 @@ func TestSquashMergeBackKeepsTrailerOnlyStep(t *testing.T) {
 		!strings.Contains(msg, "Step-Head: "+repairHead) {
 		t.Fatalf("message lacks trailers: %q", msg)
 	}
-	if st := w.integLine("status", "--porcelain"); st != "" {
-		t.Fatalf("integration dir dirty:\n%s", st)
+	if st := w.integLine("status", "--porcelain"); st != untouched {
+		t.Fatalf("integration dir changed:\n%s", st)
 	}
 	lines, err := w.integ.PRBodyLines(context.Background(), "r1")
 	if err != nil || len(lines) != 2 || lines[1] != "Contracts: unchanged" {

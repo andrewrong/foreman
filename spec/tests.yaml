@@ -1135,8 +1135,16 @@ tests:
 - {"name":"test:main-window-shows-open-notes","covers":["D-378"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
+- {"name":"test:merge-back-default-content-after-record-is-conflict","covers":["D-675"]}
 - {"name":"test:merge-back-keeps-default-merge","covers":["D-197"]}
+- {"name":"test:merge-back-leaves-the-worktree-alone","covers":["D-675"]}
+- {"name":"test:merge-back-newest-record-rewritten-is-conflict","covers":["D-675"]}
+- {"name":"test:merge-back-raw-session-removals-leave-the-branch","covers":["D-675"]}
+- {"name":"test:merge-back-record-covers-two-merge-bases","covers":["D-675"]}
+- {"name":"test:merge-back-record-outside-two-merge-bases-is-conflict","covers":["D-675"]}
+- {"name":"test:merge-back-recorded-head-gone","covers":["D-675"]}
 - {"name":"test:merge-back-refuses-head-off-requirement-branch","covers":["D-668"]}
+- {"name":"test:merge-back-rewritten-part-is-conflict","covers":["D-675"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
 - {"name":"test:merge-gate-wait-reason","covers":["D-358"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}

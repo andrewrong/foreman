@@ -26,7 +26,7 @@ func (d *Dir) MergeBaseInto(ctx context.Context, head, label string) (string, er
 	if err != nil {
 		return "", err
 	}
-	tree, err := d.mergeTree(ctx, head, base)
+	tree, err := d.mergeTree(ctx, "", head, base)
 	if err != nil {
 		return "", err
 	}
@@ -35,11 +35,16 @@ func (d *Dir) MergeBaseInto(ctx context.Context, head, label string) (string, er
 }
 
 // mergeTree is the tree of merging commits a and b with git's own strategy,
-// which builds a virtual base when they have several merge bases. It touches
+// from base, or with an empty base from git's own choice (a virtual base when
+// they have several merge bases). It touches
 // neither the working tree nor any ref. A real content conflict is a
 // *ConflictError naming the files.
-func (d *Dir) mergeTree(ctx context.Context, a, b string) (string, error) {
-	out, err := d.r.Run(ctx, d.Path, "merge-tree", "--write-tree", "--name-only", "--no-messages", a, b)
+func (d *Dir) mergeTree(ctx context.Context, base, a, b string) (string, error) {
+	args := []string{"merge-tree", "--write-tree", "--name-only", "--no-messages"}
+	if base != "" {
+		args = append(args, "--merge-base="+base)
+	}
+	out, err := d.r.Run(ctx, d.Path, append(args, a, b)...)
 	var ge *git.Error
 	switch {
 	case errors.As(err, &ge) && ge.ExitCode == 1: // conflicts: the tree id, then the conflicted paths

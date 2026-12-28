@@ -13,39 +13,56 @@ import (
 
 var stepHeadRE = regexp.MustCompile(`(?m)^Step-Head: ([0-9a-f]{40})$`)
 
-// lastMergedHead returns the newest session head recorded on the requirement
-// branch (Step-Head trailer) that is an ancestor of stepRef, "" if none. The
-// default branch's history is excluded: the requirement branch has it as a
-// second parent (withDefaultParent, sync merges), and a commit there that
-// carries a Step-Head line is not a step of this requirement (D-197).
-func (d *Dir) lastMergedHead(ctx context.Context, reqRef, stepRef string) (string, error) {
-	args := []string{"log", "--format=%B%x00", "-E", "--grep=^Step-Head: [0-9a-f]{40}$", reqRef}
+// merged is a part already on the requirement branch: the squash commit and the
+// session head it was made from (its Step-Head trailer).
+type merged struct{ commit, head string }
+
+// mergedParts lists the parts on reqRef, newest first. The default branch's
+// history is excluded: the requirement branch has it as a second parent
+// (withDefaultParent, sync merges), and a commit there that carries a
+// Step-Head line is not a step of this requirement (D-197).
+func (d *Dir) mergedParts(ctx context.Context, reqRef string) ([]merged, error) {
+	args := []string{"log", "--topo-order", "--format=%H%n%B%x00", "-E", "--grep=^Step-Head: [0-9a-f]{40}$", reqRef}
 	if _, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "--quiet", d.mirrorBase()); err == nil {
 		args = append(args, "^"+d.mirrorBase())
 	}
 	out, err := d.r.Run(ctx, d.Path, args...)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	for _, m := range stepHeadRE.FindAllStringSubmatch(out, -1) {
-		if _, err := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", m[1], stepRef); err == nil {
-			return m[1], nil
+	var parts []merged
+	for _, rec := range strings.Split(out, "\x00") {
+		sha, body, _ := strings.Cut(strings.TrimSpace(rec), "\n")
+		if m := stepHeadRE.FindStringSubmatch(body); m != nil {
+			parts = append(parts, merged{sha, m[1]})
 		}
 	}
-	return "", nil
+	return parts, nil
 }
 
-// stepBase is where the squash of stepRef starts: the newest session head an
-// earlier step recorded, else the merge base with the requirement branch.
+// isAncestor reports whether a is b or an ancestor of it; false also when a is
+// no longer in the repository.
+func (d *Dir) isAncestor(ctx context.Context, a, b string) bool {
+	_, err := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", a, b)
+	return err == nil
+}
+
+// stepBase is where the step's own commits start: the newest session head an
+// earlier step recorded that stepRef contains, else the merge base with the
+// requirement branch.
 func (d *Dir) stepBase(ctx context.Context, reqRef, stepRef string) (string, error) {
 	mb, err := d.r.Line(ctx, d.Path, "merge-base", reqRef, stepRef)
 	if err != nil {
 		return "", fmt.Errorf("integrate: no merge base between %s and %s: %w", reqRef, stepRef, err)
 	}
-	if prev, err := d.lastMergedHead(ctx, reqRef, stepRef); err != nil {
+	parts, err := d.mergedParts(ctx, reqRef)
+	if err != nil {
 		return "", err
-	} else if prev != "" {
-		mb = prev
+	}
+	for _, p := range parts {
+		if d.isAncestor(ctx, p.head, stepRef) {
+			return p.head, nil
+		}
 	}
 	return mb, nil
 }
@@ -74,8 +91,9 @@ func (d *Dir) StepBase(ctx context.Context, reqID, stepRef string) (string, erro
 // ErrMergeConflict is wrapped by *ConflictError.
 var ErrMergeConflict = errors.New("integrate: merge-back conflict")
 
-// ConflictError reports the files that conflicted while rebasing the squashed
-// step onto the requirement branch. The rebase is aborted before returning.
+// ConflictError reports the files a merge conflicted in, or, when the histories
+// do not say what to merge from (D-675), the files the two sides differ in.
+// Nothing has been moved.
 type ConflictError struct{ Files []string }
 
 func (e *ConflictError) Error() string {
@@ -98,20 +116,14 @@ type MergeResult struct {
 	Empty         bool   // the step introduced nothing; branch unchanged
 }
 
-// SquashMergeBack squashes the step's commits into one commit, rebases it onto
-// the requirement branch and fast-forwards the branch (state-machine S42
-// note). It is idempotent on the Step-Id and Step-Head trailers together: the
-// same step at the same session head is a no-op, a newer head of the same
-// step (a repair round after the review) is merged as a further commit (D-293).
-//
-// The squash starts where the session branch was when an earlier step of the
-// requirement was merged back: that step's session head is recorded in a
-// Step-Head trailer, and the newest recorded head that is an ancestor of this
-// step's head is the parent of the squash. Without it the session branch's
-// whole history since the merge base would be squashed again and collide with
-// the already merged earlier steps (add/add on every file they created).
-// With no earlier step the parent is the merge-base with the requirement
-// branch.
+// SquashMergeBack merges the requirement branch and the step's head with git
+// merge-tree and commits the resulting tree on the branch tip as one commit
+// (state-machine S42 note, D-675); nothing is checked out. It is idempotent on
+// the Step-Id and Step-Head trailers together: the same step at the same
+// session head is a no-op, a newer head of the same step (a repair round after
+// the review) is merged as a further commit (D-293). The merge base is git's
+// own except when the session kept its commits after a part was squashed onto
+// the branch (see recordedBase).
 func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, error) {
 	branch, err := git.RequirementBranch(s.ReqID)
 	if err != nil {
@@ -148,33 +160,39 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	} else if prev != "" {
 		return MergeResult{SHA: tip, AlreadyMerged: true}, nil
 	}
-	mb, err := d.stepBase(ctx, reqRef, s.StepRef)
+	rec, err := d.recordedBase(ctx, tip, stepHead)
 	if err != nil {
 		return MergeResult{}, err
+	}
+	// from is where the step's own commits start (for the PR-Body trailers),
+	// base what its tree is compared against.
+	from, base := tip, rec
+	if rec != "" {
+		from = rec
+	} else if base, err = d.r.Line(ctx, d.Path, "merge-base", tip, stepHead); err != nil {
+		return MergeResult{}, fmt.Errorf("integrate: no merge base between %s and %s: %w", reqRef, s.StepRef, err)
 	}
 	stepTree, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", s.StepRef+"^{tree}")
 	if err != nil {
 		return MergeResult{}, err
 	}
-	mbTree, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", mb+"^{tree}")
+	baseTree, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", base+"^{tree}")
 	if err != nil {
 		return MergeResult{}, err
 	}
-	if stepTree == mbTree {
-		return d.trailerOnlyMerge(ctx, s, branch, tip, mb, stepHead)
+	if stepTree == baseTree {
+		return d.trailerOnlyMerge(ctx, s, branch, tip, base, stepHead)
 	}
-	// The default branch merged into the requirement branch and into the session
-	// branch by two different commits leaves two merge bases. A squash has one
-	// parent, and either base alone conflicts on what the other one brought in,
-	// so git merges the two heads itself (D-672). A recorded Step-Head is never
-	// among them: the squash left it out of the requirement branch.
-	bases, err := d.r.Run(ctx, d.Path, "merge-base", "--all", tip, stepHead)
+	tree, err := d.mergeTree(ctx, rec, tip, stepHead)
 	if err != nil {
 		return MergeResult{}, err
 	}
-	from, apply := mb, d.squashRebase
-	if all := strings.Fields(bases); len(all) > 1 && slices.Contains(all, mb) {
-		from, apply = tip, d.squashMergeTree
+	tipTree, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", tip+"^{tree}")
+	if err != nil {
+		return MergeResult{}, err
+	}
+	if tree == tipTree {
+		return MergeResult{SHA: tip, Empty: true}, nil
 	}
 	// The squash drops the coder's commit messages; the PR-Body trailers (D-137)
 	// are carried over so that PRBodyLines can read them from the branch.
@@ -182,67 +200,93 @@ func (d *Dir) SquashMergeBack(ctx context.Context, s MergeSpec) (MergeResult, er
 	if err != nil {
 		return MergeResult{}, err
 	}
-	msg := s.Subject + "\n\nStep-Head: " + stepHead + "\nStep-Id: " + s.StepID
-	for _, l := range carried {
-		msg += "\n" + PRBodyKey + ": " + l
-	}
-	rebased, err := apply(ctx, mb, tip, stepTree, stepHead, msg)
+	squash, err := d.r.Line(ctx, d.Path, "commit-tree", tree, "-p", tip, "-m", stepMessage(s, stepHead, carried))
 	if err != nil {
 		return MergeResult{}, err
-	}
-	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", branch); err != nil {
-		return MergeResult{}, err
-	}
-	if rebased == tip {
-		return MergeResult{SHA: tip, Empty: true}, nil
 	}
 	// A step whose head contains the default branch (the coder merged it to
 	// resolve a conflict, D-197) must leave the requirement branch containing
 	// it too: the squash has dropped the merge, and without the default tip as
 	// a parent the push-time sync would merge the same change again and meet
 	// the same conflict.
-	final, err := d.withDefaultParent(ctx, s.StepID, stepHead, rebased)
+	final, err := d.withDefaultParent(ctx, s.StepID, stepHead, squash)
 	if err != nil {
 		return MergeResult{}, err
 	}
-	if _, err := d.r.Run(ctx, d.Path, "merge", "--quiet", "--ff-only", final); err != nil {
-		return MergeResult{}, err
-	}
-	return MergeResult{SHA: final}, nil
+	return d.advance(ctx, reqRef, tip, final)
 }
 
-// squashRebase commits stepTree on mb and rebases that one commit onto tip.
-func (d *Dir) squashRebase(ctx context.Context, mb, tip, stepTree, _, msg string) (string, error) {
-	squash, err := d.r.Line(ctx, d.Path, "commit-tree", stepTree, "-p", mb, "-m", msg)
+func stepMessage(s MergeSpec, stepHead string, carried []string) string {
+	msg := s.Subject + "\n\nStep-Head: " + stepHead + "\nStep-Id: " + s.StepID
+	for _, l := range carried {
+		msg += "\n" + PRBodyKey + ": " + l
+	}
+	return msg
+}
+
+// advance moves the requirement branch from tip to commit, which descends from it.
+func (d *Dir) advance(ctx context.Context, reqRef, tip, commit string) (MergeResult, error) {
+	if _, err := d.r.Run(ctx, d.Path, "update-ref", reqRef, commit, tip); err != nil {
+		return MergeResult{}, err
+	}
+	return MergeResult{SHA: commit}, nil
+}
+
+// recordedBase is the merge base to force on the merge of tip and stepHead, ""
+// for git's own (D-675).
+//
+// git's own is right when stepHead contains the newest squash on the branch, as
+// a session re-cloned after a merge-back does, or has nothing to do with any
+// recorded part. A session that kept its own commits shares no history with the
+// squash, so git would pick an older base and keep what the session has removed
+// since: the merge then starts at the newest recorded Step-Head. When the
+// histories do not say what to start from, it is a *ConflictError instead of a
+// guess: a head carrying a rewritten copy of a merged part, only an older
+// record left, or content shared by both sides that the record lacks.
+func (d *Dir) recordedBase(ctx context.Context, tip, stepHead string) (string, error) {
+	parts, err := d.mergedParts(ctx, tip)
+	if err != nil || len(parts) == 0 || d.isAncestor(ctx, parts[0].commit, stepHead) {
+		return "", err
+	}
+	own, err := d.mergedParts(ctx, tip+".."+stepHead)
 	if err != nil {
 		return "", err
 	}
-	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", "--detach", squash); err != nil {
-		return "", err
-	}
-	if _, err := d.r.Run(ctx, d.Path, "rebase", "--quiet", tip); err != nil {
-		files, _ := d.r.Run(ctx, d.Path, "diff", "--name-only", "--diff-filter=U")
-		_, _ = d.r.Run(ctx, d.Path, "rebase", "--abort")
-		if _, ok := err.(*git.Error); !ok {
-			return "", err
+	for _, c := range own {
+		if slices.ContainsFunc(parts, func(p merged) bool { return p.head == c.head }) {
+			return "", d.ambiguous(ctx, tip, stepHead)
 		}
-		return "", &ConflictError{Files: strings.Fields(files)}
 	}
-	return d.r.Line(ctx, d.Path, "rev-parse", "--verify", "HEAD")
-}
-
-// squashMergeTree commits the merge of tip and stepHead on tip, or returns tip
-// when the merge changes nothing.
-func (d *Dir) squashMergeTree(ctx context.Context, _, tip, _, stepHead, msg string) (string, error) {
-	tree, err := d.mergeTree(ctx, tip, stepHead)
+	i := slices.IndexFunc(parts, func(p merged) bool { return d.isAncestor(ctx, p.head, stepHead) })
+	switch {
+	case i < 0:
+		return "", nil
+	case parts[i].head != parts[0].head:
+		return "", d.ambiguous(ctx, tip, stepHead)
+	}
+	rec := parts[i].head
+	if d.isAncestor(ctx, rec, tip) {
+		return "", nil
+	}
+	bases, err := d.r.Run(ctx, d.Path, "merge-base", "--all", tip, stepHead)
 	if err != nil {
 		return "", err
 	}
-	tipTree, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", tip+"^{tree}")
-	if err != nil || tree == tipTree {
-		return tip, err
+	for _, b := range strings.Fields(bases) {
+		if !d.isAncestor(ctx, b, rec) {
+			return "", d.ambiguous(ctx, tip, stepHead)
+		}
 	}
-	return d.r.Line(ctx, d.Path, "commit-tree", tree, "-p", tip, "-m", msg)
+	return rec, nil
+}
+
+// ambiguous is the conflict for histories that do not say what to merge from.
+func (d *Dir) ambiguous(ctx context.Context, tip, stepHead string) error {
+	out, err := d.r.Run(ctx, d.Path, "diff", "--name-only", "--no-renames", tip, stepHead)
+	if err != nil {
+		return err
+	}
+	return &ConflictError{Files: strings.Fields(out)}
 }
 
 // withDefaultParent returns rebased, or a merge commit with the same tree and
@@ -281,19 +325,9 @@ func (d *Dir) trailerOnlyMerge(ctx context.Context, s MergeSpec, branch, tip, mb
 	if len(have) >= len(carried) && slices.Equal(have[len(have)-len(carried):], carried) {
 		return MergeResult{SHA: tip, Empty: true}, nil
 	}
-	msg := s.Subject + "\n\nStep-Head: " + stepHead + "\nStep-Id: " + s.StepID
-	for _, l := range carried {
-		msg += "\n" + PRBodyKey + ": " + l
-	}
-	commit, err := d.r.Line(ctx, d.Path, "commit-tree", tip+"^{tree}", "-p", tip, "-m", msg)
+	commit, err := d.r.Line(ctx, d.Path, "commit-tree", tip+"^{tree}", "-p", tip, "-m", stepMessage(s, stepHead, carried))
 	if err != nil {
 		return MergeResult{}, err
 	}
-	if _, err := d.r.Run(ctx, d.Path, "checkout", "--quiet", "--force", branch); err != nil {
-		return MergeResult{}, err
-	}
-	if _, err := d.r.Run(ctx, d.Path, "merge", "--quiet", "--ff-only", commit); err != nil {
-		return MergeResult{}, err
-	}
-	return MergeResult{SHA: commit}, nil
+	return d.advance(ctx, "refs/heads/"+branch, tip, commit)
 }
