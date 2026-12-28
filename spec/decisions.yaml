@@ -1642,3 +1642,10 @@ decisions:
     enforced_by: "test:review-merge-back-after-both-sides-merged-main；test:review-merge-back-two-merge-bases-real-conflict"
     status: active
     # end D-672
+  - id: D-670
+    date: 2026-12-28
+    amends: D-450
+    statement: "（任务 680；owner 要求 foreman 用完的分支自动清掉。补充 D-179、D-094 ②、D-598，只在文本里引用，不修改它们，F8。）D-670：① 结束的需求由 reconciler 清扫：合并且完成（D-179 的同一条件），或已放弃且没有开着的 pull request、没有存活的 Run；每次 tick 至多 8 个，做过的只记在内存里（重启后再看一遍，没东西就什么也不做），失败的排在没试过的后面重试。② integrate 里删该需求的 refs/heads/foreman/<id>、refs/remotes/origin/foreman/<id>、refs/foreman/{remote,steps,sync,head}。合并的全删。放弃的只留别处找不到的内容：把某个 ref 合进目标分支、或合进已推到它 pull request 的提交（GitHub 以 refs/pull/N/head 保存）、或（其余 ref）合进保留下来的需求分支，结果树不变就删，有冲突算找不到。③ 远端分支只处理 mirror 里列出的 foreman/<本库结束需求 id>：以 ls-remote 当场的提交为准，它已在目标分支上，或正是 GitHub 合并的那个 PR head，才删；合并后又推过的、放弃且有独有内容的、其他名字的分支一律不动。补上合并步骤删除失败后不再重试的缺口。④ worktree sweep（含 ship 收尾）在移除工作树后删除已完全并入目标分支的 worktree-agent-* 与 task/* 本地分支：目标是 ship 的 origin/<dev>，手工运行时是主工作树分支的上游；被任何工作树占用的、reflog 在 --idle 之内动过的（刚切出、还没提交的分支看起来也像已并入）、没有 reflog 的都保留；没并入的只列出。修订 D-450 的「分支与提交一律不动」。"
+    enforced_by: "test:drop-refs-merged-requirement；test:drop-refs-cancelled-keeps-unique；test:drop-refs-cancelled-pushed-pr；test:drop-refs-failure-retried；test:drop-refs-fetched-session-head；test:sweep-refs-remote-branch；test:sweep-refs-remote-retried；test:sweep-refs-finished-only；test:merged-requirement-leaves-no-branches；test:worktree-sweep-deletes-merged-agent-branches；test:worktree-sweep-branch-target"
+    status: active
+    # end D-670

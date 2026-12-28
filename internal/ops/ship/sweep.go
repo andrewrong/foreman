@@ -28,7 +28,7 @@ func (s *Ship) sweepWorktrees(ctx context.Context) {
 		run = ops.SweepWorktrees
 	}
 	var buf bytes.Buffer
-	err := run(ctx, ops.SweepOptions{Repo: s.Git.Dir, Idle: defaultSweepIdle, Apply: true, Clk: s.Clock}, &buf)
+	err := run(ctx, ops.SweepOptions{Repo: s.Git.Dir, Target: "origin/" + s.Dev, Idle: defaultSweepIdle, Apply: true, Clk: s.Clock}, &buf)
 	s.sayRemoved(buf.String())
 	if err != nil {
 		s.say("worktree sweep failed: %v", err)
@@ -53,7 +53,7 @@ func (s *Ship) sweepCommand(ctx context.Context) {
 
 func (s *Ship) sayRemoved(out string) {
 	for _, l := range lines(out) {
-		if strings.HasPrefix(l, "removed ") {
+		if strings.HasPrefix(l, "removed ") || strings.HasPrefix(l, "deleted branch ") {
 			s.say("%s", l)
 		}
 	}

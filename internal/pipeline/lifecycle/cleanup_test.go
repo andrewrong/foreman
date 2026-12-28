@@ -32,6 +32,8 @@ func (c *recCleaner) PRClose(_ context.Context, reqID string, n int) error {
 	return nil
 }
 
+func (*recCleaner) SweepRefs(context.Context, string, bool, int) error { return nil }
+
 func (c *recCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 	c.calls = append(c.calls, "branch:"+reqID+":"+branch)
 	return nil

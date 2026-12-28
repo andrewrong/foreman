@@ -31,3 +31,8 @@ func (c *recCleaner) RefDelete(_ context.Context, reqID, branch string) error {
 	c.calls = append(c.calls, "branch:"+reqID+":"+branch)
 	return nil
 }
+
+func (c *recCleaner) SweepRefs(_ context.Context, reqID string, dropped bool, pr int) error {
+	c.calls = append(c.calls, fmt.Sprintf("sweep:%s dropped=%t pr=%d", reqID, dropped, pr))
+	return nil
+}

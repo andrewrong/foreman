@@ -14,9 +14,10 @@ import (
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
-// fakeCleaner records what the scheduler's cleanup of a dropped requirement
-// does to the forge and to the disk.
+// fakeCleaner records what the cleanup does to the forge and to the disk.
 type fakeCleaner struct{ closed, deleted, removed []string }
+
+func (*fakeCleaner) SweepRefs(context.Context, string, bool, int) error { return nil }
 
 func (f *fakeCleaner) RemoveSessionRepo(dir string) error {
 	f.removed = append(f.removed, dir)
