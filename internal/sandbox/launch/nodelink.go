@@ -3,10 +3,8 @@ package launch
 import (
 	"bytes"
 	"fmt"
-	"path"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 )
@@ -70,27 +68,7 @@ func linkNode(checkout string, lease *Lease) map[string]bool {
 	if lease == nil || checkout == "" {
 		return nil
 	}
-	out := map[string]bool{}
-	for root := range nodemods.Sync(lease.Dir, checkout) {
-		out[path.Clean(filepath.ToSlash(root))] = true
-	}
-	return out
-}
-
-// skipLinked reports whether the command in io.Dir is an install the linked
-// tree makes redundant: a pnpm install (install or i, flags aside) and nothing
-// else, so another prepare command in the same root still runs.
-func skipLinked(io IO, argv []string, linked map[string]bool) bool {
-	if !io.SkipIfLinked || len(argv) < 2 || filepath.Base(argv[0]) != "pnpm" || !linked[path.Clean(filepath.ToSlash(io.Dir))] {
-		return false
-	}
-	for _, a := range argv[1:] {
-		if strings.HasPrefix(a, "-") {
-			continue
-		}
-		return a == "install" || a == "i"
-	}
-	return false
+	return nodemods.Sync(lease.Dir, checkout)
 }
 
 // skipProc stands for a command that was not started: it exits 0 at once.

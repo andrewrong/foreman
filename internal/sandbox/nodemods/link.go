@@ -2,6 +2,7 @@ package nodemods
 
 import (
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,7 +47,7 @@ func Sync(ver, checkout string) map[string]bool {
 			continue
 		}
 		if link(master, ver, checkout, u) {
-			linked[root] = true
+			linked[path.Clean(filepath.ToSlash(root))] = true
 		} else {
 			drop(master, checkout, u)
 		}

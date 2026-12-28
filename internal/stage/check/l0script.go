@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -191,7 +192,7 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 			fmt.Fprintf(out, "autofix %s (exit %d)\n", fr.name(), fr.code)
 		}
 		argv = conciseArgv(argv)
-		res := runStep(ctx, req.Repo, st, argv, base, logf)
+		res := runOrSkip(ctx, req.Repo, st, argv, base, logf)
 		fmt.Fprintf(out, "%s\n", res.line())
 		if res.code != 0 {
 			failed = append(failed, res)
@@ -282,6 +283,17 @@ func runStep(ctx context.Context, repo string, st l0Step, argv []string, base st
 	}
 	res.output = buf.String()
 	fmt.Fprintf(logf, "$ %s\n%s-> exit %d\n\n", res.name(), res.output, res.code)
+	return res
+}
+
+// runOrSkip is runStep, except for a prepare install the check stage would not
+// run either because the warm node_modules is linked in (D-673).
+func runOrSkip(ctx context.Context, repo string, st l0Step, argv []string, base string, logf io.Writer) l0Result {
+	if !st.prepare || !nodemods.InstallLinked(repo, st.dir, argv) {
+		return runStep(ctx, repo, st, argv, base, logf)
+	}
+	res := l0Result{dir: filepath.ToSlash(st.dir), argv: argv, output: "(skipped: node_modules is linked from the warm cache)\n"}
+	fmt.Fprintf(logf, "$ %s\n%s-> exit 0\n\n", res.name(), res.output)
 	return res
 }
 

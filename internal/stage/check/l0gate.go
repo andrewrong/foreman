@@ -21,21 +21,31 @@ type L0State struct {
 	// verdict, so the result check lets the result through with a warning.
 	Unavailable string `json:"unavailable,omitempty"`
 	// Failed names the commands that failed in the last run (toolKey of each);
-	// an l0_waiver must name one of them (D-224 3).
+	// an l0_waiver must name each of them (D-224 3, D-673).
 	Failed []string `json:"failed,omitempty"`
 }
 
-// toolKey is how a waiver names a command: the tool's base name, and for the
-// go tool its subcommand ("go vet", "golangci-lint", "go-arch-lint").
+// toolKey is how a waiver names a command: the command line up to the word that
+// says what it does ("pnpm install", "pnpm exec vitest", "uv run --frozen
+// pytest", "go vet"), so that excusing one command of a tool does not excuse
+// its others (D-673). It is a literal part of the command line, so a reason
+// that quotes the command names it. Any other program goes by its base name.
 func toolKey(argv []string) string {
 	for i, a := range argv {
 		name := filepath.Base(a)
+		rest := argv[i+1:]
 		switch name {
 		case "golangci-lint", "go-arch-lint":
 			return name
 		case "go":
-			if i+1 < len(argv) && !strings.HasPrefix(argv[i+1], "-") {
-				return "go " + argv[i+1]
+			if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") {
+				return "go " + rest[0]
+			}
+		case "pnpm", "npm", "yarn", "bun", "uv", "cargo", "make", "npx":
+			return commandKey(name, rest)
+		case "sh", "bash": // a script file says what runs; a -c line stays under the shell
+			if len(rest) > 0 && !strings.HasPrefix(rest[0], "-") && !strings.ContainsAny(rest[0], " \n") {
+				return name + " " + rest[0]
 			}
 		}
 	}
@@ -45,15 +55,38 @@ func toolKey(argv []string) string {
 	return filepath.Base(argv[0])
 }
 
-// waiverNames reports whether the waiver mentions one of the failed commands.
-func waiverNames(waiver string, failed []string) bool {
-	w := strings.ToLower(waiver)
-	for _, f := range failed {
-		if strings.Contains(w, strings.ToLower(f)) {
-			return true
+// commandKey is name followed by args up to its subcommand, and for a
+// subcommand that runs something else (exec, run, x, dlx) up to that too.
+func commandKey(name string, args []string) string {
+	words := []string{name}
+	for i := 0; i < len(args); i++ {
+		words = append(words, args[i])
+		switch args[i] {
+		case "--dir", "-C", "--filter", "-F", "--prefix", "--cwd", "--directory", "--project":
+			if i+1 < len(args) { // the flag's value is not the subcommand
+				i++
+				words = append(words, args[i])
+			}
+		case "exec", "run", "x", "dlx":
+		default:
+			if !strings.HasPrefix(args[i], "-") {
+				return strings.Join(words, " ")
+			}
 		}
 	}
-	return false
+	return name
+}
+
+// unnamed returns the failed commands the waiver does not mention, quoted.
+func unnamed(waiver string, failed []string) []string {
+	w := strings.ToLower(waiver)
+	var out []string
+	for _, f := range failed {
+		if !strings.Contains(w, strings.ToLower(f)) {
+			out = append(out, "`"+f+"`")
+		}
+	}
+	return out
 }
 
 // git runs git in repo (extra env entries in env) and returns its stdout.
@@ -137,9 +170,11 @@ func L0Gate(ctx context.Context, runDir, waiver string) (problem, warning string
 		return "", "the L0 script was unavailable (" + st.Unavailable + "), so the result is not held to it"
 	}
 	if strings.TrimSpace(waiver) != "" {
-		if haveState && !st.Pass && len(st.Failed) > 0 && !waiverNames(waiver, st.Failed) {
-			return "`l0_waiver` must give a reason that names the failing command (" + strings.Join(st.Failed, ", ") +
-				"): say which command fails and why it is environmental or unrelated to your change; otherwise fix it and rerun $FOREMAN_L0_CHECK", ""
+		if haveState && !st.Pass {
+			if missing := unnamed(waiver, st.Failed); len(missing) > 0 {
+				return "`l0_waiver` passes only when it names the failing command as written here, every one of them: " + strings.Join(missing, ", ") +
+					" (a tool name alone, such as \"pnpm\", does not count). For each say why it is environmental or unrelated to your change; otherwise fix it and rerun $FOREMAN_L0_CHECK", ""
+			}
 		}
 		return "", ""
 	}
