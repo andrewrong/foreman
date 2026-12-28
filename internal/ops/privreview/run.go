@@ -26,6 +26,9 @@ var (
 	findingLine = regexp.MustCompile(`^(.*:\d+): (person|account|amount|contact|address|internal|credential|other): .*\[([0-9a-f]+)\]$`)
 	goneLine    = regexp.MustCompile(`^(.*:\d+): no longer at HEAD; the history still holds it \[([0-9a-f]+)\]$`)
 	blocksLeft  = regexp.MustCompile(`^privguard review: not finished: \d+ block`)
+	// A part the model never answered about; it is printed by every run until
+	// it is dismissed.
+	skippedLine = regexp.MustCompile(`^privguard review: not reviewed: (.*:\d+-\d+): .*review dismiss ([0-9a-f]+)$`)
 	unreadLine  = regexp.MustCompile(`^privguard review: not finished: (.*) is too (?:large to read|long for one call); look at it yourself$`)
 )
 
@@ -81,6 +84,7 @@ func (r runner) started(name string) bool {
 
 type result struct {
 	findings, unread []string
+	unreviewed       []string
 	cost             float64
 	failure          string // "" when the repository was reviewed
 	retry            bool
@@ -133,6 +137,8 @@ func (res *result) parse(name, out string, code int) {
 			open++
 		} else if m := goneLine.FindStringSubmatch(line); m != nil {
 			res.findings = append(res.findings, name+" "+m[1]+" history ["+m[2]+"]")
+		} else if m := skippedLine.FindStringSubmatch(line); m != nil {
+			res.unreviewed = append(res.unreviewed, name+" "+m[1]+" ["+m[2]+"]")
 		} else if m := unreadLine.FindStringSubmatch(line); m != nil {
 			res.unread = append(res.unread, name+" "+m[1])
 		}
@@ -141,11 +147,13 @@ func (res *result) parse(name, out string, code int) {
 	switch {
 	case code == 3:
 		res.failure, res.retry = "模型没有给出可用回答（退出码 3）", true
-	case code == 4 || code == 1 && left:
+	// Exit 4 with parts named as not reviewed and no block left will not change
+	// by running again (D-667).
+	case left && (code == 1 || code == 4) || code == 4 && len(res.unreviewed) == 0:
 		res.failure, res.retry = "没有读完", true
 	case code == 1 && open == 0:
 		res.failure = "无法解析 privguard 的输出（退出码 1）"
-	case code != 0 && code != 1:
+	case code != 0 && code != 1 && code != 4:
 		res.failure = fmt.Sprintf("privguard 出错（退出码 %d）", code)
 	}
 }
