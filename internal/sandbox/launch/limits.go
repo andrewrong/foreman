@@ -1,6 +1,7 @@
 package launch
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -40,7 +41,10 @@ const envNice = "FOREMAN_SESSION_NICE"
 const WatchLog = "cpu-watchdog.log"
 
 // applyNice lowers the priority of the calling process (the launcher, about
-// to exec the session) as requested by envNice.
+// to exec the session) as requested by envNice. A process that is already nicer
+// than that keeps its priority: the value is a penalty, and raising priority
+// again is denied to an unprivileged process (a zsh background job starts at 5,
+// foreman cpu adds 10).
 func applyNice() error {
 	v, ok := os.LookupEnv(envNice)
 	if !ok {
@@ -51,7 +55,11 @@ func applyNice() error {
 	if err != nil || n <= 0 {
 		return nil
 	}
-	return syscall.Setpriority(syscall.PRIO_PROCESS, 0, n)
+	err = syscall.Setpriority(syscall.PRIO_PROCESS, 0, n)
+	if errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM) {
+		return nil // only refused when it would raise our priority
+	}
+	return err
 }
 
 // startWatch runs the CPU watchdog of the session led by pid until stop is

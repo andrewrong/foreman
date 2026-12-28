@@ -18,8 +18,17 @@ func TestDetachedSessionTreeRunsNiced(t *testing.T) {
 	<-h.Done()
 	out, _ := os.ReadFile(filepath.Join(runDir, "stdout.log"))
 	got := strings.Fields(string(out))
-	if len(got) != 2 || got[0] != "10" || got[1] != "10" {
-		t.Fatalf("nice of leader and child = %q, want 10 and 10", got)
+	// max: the test process may itself run above 10 (see the next test).
+	own, err := exec.Command("/bin/ps", "-o", "nice=", "-p", strconv.Itoa(os.Getpid())).Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(string(own)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := strconv.Itoa(max(10, n)); len(got) != 2 || got[0] != want || got[1] != want {
+		t.Fatalf("nice of leader and child = %q, want %s twice", got, want)
 	}
 }
 

@@ -62,6 +62,10 @@ func startEnv(t *testing.T, s sessionStarter, job sched.SessionJob, out string) 
 		t.Fatal(err)
 	}
 	<-h.(*launch.Handle).Done()
+	if _, err := os.Stat(out); err != nil { // say why the process wrote nothing
+		t.Fatalf("session wrote no %s: exit %+v, stderr: %s", filepath.Base(out),
+			h.(*launch.Handle).Exit(), testkit.ReadFile(t, filepath.Join(job.RunDir, "stderr.log")))
+	}
 	return testkit.ReadFile(t, out)
 }
 
