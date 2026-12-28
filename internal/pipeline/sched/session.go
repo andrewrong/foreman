@@ -132,7 +132,6 @@ func (s *Scheduler) startSession(ctx context.Context, stage SessionStage, job Se
 		if errors.Is(err, recover.ErrLockExists) {
 			return model.Event{}, false, nil // another start is in flight
 		}
-		s.runFailed(ctx, job, "launch", nil, err.Error()) // D-141 4
 		return model.Event{}, false, err
 	}
 	s.mu.Lock()

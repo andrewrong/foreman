@@ -80,12 +80,12 @@ func writesStateSQL(lit string) bool {
 const stateDir = "internal/pipeline/state"
 
 // isSeedFile names test files that seed a row only the legacy engine could write
-// and nothing writes any more (D-269): hold=foreman, which the foreman status
-// listing still reads. They are exempt by exact path; production code never is.
+// and nothing writes any more (D-269): hold=foreman, which an old database may
+// still carry (D-676). They are exempt by exact path; production code never is.
 func isSeedFile(rel string) bool {
 	// D-269: seeds legacy hold=foreman rows that no code can write any more.
 	// D-282: the migration test seeds a requirement parked in the retired test_planning stage.
-	return rel == "internal/app/failure/foreman_test.go" || rel == "internal/store/migrate/migrate_test.go"
+	return rel == "internal/app/e2e/bpfault/legacy_foreman_hold_test.go" || rel == "internal/store/migrate/migrate_test.go"
 }
 
 // stateWriteViolations scans every Go file under root, except the

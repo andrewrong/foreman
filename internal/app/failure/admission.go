@@ -18,8 +18,7 @@ import (
 
 // Rectifications submits the requirement that brings a project up to the
 // admission standard (D-323, D-324): one per failure event covering every item
-// a development session can fix, at most one open per project, counted apart
-// from the repair requirement of D-321.
+// a development session can fix, at most one open per project.
 type Rectifications struct {
 	DB    *sqlite.DB
 	Work  *sqlite.DB

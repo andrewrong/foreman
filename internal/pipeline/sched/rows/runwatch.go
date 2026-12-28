@@ -42,16 +42,6 @@ type RunWatch struct {
 	Windows func(runDir string)
 	// KeepOK is how many streams of Runs that ended well are kept (D-141 5).
 	KeepOK int
-	// Failed, if set, is told about every Run that failed or could not be
-	// started, to find failures the Runs share (D-141 4).
-	Failed func(ctx context.Context, f RunFailure)
-}
-
-// RunFailure is one failed Run: Signature is the failure signature of D-138
-// and Detail the error text it was made from.
-type RunFailure struct {
-	RunID, StepID, Role, Signature, Detail string
-	At                                     time.Time
 }
 
 // SilentNotePrefix starts the note of a Run that was ended for going silent;

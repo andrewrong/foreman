@@ -11,12 +11,11 @@ import "github.com/andrewrong/foreman/internal/pipeline/state/decide"
 // Hold values of Requirement.hold. The blueprint tables still raise
 // req_hold:owner:* (a hold of the owner), so the values stay.
 const (
-	HoldNone    = "none"
-	HoldReplan  = "replan"
-	HoldRescue  = "rescue"
-	HoldOwner   = "owner"
-	HoldParked  = "parked"
-	HoldForeman = "foreman"
+	HoldNone   = "none"
+	HoldReplan = "replan"
+	HoldRescue = "rescue"
+	HoldOwner  = "owner"
+	HoldParked = "parked"
 )
 
 type (

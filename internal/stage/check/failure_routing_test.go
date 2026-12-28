@@ -30,11 +30,10 @@ func TestAlways(t *testing.T) {}
 
 // fakeRouting stands in for the application's side of D-105.
 type fakeRouting struct {
-	healthy  bool // the health record says the base passed
-	noExcuse bool // MainFailed refuses to excuse the step
-	issues   []Issue
-	main     []MainFailure
-	asked    []string // BaseHealthy arguments
+	healthy bool // the health record says the base passed
+	issues  []Issue
+	main    []MainFailure
+	asked   []string // BaseHealthy arguments
 }
 
 func (f *fakeRouting) Issue(is Issue) { f.issues = append(f.issues, is) }
@@ -42,10 +41,7 @@ func (f *fakeRouting) BaseHealthy(sha string) bool {
 	f.asked = append(f.asked, sha)
 	return f.healthy
 }
-func (f *fakeRouting) MainFailed(_ context.Context, m MainFailure) bool {
-	f.main = append(f.main, m)
-	return !f.noExcuse
-}
+func (f *fakeRouting) MainFailed(m MainFailure) { f.main = append(f.main, m) }
 
 // brokenBase is a world whose default branch already fails TestSum.
 func brokenBase(t *testing.T) (*world, *fakeRouting) {
@@ -76,7 +72,6 @@ func TestFailureRouting(t *testing.T) {
 		{"environment class is infra and an issue", routingEnvironmentClassIsInfraAndAnIssue},
 		{"a failure on the base too does not fail the step", routingAFailureOnTheBaseTooDoesNotFailTheStep},
 		{"only the tests that pass on the base fail the step", routingOnlyTheTestsThatPassOnTheBaseFailTheStep},
-		{"a step that is the repair is not excused", routingAStepThatIsTheRepairIsNotExcused},
 		{"a healthy base skips the rerun", routingAHealthyBaseSkipsTheRerun},
 		{"a log without test names keeps the old flow", routingALogWithoutTestNamesKeepsTheOldFlow},
 		{"health verdict names the failing tests and is not environment", routingHealthVerdictNamesTheFailingTestsAndIsNotEnvironment},
@@ -134,17 +129,6 @@ func routingOnlyTheTestsThatPassOnTheBaseFailTheStep(t *testing.T) {
 	}
 	if len(fr.main) != 1 || !slices.Equal(fr.main[0].Failures[0].Tests, []string{"TestSum"}) {
 		t.Errorf("main failures %+v, want TestSum only (TestNew passes nowhere on base: it does not exist there)", fr.main)
-	}
-}
-
-func routingAStepThatIsTheRepairIsNotExcused(t *testing.T) {
-	ctx := context.Background()
-	w, fr := brokenBase(t)
-	fr.noExcuse = true
-	w.commit(map[string]string{"extra.go": "package sum\n"})
-	ev, err := Run(ctx, w.env, w.req())
-	if err != nil || ev.Name != model.EventCheckFail || !slices.Equal(ev.FailingTests, []string{"TestSum"}) {
-		t.Fatalf("event %+v err %v, want check_fail for TestSum", ev, err)
 	}
 }
 

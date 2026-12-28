@@ -1669,3 +1669,15 @@ decisions:
     enforced_by: "check:privguard；check:deps-registry"
     status: active
     # end D-677
+  - id: D-676
+    date: 2026-12-29
+    supersedes: D-321
+    retires_tests:
+      - "test:systemic-failure-notified-once"
+      - "test:systemic-notice-names-real-conflict"
+      - "test:tick-error-notified-once"
+      - "test:red-main-repair-is-p0"
+    statement: "（任务 686；owner 要求失败处理做减法且不损稳定。依据：D-321 自动开的 26 个修复需求只做成 1 个；多 Run 同签名通知近 400 小时无一次；线上没有任何需求处于 hold=foreman。同时改变 D-141 ④、D-105 ②、D-187、D-197、D-138 ②、D-149 与 D-151 的相应部分，这些条目已被 amends 或本身是 amends 条目，按 F8 只在文本里引用。）D-676：① 删除遗留的 hold=foreman：不再有 foreman status 与日报的专门清单和问题日志条目；旧行、旧问题日志与数据库 CHECK 取值照样加载，不迁移。② 默认分支上测试失败（开工自检或 check 的基线重跑）不再自动开修复需求。D-105 ③ 的豁免不变且不再有例外：基线上同样失败的测试不挡本需求。结果保留在 foreman status：基线豁免记一条问题日志（class=baseline，列步骤与包/测试，24 小时内显示），开工自检的那一行列出失败的包与测试，下次通过即消失。由人决定是否开需求；CI 上默认分支红的修复需求（D-067、D-371）不变，仍为 P0。③ 删除 D-141 ④ 的多 Run 同签名通知与它的唯一喂入点（会话启动失败上报）；随之删除同一处理器里早已没有任何生产者的 tick error 与 needs action 通知（D-263 删旧引擎后不可达；needs_action 现由交接通知送达）。D-141 ①②③⑤、熔断、额度通知、交接不变。④ 无配置项删除，现有配置无需改动。"
+    enforced_by: "test:baseline-failure-opens-no-repair；test:health-test-failure-only-reported；test:legacy-foreman-hold-loads"
+    status: active
+    # end D-676

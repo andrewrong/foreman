@@ -29,7 +29,6 @@ type (
 	MergeStage      = rows.MergeStage
 	Project         = rows.Project
 	RunWatch        = rows.RunWatch
-	RunFailure      = rows.RunFailure
 )
 
 // Roles of the Runs of session stages.

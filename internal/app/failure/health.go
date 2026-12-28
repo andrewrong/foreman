@@ -44,6 +44,9 @@ type HealthRecord struct {
 	// Toolchain is the hash of the toolchain files at Head (D-384); a different
 	// one makes the project's preflight run again.
 	Toolchain string `json:"toolchain,omitempty"`
+	// Failing are the project's own tests that failed, when the failure is not
+	// environment-class (D-676: `foreman status` names them).
+	Failing []stagecheck.PkgFailure `json:"failing,omitempty"`
 	// Version is the foreman version the record was made with (D-411); a record
 	// without one counts as made by another version.
 	Version string `json:"version,omitempty"`
@@ -71,9 +74,6 @@ type Health struct {
 	// Issues is the foreman issue log an environment failure is appended to
 	// (D-105 1); nil in tests that do not look at it.
 	Issues *IssueLog
-	// Repair routes the failing tests of a non-environment failure to a repair
-	// requirement (D-105 2); nil switches it off.
-	Repair func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool
 	// OnEnv is told of an environment-class failure (D-110 1); nil in tests.
 	OnEnv func()
 	// Toolchain returns the hash of the toolchain files (mise.toml, lock files)
@@ -173,8 +173,8 @@ func (h *Health) save(ctx context.Context, rec HealthRecord) error {
 
 // Open is the scheduler's gate (sched.Project.CodeOpen): false while the last
 // health check of the project failed with an environment-class failure. A
-// failure of the project's own tests leaves it open (D-105 2): a repair
-// requirement is submitted for it instead.
+// failure of the project's own tests leaves it open (D-105 2); it is only
+// reported (D-676).
 func (h *Health) Open() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -257,6 +257,9 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	prev := h.Last()
 	rec := HealthRecord{Head: sha, At: h.Clock.Now().UTC().Format(time.RFC3339), Config: h.Config, Version: h.version(), OK: res.OK,
 		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env, EnvSig: res.EnvSig}
+	if !rec.OK && !rec.Env {
+		rec.Failing = res.Failing
+	}
 	if h.Toolchain != nil {
 		rec.Toolchain = h.toolchainAt(ctx, sha)
 	}
@@ -272,35 +275,32 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	if h.OnRecord != nil {
 		h.OnRecord(ctx, rec)
 	}
-	h.route(ctx, rec, res)
+	h.route(rec)
 	return rec, nil
 }
 
-// route hands a failed verdict to its handler (D-105): an environment failure
-// to the issue log, failing tests of the project itself to a repair
-// requirement. Neither can change the verdict; their errors are not returned.
-func (h *Health) route(ctx context.Context, rec HealthRecord, res stagecheck.Health) {
-	switch {
-	case rec.OK:
-	case rec.Env:
-		if h.OnEnv != nil {
-			h.OnEnv()
-		}
-		if h.Issues != nil {
-			why := rec.Detail
-			if rec.EnvSig != "" {
-				why = rec.EnvSig
-			} else if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
-				// Infra events that carry no EnvSig (warm-store prepare failure, nice
-				// exec failure, L0 timeout) can still have a signature in their log.
-				why = sig
-			}
-			_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),
-				Head: rec.Head, Reason: why, Log: LogLines(rec.LogTail)})
-		}
-	case h.Repair != nil && len(res.Failing) > 0:
-		h.Repair(ctx, "", res.Failing)
+// route hands an environment failure to its handlers (D-105): the breaker and
+// the issue log. It cannot change the verdict; its errors are not returned.
+func (h *Health) route(rec HealthRecord) {
+	if rec.OK || !rec.Env {
+		return
 	}
+	if h.OnEnv != nil {
+		h.OnEnv()
+	}
+	if h.Issues == nil {
+		return
+	}
+	why := rec.Detail
+	if rec.EnvSig != "" {
+		why = rec.EnvSig
+	} else if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
+		// Infra events that carry no EnvSig (warm-store prepare failure, nice
+		// exec failure, L0 timeout) can still have a signature in their log.
+		why = sig
+	}
+	_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),
+		Head: rec.Head, Reason: why, Log: LogLines(rec.LogTail)})
 }
 
 // Lines is the `foreman status` text of an unhealthy project (Chinese, for

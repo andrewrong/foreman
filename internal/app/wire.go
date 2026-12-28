@@ -343,10 +343,6 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	p.rehearsalL0 = healthRunnerAt(cfg.Home, cfg.Project, p, check, rehearsalRunID, rehearsalRunLang)
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: healthConfigFor(cfg, cfg.projectConfigs()[0]),
 		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
-	rep := &failure.Repairs{DB: a.Stores.Global, Work: a.Stores.Work, Clock: cfg.Clock, Sched: func() *sched.Scheduler { return a.Sched }, Logf: failure.LogfOr(cfg.Logf)}
-	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
-		return rep.Report(ctx, cfg.Project, step, fs)
-	}
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.OnEnv = onEnv
 	p.health.Toolchain = p.toolchainAt
@@ -360,7 +356,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		a.Onboard.NoteHygiene(cfg.Project, rec.Hygiene())
 		a.startOnboardRecheck(ctx)
 	}
-	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, Repairs: rep, OnEnv: onEnv}
+	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, OnEnv: onEnv}
 	a.Ops.OnBaseRed(cfg.Repo, failure.BaseRedHook(a.Ops, cfg.Repo, cfg.Project, func() *lifecycle.Drafts {
 		if a.Sched == nil {
 			return nil

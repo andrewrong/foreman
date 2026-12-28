@@ -93,13 +93,6 @@ func projectText(b *strings.Builder, f *Facts) {
 		}
 		return s
 	})
-	section(b, "因 foreman 缺陷暂停（等修复，不耗费用）", len(f.Held), func(i int) string {
-		w := f.Held[i]
-		if w.Text == "" {
-			return w.ReqID
-		}
-		return w.ReqID + " " + oneLine(w.Text, 60)
-	})
 	for i, h := range f.DevHolds { // technical holds: told, never asked (D-144)
 		if i == MaxPerSection {
 			fmt.Fprintf(b, "  开发会话处理中：另有 %d 项未列出\n", len(f.DevHolds)-MaxPerSection)

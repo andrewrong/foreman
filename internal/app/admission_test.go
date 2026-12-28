@@ -16,6 +16,11 @@ func (r *healthRig) admissionCount() (n int) {
 	return n
 }
 
+func (r *healthRig) drop(id string) {
+	r.t.Helper()
+	mustExec(r.t, r.stores.Work, `UPDATE requirements SET dropped_reason = 'owner' WHERE id = ?`, id)
+}
+
 func hygieneTarget(items int) onboard.ObTarget {
 	var hs []model.HygieneItem
 	for i := 1; i <= items; i++ {
@@ -31,8 +36,7 @@ func hygieneTarget(items int) onboard.ObTarget {
 // admission check makes ONE requirement for every item a session can fix,
 // grouped by standard item with its hint and the goal within its limit; while
 // it is open later checks make no other; after it is dropped or merged the next
-// failure creates a new one; owner-only items and S4 never go into it; and it
-// is counted apart from the repair requirement of D-321.
+// failure creates a new one; owner-only items and S4 never go into it.
 func TestAdmissionRectificationRequirementCapped(t *testing.T) {
 	r := newHealthRig(t)
 	ctx := context.Background()
@@ -52,7 +56,7 @@ func TestAdmissionRectificationRequirementCapped(t *testing.T) {
 	if n := r.admissionCount(); n != 1 {
 		t.Fatalf("two checks of one failure made %d rectification requirements, want 1", n)
 	}
-	goal := r.goals()[0]
+	goal := r.query(`SELECT json_extract(spec, '$.goal') FROM requirements`)
 	for _, want := range []string{"S2", "S6", "example.test/p01", "do not use the network", "AGENTS.md"} {
 		if !strings.Contains(goal, want) {
 			t.Errorf("goal lacks %q: %s", want, goal)
@@ -60,12 +64,6 @@ func TestAdmissionRectificationRequirementCapped(t *testing.T) {
 	}
 	if strings.Contains(goal, "S5") || strings.Contains(goal, "log_path") {
 		t.Errorf("owner item S5 went into the requirement: %s", goal)
-	}
-
-	// Open requirement: a repair of D-321 is still made, independently.
-	r.healthTick("b2b2b2b2b2b2b2b2", manyFailures("x", 1))
-	if n := r.admissionCount(); n != 1 || len(r.goals()) != 2 {
-		t.Fatalf("repair requirement must not be blocked by the open rectification: admission %d, all goals %d", n, len(r.goals()))
 	}
 
 	// Closed: the next failure event creates a new one.

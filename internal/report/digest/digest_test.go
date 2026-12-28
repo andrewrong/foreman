@@ -184,19 +184,6 @@ func TestDigestReportsDocLagAndDrift(t *testing.T) {
 	}
 }
 
-// D-138 2: a requirement that waits for a foreman fix is listed with the
-// session's reason, in a section of its own.
-func TestDigestListsForemanHeldRequirements(t *testing.T) {
-	var b strings.Builder
-	projectText(&b, &Facts{Project: "demo", Held: []Wait{{ReqID: "R-demo-3", Text: "CI reads a PR body line foreman does not write"}, {ReqID: "R-demo-4"}}})
-	out := b.String()
-	for _, want := range []string{"R-demo-3 CI reads a PR body line", "R-demo-4\n"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("digest lacks %q:\n%s", want, out)
-		}
-	}
-}
-
 // D-144: a technical hold (H5, H7) is listed in one line, no options, capped
 // like the other sections; the records side is TestDailyDigestFromRecords.
 func TestDigestListsTechnicalHolds(t *testing.T) {

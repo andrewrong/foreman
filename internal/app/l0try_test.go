@@ -98,7 +98,7 @@ func TestL0TryCollectsAllFailuresWithoutSideEffects(t *testing.T) {
 	if last := p.health.Last(); last != nil {
 		t.Errorf("l0 try wrote a health record: %+v", last)
 	}
-	if n := len(r.goals()); n != 0 {
+	if n := len(r.requirements()); n != 0 {
 		t.Errorf("l0 try made %d requirements", n)
 	}
 	if reason := r.brk.Reason(); reason != "" {

@@ -25,7 +25,6 @@ type MainFailure struct {
 	Step     string
 	Base     string
 	Failures []PkgFailure
-	Log      string
 }
 
 // Routing is what the stage needs from the application to route a failure
@@ -37,10 +36,9 @@ type Routing interface {
 	// BaseHealthy reports whether the project's health record says that sha
 	// passed its own L0 today.
 	BaseHealthy(sha string) bool
-	// MainFailed records tests that fail on the base and reports whether the
-	// step may be excused for them; false when the step is the very repair of
-	// these failures, which must still make them pass.
-	MainFailed(ctx context.Context, f MainFailure) (excuse bool)
+	// MainFailed records tests that fail on the base; the step is excused for
+	// them.
+	MainFailed(f MainFailure)
 }
 
 // Routed is the outcome of the baseline comparison. When Handled is false the
@@ -66,9 +64,7 @@ func routeFailure(env Env, r Request, head string) func(context.Context, []strin
 		if !ok || len(onBase) == 0 {
 			return Routed{}
 		}
-		if !env.Routing.MainFailed(ctx, MainFailure{Step: r.StepID, Base: base, Failures: onBase, Log: logTail(out)}) {
-			return Routed{}
-		}
+		env.Routing.MainFailed(MainFailure{Step: r.StepID, Base: base, Failures: onBase})
 		rest := subtract(fails, onBase)
 		note := fmt.Sprintf("# also failing on the base %s, not caused by this change: %s\n", base[:min(12, len(base))],
 			strings.Join(failureNames(onBase), ", "))
