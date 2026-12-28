@@ -1321,6 +1321,8 @@ tests:
 - {"name":"test:privacy-review-retry-recovers","covers":["D-660"]}
 - {"name":"test:privacy-review-runs-once-a-day","covers":["D-660"]}
 - {"name":"test:privacy-review-stop-keeps-what-was-read","covers":["D-660"]}
+- {"name":"test:privacy-review-unreviewed-part","covers":["D-667"]}
+- {"name":"test:privacy-review-unreviewed-with-blocks-left","covers":["D-667"]}
 - {"name":"test:privguard-scan-all-branches","covers":["D-483"]}
 - {"name":"test:privguard-scan-approved-image","covers":["D-636"]}
 - {"name":"test:privguard-scan-clean-repo","covers":["D-483"]}

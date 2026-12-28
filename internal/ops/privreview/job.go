@@ -41,7 +41,9 @@ type state struct {
 	Unread   []string  `json:"unread"`
 	Failed   []string  `json:"failed"`
 	CostUSD  float64   `json:"cost_usd"`
-	Running  string    `json:"running,omitempty"` // being read; still set means cut off
+	// Unreviewed are the parts privguard gave up on, an open item like a finding.
+	Unreviewed []string `json:"unreviewed,omitempty"`
+	Running    string   `json:"running,omitempty"` // being read; still set means cut off
 	// Why keeps, per pending repository, why the last attempt did not finish it.
 	Why map[string]string `json:"why,omitempty"`
 }
@@ -153,6 +155,7 @@ func (st *state) read(ctx, run context.Context, r runner, repos []repo, db *sqli
 		st.CostUSD += res.cost
 		st.Findings = union(st.Findings, res.findings)
 		st.Unread = union(st.Unread, res.unread)
+		st.Unreviewed = union(st.Unreviewed, res.unreviewed)
 		if run.Err() != nil {
 			break // killed: Running stays set
 		}
@@ -203,7 +206,7 @@ func (st state) note() string {
 	for _, s := range []struct {
 		title string
 		lines []string
-	}{{"失败", st.Failed}, {"发现", st.Findings}, {"未读全，请自己看", st.Unread}} {
+	}{{"失败", st.Failed}, {"发现", st.Findings}, {"模型答不出（看过后执行 privguard review dismiss <id>），未复查", st.Unreviewed}, {"未读全，请自己看", st.Unread}} {
 		if len(s.lines) > 0 {
 			fmt.Fprintf(&b, "\n%s %d 处：\n- %s", s.title, len(s.lines), strings.Join(s.lines, "\n- "))
 		}
@@ -232,12 +235,17 @@ func (d *Daily) Lines(db *sqlite.DB) []string {
 		verdict = fmt.Sprintf("未完成（第 %d/%d 次），将重试", st.Attempts, maxAttempts)
 	case len(st.Failed) > 0:
 		verdict = "失败"
+	case len(st.Unreviewed) > 0:
+		verdict = "有内容未复查"
 	case len(st.Unread) > 0:
 		verdict = "未读全"
 	}
 	line := fmt.Sprintf("%s %s，仓库 %s，发现 %d 处，费用 $%.2f", st.Last.Format("2006-01-02 15:04"), verdict, strings.Join(st.Repos, "、"), len(st.Findings), st.CostUSD)
 	if len(st.Unread) > 0 {
 		line += fmt.Sprintf("，%d 处未读全", len(st.Unread))
+	}
+	if len(st.Unreviewed) > 0 {
+		line += fmt.Sprintf("，%d 处未复查：%s", len(st.Unreviewed), strings.Join(st.Unreviewed, "、"))
 	}
 	if len(st.Failed) > 0 {
 		line += "；" + strings.Join(st.Failed, "；")

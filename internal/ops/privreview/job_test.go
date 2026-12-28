@@ -249,3 +249,61 @@ func TestPrivacyReviewNoRepositoriesIsNotClean(t *testing.T) {
 	r.tick()
 	want(t, r.status(), "失败", "没有可复查的公开仓库")
 }
+
+// The lines privguard (338732d) prints for a part the model never answered
+// about; every later run repeats them and exits 4 until it is dismissed.
+const (
+	skippedPart = "privguard review: not reviewed: a.go@0123456:3-9: the model command failed on it; " +
+		"running again will not change that: look at it yourself, then review dismiss 0a1b2c3d\n"
+	skippedMessage = "privguard review: not reviewed: commit:89abcde:1-2: the model's answer about it could not be used; " +
+		"running again will not change that: look at it yourself, then review dismiss 4e5f6a7b\n"
+)
+
+// test:privacy-review-unreviewed-part (D-667): a part the model can never
+// answer about ends the day without retries, is not shown as clean, and is
+// told again the next day, places only.
+func TestPrivacyReviewUnreviewedPart(t *testing.T) {
+	r := newRig(t, morning(10, 0))
+	r.answer("alpha", "4", skippedPart+skippedMessage)
+	r.tick()
+	if n := len(r.calls()); n != 2 || len(r.notes) != 1 {
+		t.Fatalf("calls=%d notes=%q, want one run of each and one note", n, r.notes)
+	}
+	places := []string{"alpha a.go@0123456:3-9 [0a1b2c3d]", "alpha commit:89abcde:1-2 [4e5f6a7b]"}
+	want(t, r.notes[0], append(places, "未复查 2 处")...)
+	want(t, r.status(), append(places, "有内容未复查", "2 处未复查")...)
+	for _, text := range []string{r.notes[0], r.status()} {
+		if strings.Contains(text, "失败") || strings.Contains(text, "model") {
+			t.Errorf("reported as a failure, or with privguard's text: %q", text)
+		}
+	}
+	r.clk.Advance(2 * time.Hour)
+	r.tick()
+	if n := len(r.calls()); n != 2 {
+		t.Errorf("retried the same day: %d calls", n)
+	}
+	r.clk.Advance(24 * time.Hour)
+	r.tick()
+	if n := len(r.calls()); n != 4 || len(r.notes) != 2 {
+		t.Fatalf("next day: calls=%d notes=%q", n, r.notes)
+	}
+	want(t, r.notes[1], places...)
+}
+
+// test:privacy-review-unreviewed-with-blocks-left (D-667): while blocks are
+// left the run is still resumed, and an open finding does not hide the part
+// that was not reviewed.
+func TestPrivacyReviewUnreviewedWithBlocksLeft(t *testing.T) {
+	r := newRig(t, morning(10, 0))
+	r.answer("alpha", "4", skippedPart+"privguard review: not finished: 2 block(s) left; run it again to go on\n")
+	r.answer("beta", "1", "b.go@0123456:5: person: names a person [11223344]\n"+skippedMessage)
+	r.tick()
+	want(t, r.status(), "未完成（第 1/3 次），将重试")
+	r.answer("alpha", "4", skippedPart)
+	r.clk.Advance(time.Hour)
+	r.tick()
+	if calls := r.calls(); len(calls) != 3 || !strings.Contains(calls[2], "/src/alpha") || len(r.notes) != 1 {
+		t.Fatalf("calls=%v notes=%q, want only alpha again and one note", calls, r.notes)
+	}
+	want(t, r.notes[0], "alpha a.go@0123456:3-9", "beta commit:89abcde:1-2", "beta b.go@0123456:5 person [11223344]")
+}

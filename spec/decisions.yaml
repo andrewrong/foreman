@@ -1612,3 +1612,9 @@ decisions:
     enforced_by: "test:window-exec-main-argv；test:window-exec-requirement-argv"
     status: active
     # end D-665
+  - id: D-667
+    date: 2026-12-28
+    statement: "（任务 677；事因：privguard 338732d 起退出码 4 有两种含义。）D-667：补充 D-660 的每日隐私复查。privguard review 退出码 4 且还有块没读（输出含 block(s) left）时照旧当天重试；退出码 4、没有剩块、输出含 not reviewed 行时（模型对该段始终答不出，之后每次都打印，直到 review dismiss）视为本次复查完成并带一个未处理项：不重试，不算干净，状态行与给 owner 的提醒写明仓库、位置与 dismiss 编号（不含内容与 privguard 的原因文字），每天重复提醒与未处理的发现一致。退出码 1（有发现）同时带 not reviewed 行时两者都报。"
+    enforced_by: "test:privacy-review-unreviewed-part；test:privacy-review-unreviewed-with-blocks-left"
+    status: active
+    # end D-667
