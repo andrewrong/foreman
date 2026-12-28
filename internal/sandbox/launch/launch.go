@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/sandbox/reap"
 )
@@ -239,6 +240,9 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 	}
 	base := pol.Env()
 	base = append(base, uvEnv...) // reserved: an ExtraEnv entry of these names is refused
+	if lease != nil {
+		base = append(base, nodemods.VersionEnv+"="+lease.Dir) // D-673
+	}
 	env, err := mergeEnv(base, io.ExtraEnv)
 	if err != nil {
 		return Spec{}, err
@@ -267,7 +271,7 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 		return Spec{}, err
 	}
 	ok = true
-	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: cloned || skipLinked(io, argv, linked)}, nil
+	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: cloned || io.SkipIfLinked && nodemods.Redundant(io.Dir, argv, linked)}, nil
 }
 
 // Run starts argv and waits for it to finish.

@@ -1657,3 +1657,9 @@ decisions:
     enforced_by: "test:blueprint-check-judges-head-only；test:blueprint-upgrade-resumes-red-green-records；test:draft-check-tests-only-not-warned"
     status: active
     # end D-674
+  - id: D-673
+    date: 2026-12-28
+    statement: "（任务 683；线上 optdesk 自 12-24 起 289 次编码里 266 次以 pnpm 理由豁免 L0：会话里的 L0 脚本直接跑 pnpm install，经链接往只读共享缓存写 .bin 被拒；正式检查跳过该 install 所以通过。补充 D-180，D-222、D-224、D-562 只在文本里引用。）D-673：① 启动器租到预热版本时把版本目录放进进程环境 FOREMAN_WARM_VERSION（策略环境，ExtraEnv 不能覆盖）；L0 脚本对 prepare 步骤用与检查阶段同一个判断（按检出当前文件做同一次链接或撤销链接，再看该根是否已链接），已链接的 pnpm install 不执行，记为通过。会话中改过锁文件或任一成员 package.json 时链接被撤销、install 照常运行，与检查阶段一致。没有该变量（旧会话）照旧运行。② 不改链接机制，不改复制方式：健康检查检出在内存盘、与缓存跨卷，整树 clonefile 在那里不可用。③ 豁免按命令记名而不是按工具名：pnpm、npm、yarn、bun、uv、cargo、make、npx 记到子命令为止（exec、run、x、dlx 再带被运行者），go 照旧记子命令，sh、bash 带脚本文件名；名字是命令行的原样前缀。l0_waiver 必须写出每一个失败命令（与 B20 一致），缺哪个在结果门的提示里原样列出；只写工具名不算。升级前开始的会话其状态文件与结果门来自旧二进制，记的仍是工具名，照旧可通过。未覆盖：链接单元的输入不含成员清单之外的新增 package.json、patch 文件与 .pnpmfile.cjs，检查阶段与脚本都不会因只改它们而重装（锁文件随之变化时会）；sh -c 整行命令仍共用 sh 一个名字。）"
+    enforced_by: "test:l0-script-skips-linked-install；test:l0-waiver-names-the-command"
+    status: active
+    # end D-673
