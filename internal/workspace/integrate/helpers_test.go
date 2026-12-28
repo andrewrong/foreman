@@ -155,6 +155,7 @@ func (w *world) commitOnBranch(branch, from string, files map[string]string, msg
 
 func (w *world) fetchStep(branch, id string) string {
 	w.t.Helper()
+	must(w.r.Run(context.Background(), w.sess.Dir, "checkout", "--quiet", branch)) // the session is on the branch it hands over (D-668)
 	sha, err := w.integ.FetchFromSession(context.Background(), w.sess.Dir, branch, StepRefPrefix+"steps/"+id)
 	mustErr(w.t, err)
 	return sha

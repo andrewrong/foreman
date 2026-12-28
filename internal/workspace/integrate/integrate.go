@@ -110,7 +110,8 @@ func (d *Dir) SyncFromMirror(ctx context.Context) error {
 }
 
 // FetchFromSession fetches refs/heads/<branch> of a session repo into the
-// local ref localRef (under refs/foreman/) and returns its sha. The session
+// local ref localRef (under refs/foreman/) and returns its sha, or a
+// *HeadError when the session's HEAD has commits the branch lacks. The session
 // repo is only a fetch source (a path argument); it is never the cwd, and the
 // hardened -c options also reach the spawned upload-pack.
 func (d *Dir) FetchFromSession(ctx context.Context, sessionRepo, branch, localRef string) (string, error) {
@@ -123,9 +124,8 @@ func (d *Dir) FetchFromSession(ctx context.Context, sessionRepo, branch, localRe
 	if !filepath.IsAbs(sessionRepo) {
 		return "", fmt.Errorf("integrate: session repo path must be absolute: %q", sessionRepo)
 	}
-	_, err := d.r.Run(ctx, d.Path, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags",
-		"--no-recurse-submodules", "--", sessionRepo, "+refs/heads/"+branch+":"+localRef)
-	if err != nil {
+	// sessionHead fetches the branch too, once HEAD is known to be on it (D-668).
+	if err := d.sessionHead(ctx, sessionRepo, branch, localRef); err != nil {
 		return "", err
 	}
 	d.maintain(ctx)

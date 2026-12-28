@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/privguard"
 )
 
@@ -170,6 +171,15 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 	both := io.MultiWriter(out, logf)
 	fmt.Fprint(both, plog.String())
 	var failed []l0Result
+	total := len(steps)
+	he, note := integrate.LocalHeadError(req.Repo, func(args ...string) string { return gitOut(ctx, req.Repo, args...) })
+	if he != nil { // D-668
+		res := l0Result{dir: ".", argv: []string{"session-head"}, code: 1, output: he.Error()}
+		failed, total = append(failed, res), total+1
+		fmt.Fprintf(both, "%s\n%s\n", res.line(), res.output)
+	} else if note != "" {
+		fmt.Fprintln(both, note)
+	}
 	fixed := map[string]bool{}
 	for _, st := range steps {
 		argv := withBase(st.argv, base)
@@ -205,7 +215,7 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 	}
 	tree, _ := TreeHash(ctx, req.Repo, req.RunDir) // empty: the gate cannot compare and lets the result through
 	writeState(req.RunDir, L0State{Pass: pass, Tree: tree, Failed: names})
-	summary := summarize(failed, len(steps), filepath.Join(req.RunDir, L0CheckLog))
+	summary := summarize(failed, total, filepath.Join(req.RunDir, L0CheckLog))
 	_, _ = io.WriteString(logf, summary)
 	_, _ = io.WriteString(out, summary)
 	if !pass {
