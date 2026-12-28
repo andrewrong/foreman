@@ -1649,3 +1649,10 @@ decisions:
     enforced_by: "test:drop-refs-merged-requirement；test:drop-refs-cancelled-keeps-unique；test:drop-refs-cancelled-pushed-pr；test:drop-refs-failure-retried；test:drop-refs-fetched-session-head；test:sweep-refs-remote-branch；test:sweep-refs-remote-retried；test:sweep-refs-finished-only；test:merged-requirement-leaves-no-branches；test:worktree-sweep-deletes-merged-agent-branches；test:worktree-sweep-branch-target"
     status: active
     # end D-670
+  - id: D-675
+    date: 2026-12-28
+    amends: [D-672]
+    statement: "（任务 685；owner 要求合回只留一条路。同时改变 D-150 的 rebase 合回、D-293 的压缩起点与 D-605 空提交的实现方式（三条的行为要求保留），因一条决定只能被一个现行条目 amends，只在文本里引用（F8）。不采用快进或双父合并：会话中间提交会进公开仓库的 PR。）D-675：① 合回一律用 git merge-tree 合并需求分支尖端与会话 head，以分支尖端为父写一个提交（提交信息与 PR-Body 规则不变），不再 checkout、rebase、abort；D-197 的默认分支第二父提交与 D-605 只带正文行的空提交保留。② merge base 由 git 自己选；例外：会话在某部分压缩进分支后仍接着自己的原提交写（不含分支上最新的压缩提交，但含其 Step-Head）时传 --merge-base=<该 Step-Head>，否则 git 选到更旧的 base，会话撤掉的内容无声留在分支上。③ 历史说不清从哪里合时报合回冲突（列两边不同的文件），不猜：会话里有同一 Step-Head 的另一份提交（压缩提交被 rebase 成副本）；只剩较旧部分的 Step-Head 是会话 head 的祖先；两边共有的某个 merge base 不在记录的 Step-Head 里。按冲突指令 rebase 到需求分支后即可合回。④ Step-Head 提交已不在仓库或与会话无关时按 git 自己的 base。未覆盖：会话改写已合回部分时连 trailer 也丢掉且不含任何 Step-Head 的情形，与改动前行为一致。git 需 2.40 以上（--merge-base）。"
+    enforced_by: "test:merge-back-raw-session-removals-leave-the-branch；test:merge-back-leaves-the-worktree-alone；test:merge-back-default-content-after-record-is-conflict；test:merge-back-record-covers-two-merge-bases；test:merge-back-record-outside-two-merge-bases-is-conflict；test:merge-back-newest-record-rewritten-is-conflict；test:merge-back-rewritten-part-is-conflict；test:merge-back-recorded-head-gone"
+    status: active
+    # end D-675
