@@ -111,7 +111,8 @@ func TestPrivguard(t *testing.T) {
 }
 
 // TestPrivguardRuleDocStrict: the pre-push hook ignores allow markers on a
-// public repository, so the rule document must pass without them.
+// public repository, so the files that spell the path rules must pass without
+// them.
 func TestPrivguardRuleDocStrict(t *testing.T) {
 	root := repoRoot(t)
 	sc, err := privguard.New(repoConfig(t, root))
@@ -119,16 +120,21 @@ func TestPrivguardRuleDocStrict(t *testing.T) {
 		t.Fatal(err)
 	}
 	strict := sc.Strict()
-	const doc = "spec/design/privguard.yaml"
-	content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(doc)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range strict.Scan(doc, content) {
-		t.Errorf("%s", f)
+	for _, doc := range []string{
+		"spec/design/privguard.yaml",
+		".pre-commit-config.yaml",
+		"tools/hooks/prepush-scan.sh",
+	} {
+		content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(doc)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range strict.Scan(doc, content) {
+			t.Errorf("%s", f)
+		}
 	}
 	// The same scanner still reports a real path under each prefix, marker or not.
-	for _, p := range []string{"/Us" + "ers/", "/ho" + "me/", "/Vol" + "umes/", "C:" + `\Us` + `ers\`} {
+	for _, p := range []string{"/Us" + "ers/", "/ho" + "me/", "/Vol" + "umes/", "C:" + `\Us` + `ers\`, "/priv" + "ate/tmp/"} {
 		got := strict.Scan("notes.txt", []byte("see "+p+"someone/x privguard:allow rule-definition\n"))
 		if len(got) != 1 || got[0].Kind != "abs-path" {
 			t.Errorf("prefix %d chars: want one abs-path, got %d findings", len(p), len(got))
