@@ -1630,3 +1630,9 @@ decisions:
     enforced_by: "test:draft-fake-text-passes-privacy-gates；test:draft-structured-not-judged-as-text；test:draft-faked-text-reaches-coder-as-txt；test:draft-fake-refuses-without-output；test:draft-sample-judged-by-format；test:sample-format-by-content"
     status: active
     # end D-669
+  - id: D-668
+    date: 2026-12-28
+    statement: "（任务 678；事因：R-optdesk-503 的编码会话为重排历史把仓库留在游离 HEAD，后续提交都不在需求分支上；check 只取分支，两次检查旧提交、报同样的编译错误，会话内 L0 用 HEAD 却通过。）D-668：① 会话 HEAD 带有需求分支 foreman/<需求 id> 没有的提交（游离、切到别的分支、分支不存在）时，foreman 不从该会话仓库取任何代码：check、review 的合回、同步默认分支都经同一处取分支，由它把关。check 与单靠 check 的合回判 check_fail（失败名 session-head）；评审步骤判 review_changes（一条 blocking finding），不合回；编码轮次前的默认分支同步跳过并记日志。反馈写明 HEAD 与分支两个提交号和做法：git branch -f <分支> HEAD && git switch <分支>。② foreman 不移动分支，也不改会话仓库的 HEAD：历史可能被改写过。③ 游离但与分支同一提交或落后于分支时内容没丢，不判失败。④ 会话内 L0 脚本做同样检查：① 的情况算一条失败命令；③ 中游离的情况只提示切回分支。"
+    enforced_by: "test:check-refuses-head-off-requirement-branch；test:fetch-from-session-refuses-head-off-branch；test:merge-back-refuses-head-off-requirement-branch"
+    status: active
+    # end D-668

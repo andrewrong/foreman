@@ -114,11 +114,21 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	return ev, err
 }
 
+// headFailure is the result of a failed fetch of the session head: a HEAD off
+// the requirement branch is the coder's to fix (D-668), anything else an error.
+func headFailure(err error) (model.Event, error) {
+	var he *integrate.HeadError
+	if errors.As(err, &he) {
+		return ctxmd.HeadFail(he.Tip, he.Error()), nil
+	}
+	return model.Event{}, fmt.Errorf("check: fetch session head: %w", err)
+}
+
 func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	ref := integrate.StepRefPrefix + "steps/" + r.StepID
 	head, err := env.Integ.FetchFromSession(ctx, r.SessionRepo, r.SessionBranch, ref)
 	if err != nil {
-		return model.Event{}, fmt.Errorf("check: fetch session head: %w", err)
+		return headFailure(err)
 	}
 	if ev, bad, err := forbidden(ctx, env, head); err != nil || bad {
 		return ev, err

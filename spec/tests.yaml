@@ -322,6 +322,7 @@ tests:
 - {"name":"test:check-quiet-needs-quiet-after","covers":["D-480"]}
 - {"name":"test:check-records-command-times","covers":["D-541"]}
 - {"name":"test:check-records-health-history","covers":["D-493"]}
+- {"name":"test:check-refuses-head-off-requirement-branch","covers":["D-668"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
 - {"name":"test:check-sandbox-carries-toolchain-env","covers":["D-347"]}
 - {"name":"test:check-skips-prepare-at-a-linked-root","covers":["D-180"]}
@@ -728,6 +729,7 @@ tests:
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
 - {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368","D-456"]}
+- {"name":"test:fetch-from-session-refuses-head-off-branch","covers":["D-668"]}
 - {"name":"test:file-limit-target","covers":["D-603"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
@@ -1129,6 +1131,7 @@ tests:
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
 - {"name":"test:merge-back-keeps-default-merge","covers":["D-197"]}
+- {"name":"test:merge-back-refuses-head-off-requirement-branch","covers":["D-668"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
 - {"name":"test:merge-gate-wait-reason","covers":["D-358"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}

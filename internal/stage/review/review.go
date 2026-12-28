@@ -71,10 +71,15 @@ func Finish(ctx context.Context, env Env, req Request, res ctxmd.Result) (model.
 		if mb := req.MergeBack; mb != nil {
 			// S52 records last_reviewed_sha=head: the head the reviewer saw.
 			head, err := env.Integ.FetchFromSession(ctx, mb.SessionRepo, mb.SessionBranch, integrate.StepRefPrefix+"steps/"+mb.StepID)
-			if err != nil {
+			var he *integrate.HeadError
+			switch {
+			case errors.As(err, &he): // D-668: the verdict stands, the coder hears both
+				ev.Head, ev.Findings = he.Tip, append(ev.Findings, headFinding(he))
+			case err != nil:
 				return model.Event{}, err
+			default:
+				ev.Head = head
 			}
-			ev.Head = head
 		}
 		if res.Parsed.Findings != nil {
 			for _, f := range *res.Parsed.Findings {
@@ -97,6 +102,11 @@ func Finish(ctx context.Context, env Env, req Request, res ctxmd.Result) (model.
 		if errors.As(err, &ce) {
 			return conflictEvent(ctx, env, *req.MergeBack, ev, ce)
 		}
+		var he *integrate.HeadError
+		if errors.As(err, &he) { // D-668: nothing was merged; back to the coder
+			ev.Name, ev.Head, ev.Findings = model.EventReviewChanges, he.Tip, []model.Finding{headFinding(he)}
+			return ev, nil
+		}
 		return model.Event{}, err
 	}
 	ev.Name, ev.Head = model.EventReviewApprove, merged
@@ -113,6 +123,12 @@ func MergeOnly(ctx context.Context, env Env, m MergeBack, pass model.Event) (mod
 		var ce *integrate.ConflictError
 		if errors.As(err, &ce) {
 			return conflictEvent(ctx, env, m, model.Event{Usage: pass.Usage}, ce)
+		}
+		var he *integrate.HeadError
+		if errors.As(err, &he) {
+			fail := ctxmd.HeadFail(he.Tip, he.Error())
+			fail.Usage = pass.Usage
+			return fail, nil
 		}
 		return model.Event{}, err
 	}
@@ -149,6 +165,10 @@ func mergeBack(ctx context.Context, env Env, m MergeBack) (string, error) {
 		return "", err
 	}
 	return res.SHA, nil
+}
+
+func headFinding(he *integrate.HeadError) model.Finding {
+	return model.Finding{Severity: "blocking", Path: "-", Problem: he.Error(), CloseWhen: "the requirement branch holds the session's final commit"}
 }
 
 // conflictLead is the first line foreman writes into the "previous failure"
