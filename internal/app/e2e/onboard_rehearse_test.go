@@ -25,6 +25,7 @@ import (
 // back as the Chinese conclusion-first report and leaves the record that
 // admission item S7 reads (with the base sha and the config hash, D-425).
 func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
+	t.Parallel()
 	home, err := os.MkdirTemp(testkit.ShortRoot(), "fmt")
 	if err != nil {
 		t.Fatal(err)

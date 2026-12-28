@@ -20,6 +20,7 @@ import (
 // by itself (D-110 2): the note is the only way the owner sees it (D-516).
 // test:note-carries-ask-buttons (D-516)
 func TestNoteCarriesAskButtons(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	a, _, step, clk, cfg := RetryWorldFull(t)

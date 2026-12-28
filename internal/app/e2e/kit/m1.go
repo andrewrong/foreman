@@ -29,6 +29,7 @@ import (
 )
 
 func Main(m *testing.M) {
+	quietRaceHelper()        // before the helpers below take over
 	launch.MaybeRunSession() // ... and as the session launcher
 	scripted.MaybeRunChild() // the test binary doubles as the scripted model process
 	root := WarmSeed()

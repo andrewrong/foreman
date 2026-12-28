@@ -120,6 +120,7 @@ func (r *decisionRig) mailbox() []string { box, _ := r.win.seen(); return box }
 // finds the answer on its note list (D-528).
 // test:note-decision-answer-reaches-main (D-528)
 func TestNoteDecisionAnswerReachesMain(t *testing.T) {
+	t.Parallel()
 	r := newDecisionRig(t)
 	var asksBefore int
 	Query(t, r.a, `SELECT COUNT(*) FROM asks`, &asksBefore)

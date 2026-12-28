@@ -63,6 +63,7 @@ func TestListen(t *testing.T) {
 // uses, so an L0 that needs a loopback bind fails it without access.local_bind
 // (the failure names that setting) and passes it with the setting.
 func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
+	t.Parallel()
 	profiles, err := schema.LoadEmbedded()
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +93,7 @@ func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
 // starts carries a deny for the configured live services, listening or not,
 // among them the ports sandbox.deny_loopback_ports names in runtime.toml (D-652).
 func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("seatbelt only; linux srt has its own network namespace")
 	}
@@ -136,6 +138,7 @@ func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
 // before its L0 runs, and the cache then holds the head the rehearsal ran at
 // (no wait for the daemon's next warm-up).
 func TestRehearsalWarmsCacheFirst(t *testing.T) {
+	t.Parallel()
 	profiles, err := schema.LoadEmbedded()
 	if err != nil {
 		t.Fatal(err)
