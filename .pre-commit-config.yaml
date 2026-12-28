@@ -43,7 +43,7 @@ repos:
       - id: privacy-grep
         name: no local paths or real addresses (AGENTS.md)
         language: system
-        entry: bash -c 'git grep -nE "/Users/|/Volumes/|/private/tmp|@gmail" -- . ":!spec/design/privguard.yaml" ":!AGENTS.md" ":!.pre-commit-config.yaml" ":!tools/hooks/prepush-scan.sh" && exit 1 || exit 0'  # privguard:allow rule-definition
+        entry: bash -c 'git grep -nE "/[U]sers/|/[V]olumes/|/[p]rivate/tmp|@gmail" -- . ":!spec/design/privguard.yaml" ":!AGENTS.md" ":!.pre-commit-config.yaml" ":!tools/hooks/prepush-scan.sh" && exit 1 || exit 0'
         pass_filenames: false
         always_run: true
       - id: prepush-history-scan

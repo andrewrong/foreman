@@ -12,7 +12,7 @@ if [ -z "$from" ] || ! git cat-file -e "$from^{commit}" 2>/dev/null; then
 else
   range=$(git rev-list "$to" --not "$from" --remotes)
 fi
-pat='/Users/|/Volumes/|/private/tmp|@gmail|ghp_[A-Za-z0-9]|github_pat_|sk-ant-'  # privguard:allow rule-definition
+pat='/[U]sers/|/[V]olumes/|/[p]rivate/tmp|@gmail|ghp_[A-Za-z0-9]|github_pat_|sk-ant-'
 bad=0
 for c in $range; do
   hits=$(git show --format= "$c" -- . ':!spec/design/privguard.yaml' ':!AGENTS.md' ':!.pre-commit-config.yaml' ':!tools/hooks/prepush-scan.sh' \
