@@ -79,7 +79,7 @@ func SampleFormat(sample string) string {
 		if line == "" {
 			continue
 		}
-		if (line[0] != '{' && line[0] != '[') || !json.Valid([]byte(line)) {
+		if !json.Valid([]byte(line)) {
 			return "txt"
 		}
 		rows++

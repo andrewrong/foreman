@@ -616,7 +616,9 @@ tests:
 - {"name":"test:draft-design-rules","covers":["D-524"]}
 - {"name":"test:draft-fake-output-passes-privacy-gates","covers":["D-666"]}
 - {"name":"test:draft-fake-output-passes-the-check","covers":["D-666"]}
-- {"name":"test:draft-fake-refuses-without-output","covers":["D-666"]}
+- {"name":"test:draft-fake-refuses-without-output","covers":["D-666","D-669"]}
+- {"name":"test:draft-fake-text-passes-privacy-gates","covers":["D-669"]}
+- {"name":"test:draft-faked-text-reaches-coder-as-txt","covers":["D-669"]}
 - {"name":"test:draft-input-sample-required","covers":["D-522"]}
 - {"name":"test:draft-input-size-cap","covers":["D-522"]}
 - {"name":"test:draft-input-without-sample-rejected","covers":["D-522"]}
@@ -631,7 +633,8 @@ tests:
 - {"name":"test:draft-rejects-too-many-acceptance-items","covers":["D-223"]}
 - {"name":"test:draft-rejects-unexecutable-acceptance","covers":["D-223"]}
 - {"name":"test:draft-sample-check-every-input","covers":["D-666"]}
-- {"name":"test:draft-sample-judged-by-format","covers":["D-666"]}
+- {"name":"test:draft-sample-judged-by-format","covers":["D-666","D-669"]}
+- {"name":"test:draft-structured-not-judged-as-text","covers":["D-669"]}
 - {"name":"test:draft-submit-attachments-from-window","covers":["D-526"]}
 - {"name":"test:draft-submit-delivers-to-the-inbox","covers":["D-372"]}
 - {"name":"test:draft-submit-never-replaces","covers":["D-372"]}
@@ -1636,7 +1639,7 @@ tests:
 - {"name":"test:rust-roots-fold-workspace-members","covers":["D-346"]}
 - {"name":"test:rust-tool-env-declared","covers":["D-347"]}
 - {"name":"test:rust-tool-gate-names-mise-tool","covers":["D-346"]}
-- {"name":"test:sample-format-by-content","covers":["D-666"]}
+- {"name":"test:sample-format-by-content","covers":["D-666","D-669"]}
 - {"name":"test:sample-session-lists-members","covers":["D-443"]}
 - {"name":"test:sandbox-cc-finds-sdk-headers","covers":["D-366"]}
 - {"name":"test:sandbox-cpu-share-adapts-to-load","covers":["D-614"]}
