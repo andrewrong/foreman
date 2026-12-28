@@ -91,7 +91,9 @@ func HoldDir(dir string) (release func()) {
 		}
 		var f *os.File
 		if f, err = lockPath(dir, unix.LOCK_SH); err == nil {
-			return func() { _ = f.Close() }
+			// Unlock, not only close: a child forked meanwhile shares the open file
+			// until it execs, and would keep the lock past release.
+			return func() { _ = unix.Flock(int(f.Fd()), unix.LOCK_UN); _ = f.Close() }
 		}
 		if !errors.Is(err, errReplaced) && !errors.Is(err, os.ErrNotExist) {
 			break
