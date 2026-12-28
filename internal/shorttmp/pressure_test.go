@@ -8,11 +8,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // test:tmp-held-dir-not-deleted (D-629): a directory under the shared in-use
 // lock survives the pressure sweep; once released it goes, even while a child
-// started during the hold is still alive.
+// started during the hold is still alive, or still has its inherited copy of
+// the lock file (between fork and exec).
 func TestTmpHeldDirNotDeleted(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "fm-hl-0a0a0a")
@@ -41,10 +44,32 @@ func TestTmpHeldDirNotDeleted(t *testing.T) {
 	if removed := sweep(); len(removed) != 0 {
 		t.Fatalf("held: removed %v", removed)
 	}
+	dupOf(t, dir)
 	release()
 	if removed := sweep(); len(removed) != 1 {
 		t.Fatalf("released: removed %v, want the directory", removed)
 	}
+}
+
+// dupOf duplicates the descriptor this process has open on path, so the open
+// file, and with it its flock, outlives a plain Close of the original.
+func dupOf(t *testing.T, path string) {
+	t.Helper()
+	var want, got unix.Stat_t
+	if err := unix.Stat(path, &want); err != nil {
+		t.Fatal(err)
+	}
+	for fd := 3; fd < 4096; fd++ {
+		if unix.Fstat(fd, &got) == nil && got.Dev == want.Dev && got.Ino == want.Ino {
+			dup, err := unix.FcntlInt(uintptr(fd), unix.F_DUPFD_CLOEXEC, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = unix.Close(dup) })
+			return
+		}
+	}
+	t.Fatal("no open descriptor for " + path)
 }
 
 // test:tmp-hold-during-removal-recreates-dir (D-629): a check that takes its
