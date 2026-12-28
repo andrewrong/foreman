@@ -18,11 +18,14 @@ const privateCode = "E-SPEC.input.private"
 const privateFix = "a draft must not carry private data: keep the format and replace the value with an invented one " +
 	"(never adjust the real one; addresses from 192.0.2.0/24, domains example.com or *.test; a home directory in `source` as ~/...)"
 
-// loadTerms is the owner's global and the project's sensitive-terms lists;
-// home "" has none.
+// loadTerms is the owner's global and the project's sensitive-terms lists; a
+// missing global list is an error (D-662); home "" has no lists.
 func loadTerms(home, project string) ([]string, error) {
 	if home == "" {
 		return nil, nil
+	}
+	if err := schema.RequireGlobalTerms(home); err != nil {
+		return nil, err
 	}
 	return privguard.LoadTermsAll(schema.TermsPaths(home, project)...)
 }

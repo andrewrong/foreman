@@ -19,6 +19,8 @@ type OneshotSpec struct {
 	Prompt string // fed on stdin
 	// NoSession keeps the CLI from saving a transcript of the call (D-660).
 	NoSession bool
+	// Effort is the CLI effort level of this call; "" leaves the model default.
+	Effort string
 }
 
 // OneshotResult is the reply text and what it cost.
@@ -57,6 +59,12 @@ func (c Consult) Oneshot(ctx context.Context, s OneshotSpec) (OneshotResult, err
 	cmd.Env = append(cmd.Environ(), "CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1")
 	for _, k := range slices.Sorted(maps.Keys(c.Env)) {
 		cmd.Env = append(cmd.Env, k+"="+c.Env[k])
+	}
+	if s.Effort != "" {
+		// The variable outranks the flag in the CLI, so a set one is overridden
+		// too (D-661).
+		cmd.Args = append(cmd.Args, "--effort", s.Effort)
+		cmd.Env = append(cmd.Env, "CLAUDE_CODE_EFFORT_LEVEL="+s.Effort)
 	}
 	cmd.Stdin = strings.NewReader(s.Prompt)
 	var stdout, stderr bytes.Buffer

@@ -167,7 +167,11 @@ func TestDraftCheckRefusesPrivateDesignFile(t *testing.T) {
 // read stops the draft.
 func TestDraftCheckPrivateTermsUnreadable(t *testing.T) {
 	wiringHome(t, plainProjectTOML)
-	if err := os.MkdirAll(filepath.Join(os.Getenv("FOREMAN_HOME"), "config", "sensitive-terms.txt"), 0o700); err != nil {
+	list := filepath.Join(os.Getenv("FOREMAN_HOME"), "config", "sensitive-terms.txt")
+	if err := os.Remove(list); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(list, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	code, out, _ := draftCheck(t, writeDraft(t, t.TempDir(), "draft.json", privacyDraft(t)))

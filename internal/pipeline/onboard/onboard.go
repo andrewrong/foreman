@@ -10,7 +10,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -157,7 +160,7 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	t = cached(t)
 	var res []ObResult
 	o.terms.Lock()
-	res = append(res, o.termsCheck("OB-4", "全局敏感词表", t.GlobalTerms, privguard.GlobalTermsTemplate, "owner 补充内容"))
+	res = append(res, o.globalTermsCheck(ctx, t.GlobalTerms))
 	res = append(res, o.termsCheck("OB-5", "项目敏感词表", t.ProjectTerms, privguard.ProjectTermsTemplate, "owner 补充内容"))
 	o.terms.Unlock()
 	res = append(res, ObResult{ID: "OB-6", Status: ObPass, Detail: "出站隐私闸门常开；配置里没有关闭它的键（出现未知键即拒绝配置）", Actor: "foremand"})
@@ -231,6 +234,23 @@ func (o *Onboarding) termsCheck(id, what, path, template, actor string) ObResult
 		r.Status, r.Detail, r.Actor = ObFail, what+"不可读（权限或体积超限）", "owner 修复文件"
 	}
 	return r
+}
+
+// globalTermsCheck is OB-4. The list is created from the template on first
+// setup only: once any check has recorded OB-4, a missing file is a lost list,
+// and creating an empty one would silently drop the owner's words (D-662).
+func (o *Onboarding) globalTermsCheck(ctx context.Context, path string) ObResult {
+	const id, what, actor = "OB-4", "全局敏感词表", "owner 补充内容"
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		var seen bool
+		err := o.DB.Read(ctx, func(tx *sql.Tx) error {
+			return tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM onboarding_checks WHERE ob_id = ?)`, id).Scan(&seen)
+		})
+		if err != nil || seen {
+			return ObResult{ID: id, Status: ObFail, Detail: what + "缺失：之前检查过，不再自动创建；推送和需求草稿一律拒绝", Actor: "owner 恢复 config/sensitive-terms.txt"}
+		}
+	}
+	return o.termsCheck(id, what, path, privguard.GlobalTermsTemplate, actor)
 }
 
 // workflowCheck is OB-7.

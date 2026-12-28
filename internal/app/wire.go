@@ -287,7 +287,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	// Every push is scanned first (D-126 1); without a guard Push sends nothing.
-	p.Integ.UsePushGuard(privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}.Check)
+	p.Integ.UsePushGuard(schema.GuardTerms(cfg.Home, privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}.Check))
 	if cfg.GitHubToken != "" {
 		// Only foremand pushes (C-08); the token reaches git through the
 		// environment of the push process alone.

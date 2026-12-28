@@ -39,7 +39,7 @@ func Ask(ctx context.Context, m Model, stdin io.Reader, stdout io.Writer, costFi
 	if err != nil {
 		return err
 	}
-	res, err := m.Oneshot(ctx, claude.OneshotSpec{Model: askModel, Prompt: string(prompt), NoSession: true,
+	res, err := m.Oneshot(ctx, claude.OneshotSpec{Model: askModel, Prompt: string(prompt), NoSession: true, Effort: "medium",
 		System: "Answer with the JSON object the message asks for and nothing else."})
 	if err != nil {
 		return err

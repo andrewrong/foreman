@@ -36,6 +36,12 @@ func TestDraftCliPassesHomeAndArgs(t *testing.T) {
 
 	home := t.TempDir()
 	t.Setenv("FOREMAN_HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "config", "sensitive-terms.txt"), []byte("# no words\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	code, out := do("submit", example)
 	if code != 0 || !strings.Contains(out, "delivered to") {
 		t.Fatalf("submit with a home: code %d, %q", code, out)

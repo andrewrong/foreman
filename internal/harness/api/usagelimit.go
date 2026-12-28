@@ -12,7 +12,7 @@ import (
 // a result line like
 //
 //	{"is_error":true,"api_error_status":429,"api_error":"usage_limit_reached",
-//	 "result":"You've hit your 5-hour limit · resets 11:30am (Asia/Kuala_Lumpur)"}
+//	 "result":"You've hit your 5-hour limit · resets 11:30am (America/New_York)"}
 //
 // Retrying is pointless until the window resets, and the failure is neither
 // the step's nor foreman's: it is its own outcome class (D-173).

@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/privguard"
 )
 
@@ -24,6 +25,7 @@ func admissionProbe(tree TreeSource, hy model.Hygiene) LangProbe {
 func admissionTarget(t *testing.T, probe LangProbe, project string) ObTarget {
 	t.Helper()
 	dir := t.TempDir()
+	testkit.WriteFile(t, filepath.Join(dir, "g.txt"), "# no words\n")
 	return ObTarget{Project: project, GlobalTerms: filepath.Join(dir, "g.txt"), ProjectTerms: filepath.Join(dir, "p.terms.txt"),
 		Workflows: func(context.Context) (map[string]string, error) {
 			return map[string]string{"s.yml": "on: push\njobs:\n  j:\n    steps:\n      - run: gitleaks detect\n"}, nil

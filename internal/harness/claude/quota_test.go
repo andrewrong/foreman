@@ -26,16 +26,16 @@ func TestUsageLimitResultIsQuotaOutcome(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := runDirWith(t, string(raw))
-	kl, err := time.LoadLocation("Asia/Kuala_Lumpur")
+	ny, err := time.LoadLocation("America/New_York")
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 12, 1, 10, 0, 5, 0, kl).UTC() // the host's zone must not matter
+	now := time.Date(2026, 12, 1, 10, 0, 5, 0, ny).UTC() // the host's zone must not matter
 	at, ok := QuotaEnd(dir, now)
 	if !ok {
 		t.Fatal("the usage-limit stream was not recognised")
 	}
-	if want := time.Date(2026, 12, 1, 11, 30, 0, 0, kl); !at.Equal(want) {
+	if want := time.Date(2026, 12, 1, 11, 30, 0, 0, ny); !at.Equal(want) {
 		t.Errorf("reset at %v, want %v", at, want)
 	}
 	if reason, retry := RetryableEnd(dir); retry {
@@ -76,8 +76,8 @@ func TestClaudeQuotaAndOverloadFromStderr(t *testing.T) {
 // right, a message without a time or zone still counts as the limit (zero
 // time: the configured fallback applies), and other errors are not the limit.
 func TestUsageLimitResetTime(t *testing.T) {
-	kl, _ := time.LoadLocation("Asia/Kuala_Lumpur")
-	now := time.Date(2026, 12, 1, 23, 0, 0, 0, kl)
+	ny, _ := time.LoadLocation("America/New_York")
+	now := time.Date(2026, 12, 1, 23, 0, 0, 0, ny)
 	line := func(extra, text string) string {
 		return `{"type":"result","is_error":true,` + extra + `"result":"` + text + `"}` + "\n"
 	}
@@ -87,9 +87,9 @@ func TestUsageLimitResetTime(t *testing.T) {
 		ok           bool
 		want         time.Time
 	}{
-		{"already passed today: tomorrow", line(limit, "You've hit your 5-hour limit · resets 11:30am (Asia/Kuala_Lumpur)"), true, time.Date(2026, 12, 2, 11, 30, 0, 0, kl)},
-		{"12am is midnight", line(limit, "You've hit your limit · resets 12am (Asia/Kuala_Lumpur)"), true, time.Date(2026, 12, 2, 0, 0, 0, 0, kl)},
-		{"12pm is noon", line(limit, "You've hit your limit · resets 12:00pm (Asia/Kuala_Lumpur)"), true, time.Date(2026, 12, 2, 12, 0, 0, 0, kl)},
+		{"already passed today: tomorrow", line(limit, "You've hit your 5-hour limit · resets 11:30am (America/New_York)"), true, time.Date(2026, 12, 2, 11, 30, 0, 0, ny)},
+		{"12am is midnight", line(limit, "You've hit your limit · resets 12am (America/New_York)"), true, time.Date(2026, 12, 2, 0, 0, 0, 0, ny)},
+		{"12pm is noon", line(limit, "You've hit your limit · resets 12:00pm (America/New_York)"), true, time.Date(2026, 12, 2, 12, 0, 0, 0, ny)},
 		{"another zone", line(limit, "You've hit your limit · resets 3pm (UTC)"), true, time.Date(2026, 12, 2, 15, 0, 0, 0, time.UTC)},
 		{"no time in the message", line(limit, "usage limit reached"), true, time.Time{}},
 		{"unknown zone", line(limit, "You've hit your limit · resets 3pm (Nowhere/Land)"), true, time.Time{}},

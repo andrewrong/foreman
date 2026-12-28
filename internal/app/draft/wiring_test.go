@@ -52,7 +52,8 @@ const rolesTOML = "[role.intake]\ntimeout = \"20m\"\n[role.planner]\ntimeout = \
 func configHome(t *testing.T, projectTOML string) string {
 	t.Helper()
 	home := t.TempDir()
-	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": runtimeTOML, "roles.toml": rolesTOML, "projects/foreman.toml": projectTOML})
+	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": runtimeTOML, "roles.toml": rolesTOML, "projects/foreman.toml": projectTOML,
+		"sensitive-terms.txt": "# no words\n"})
 	return home
 }
 
