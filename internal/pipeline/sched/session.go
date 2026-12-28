@@ -67,6 +67,7 @@ func (s *Scheduler) watchSession(ctx context.Context, stage SessionStage, job Se
 	if err := s.recordPid(ctx, job.RunID, p.Pid); err != nil {
 		return model.Event{}, false, err
 	}
+	s.rewatch(job, p.Pid.Pid)
 	s.observeWindows(job, false)
 	if last, silent := s.silent(job, now); silent { // D-141 2
 		return s.endSilent(ctx, stage, job, last)
@@ -79,6 +80,24 @@ func (s *Scheduler) watchSession(ctx context.Context, stage SessionStage, job Se
 	}
 	ev, err := stage.Collect(ctx, job, nil, true)
 	return ev, err == nil, err
+}
+
+// rewatch puts the CPU watchdog back on a live session this process did not
+// start, once per run (D-680).
+func (s *Scheduler) rewatch(job SessionJob, pid int) {
+	w, ok := s.d.Procs.(interface{ Watch(runDir string, pid int) })
+	s.mu.Lock()
+	adopted := s.procs[job.RunID] == nil && !s.watched[job.RunID]
+	if adopted {
+		if s.watched == nil {
+			s.watched = map[string]bool{}
+		}
+		s.watched[job.RunID] = true
+	}
+	s.mu.Unlock()
+	if ok && adopted {
+		w.Watch(job.RunDir, pid)
+	}
 }
 
 // collectExited: the process is gone (or its pid was recycled). Sweep strays

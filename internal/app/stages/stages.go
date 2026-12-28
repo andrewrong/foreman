@@ -53,7 +53,14 @@ func MergeSlot(r ops.Repo) string { return "local/slots/merge/" + r.String() }
 func opsCall(c sched.Call) ops.Call { return ops.Call{Priority: c.Priority, Caller: c.Caller} }
 
 // LaunchProcs is recover.Procs over the sandbox launcher's pid.json and kill.
-type LaunchProcs struct{}
+// Limits and Clock are those of the watchdog put back on an adopted session.
+type LaunchProcs struct {
+	Limits launch.Limits
+	Clock  clock.Clock
+}
+
+// Watch puts the CPU watchdog on a session an earlier daemon started (D-680).
+func (p LaunchProcs) Watch(runDir string, pid int) { p.Limits.Rewatch(p.Clock, runDir, pid) }
 
 func (LaunchProcs) ReadPid(runDir string) (recover.PidFile, bool, error) {
 	pf, ok, err := launch.ReadPidFile(runDir)

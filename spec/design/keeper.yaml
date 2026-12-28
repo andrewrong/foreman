@@ -130,8 +130,8 @@ foreman_self:
     reason: "503 的 JSON {ok:false, reason} 写明哪一条不满足（含最后一次启动错误的前 200 字符）"
     restart: "health 现在对 foremand 生效，restart_unhealthy 与 port_busy 照常适用：连续 5 分钟 503 则重启（每小时最多 2 次）"
   drain:
-    scheduler: "drain 期间 foremand 在启动任何新 Run（会话或 L0）之前检查（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话在宽限内不杀（到期见 ready），轮询、CI 观察、通知、合并照常"
-    ready: "排空中且没有仍在等的 Run（D-255）：进程已不在的 running Run 立即算已结束；活着的给 10 分钟宽限，到期杀掉（会话）或改回 pending（进程内 Run）后不再等；未启动的 pending Run 不算占用"
+    scheduler: "drain 期间 foremand 在启动任何新 Run（会话或 L0）之前检查（接在 Halted 钩子上，与全局熔断同一处）；运行中的会话不受排空影响（见 ready），轮询、CI 观察、通知、合并照常"
+    ready: "排空中且没有仍在等的 Run（D-255、D-680）：有 pid 的会话 Run 不等也不终止（脱离 foremand 运行，切换后由新进程收养）；进程内 Run（无 pid）给 10 分钟宽限，到期改回 pending 后不再等；未启动的 pending Run 不算占用"
     expiry: "drain 的 ttl 过后 foremand 自行撤销排空（用自己的时钟）"
     status: "foreman status 显示排空中的剩余期限与 waiting_on（经 Unix socket 的 status，不读文件）"
   main: "main 每周一次快照（keeper 不从 main 部署）"

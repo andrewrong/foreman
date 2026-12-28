@@ -24,8 +24,6 @@ const (
 // drain keeper asks for before it replaces the daemon.
 type Life struct {
 	clk clock.Clock
-	// Grace is how long a drain lets a running session go on (0: not known).
-	Grace time.Duration
 	// running lists the Runs that are executing; the drain is ready when it is
 	// empty. It reads the work database.
 	running func(ctx context.Context) ([]string, error)
@@ -117,7 +115,7 @@ func (l *Life) State() DrainInfo {
 	if until.IsZero() || !l.clk.Now().Before(until) {
 		return DrainInfo{}
 	}
-	info := DrainInfo{Draining: true, Until: until, Grace: l.Grace}
+	info := DrainInfo{Draining: true, Until: until}
 	ctx, cancel := clock.WithTimeout(context.Background(), l.clk, 5*time.Second)
 	defer cancel()
 	running, err := l.running(ctx)

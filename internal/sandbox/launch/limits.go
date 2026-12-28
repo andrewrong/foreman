@@ -63,7 +63,8 @@ func applyNice() error {
 }
 
 // startWatch runs the CPU watchdog of the session led by pid until stop is
-// closed; its kills are appended to WatchLog in runDir.
+// closed, or with a nil stop until the session is gone; its kills are appended
+// to WatchLog in runDir.
 func (l Limits) startWatch(clk clock.Clock, runDir string, pid int, stop <-chan struct{}) {
 	if l.CPUPercent <= 0 || l.CPUAfter <= 0 {
 		return
@@ -71,7 +72,7 @@ func (l Limits) startWatch(clk clock.Clock, runDir string, pid int, stop <-chan 
 	if clk == nil {
 		clk = clock.Real()
 	}
-	w := reap.Watch{Clock: clk, SID: pid, Percent: float64(l.CPUPercent), After: l.CPUAfter,
+	w := reap.Watch{Clock: clk, SID: pid, UntilGone: stop == nil, Percent: float64(l.CPUPercent), After: l.CPUAfter,
 		Note: func(s string) {
 			f, err := os.OpenFile(filepath.Join(runDir, WatchLog), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 			if err != nil {
@@ -81,4 +82,10 @@ func (l Limits) startWatch(clk clock.Clock, runDir string, pid int, stop <-chan 
 			fmt.Fprintf(f, "%s %s\n", clk.Now().UTC().Format(time.RFC3339), s)
 		}}
 	go w.Run(stop)
+}
+
+// Rewatch puts the CPU watchdog back on a session that an earlier daemon
+// started (D-680).
+func (l Limits) Rewatch(clk clock.Clock, runDir string, pid int) {
+	l.startWatch(clk, runDir, pid, nil)
 }

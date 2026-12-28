@@ -370,3 +370,34 @@ func TestResultCheckStopHookInSettings(t *testing.T) {
 		t.Errorf("sandbox cannot read the validator: %q", inv.ReadPaths)
 	}
 }
+
+// The hook of a running session must not go through the release link: a switch
+// would change the binary under it. The copy in the run directory stays (D-680).
+func TestResultCheckUsesRunDirBinary(t *testing.T) {
+	useFakeClaude(t)
+	a, err := New(testLease(t), Config{ReadFile: files(promptFS())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec := coderSpec()
+	spec.RunDir = t.TempDir()
+	own := filepath.Join(spec.RunDir, "bin", "foreman")
+	if err := os.MkdirAll(filepath.Dir(own), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(own, []byte("x"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	inv, err := a.BuildInvocation(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range inv.Files {
+		if f.Path == inv.Env[ResultCheckEnv] && !strings.Contains(string(f.Content), "'"+own+"' result check") {
+			t.Errorf("check script does not run the run directory's binary: %s", f.Content)
+		}
+	}
+	if !slices.Contains(inv.ReadPaths, own) || !strings.Contains(strings.Join(inv.Argv, " "), own) {
+		t.Errorf("hook or read paths do not use %s: %q", own, inv.ReadPaths)
+	}
+}
