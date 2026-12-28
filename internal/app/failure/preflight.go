@@ -85,7 +85,11 @@ func (h *Health) PreflightLines() []string {
 		if cmd, code, ok := killedCommand(rec.LogTail); ok {
 			return []string{fmt.Sprintf("项目 %s 开工前自检：命令 %s 被系统杀掉（exit %s，多半是内存不足或超时），不是项目自己的测试失败（%s）", h.Project, cmd, code, short7(rec.Head))}
 		}
-		return []string{fmt.Sprintf("项目 %s 开工前自检：环境可用，项目自己的测试未通过（%s）", h.Project, short7(rec.Head))}
+		line := fmt.Sprintf("项目 %s 开工前自检：环境可用，项目自己的测试未通过（%s）", h.Project, short7(rec.Head))
+		if len(rec.Failing) > 0 {
+			line += "；不暂停派发，也不自动开修复需求：" + failingTests(rec.Failing)
+		}
+		return []string{line}
 	}
 	out := h.Lines()
 	out[0] = strings.Replace(out[0], "体检未通过", "开工前自检：未通过", 1)

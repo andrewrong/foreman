@@ -37,8 +37,8 @@ func (d *Dir) SessionDefault(ctx context.Context, sessionRepo string) (string, e
 
 // DefaultConflictTail is the text a coder gets for a real conflict with the
 // default branch (check and merge). The first line is the owner-visible
-// reason: the systemic notice shows the line of a log that names the failure
-// (state.FailureDetail), so no later line may carry a word that does
+// reason: the failure signature reads the line of a log that names the failure
+// (decide.FailureDetail), so no later line may carry a word that does
 // (fail, error, must, cannot, ...).
 func DefaultConflictTail(files []string) string {
 	return "Real content conflict with the default branch in: " + strings.Join(files, ", ") + "\n" +

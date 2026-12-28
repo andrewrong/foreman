@@ -214,7 +214,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	}
 	rl.SetLogf(func(format string, args ...any) { log.Warn(fmt.Sprintf(format, args...)) })
 	app.attachAlerts(notify)
-	app.attachSystemic(notify)
+	app.attachQuotaNotice(notify)
 	app.AttachCIKit(notify)
 	if app.Digest, err = app.SetupDigest(cfg, notify); err != nil {
 		return fail(err)

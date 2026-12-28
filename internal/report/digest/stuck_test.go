@@ -24,7 +24,7 @@ func seedReq(t *testing.T, db *sqlite.DB, id, title string, hold model.Hold) {
 }
 
 // TestLiveStuckHandoffSource: the stuck Telegram of D-331 6 comes from the
-// hand-off state (hold=foreman, an open H5/H7 ask), measured from when it was
+// hand-off state (an owner hold, an open H5/H7 ask), measured from when it was
 // entered, not from the digest's 3-day Stalled list: it fires at 24h and not at
 // 23h, never for a resumed requirement, and a new hand-off is a new episode.
 func TestLiveStuckHandoffSource(t *testing.T) {
@@ -45,7 +45,7 @@ func TestLiveStuckHandoffSource(t *testing.T) {
 		exec(`INSERT INTO asks (id, req_id, h_item, subject, what, changes, checked, options, recommended, status, sent_at, deadline)
 			VALUES (?, ?, ?, ?, 'w', 'c', 'k', '["a","b"]', 'a', ?, ?, ?)`, id, req, h, req, status, at(ago), at(-72*time.Hour))
 	}
-	req("R-demo-1", "held for a foreman fix", model.HoldForeman)
+	req("R-demo-1", "held for the owner", model.HoldOwner)
 	ask("Q-demo-1", "R-demo-1", "H5", "answered", 24*time.Hour-time.Minute) // the hand-off, 23h59 ago
 	req("R-demo-2", "running fine", model.HoldNone)
 	ask("Q-demo-2", "R-demo-2", "H1", "answered", 30*time.Hour) // old activity, but no hand-off
@@ -64,7 +64,7 @@ func TestLiveStuckHandoffSource(t *testing.T) {
 	}
 	r.clk.Advance(time.Minute) // R-demo-1 reaches 24h
 	tick()
-	if len(sent) != 2 || !strings.Contains(sent[1], "R-demo-1 「held for a foreman fix」") || strings.Contains(sent[1], "R-demo-3") {
+	if len(sent) != 2 || !strings.Contains(sent[1], "R-demo-1 「held for the owner」") || strings.Contains(sent[1], "R-demo-3") {
 		t.Fatalf("24h: want R-demo-1 once, got %q", sent)
 	}
 	tick()

@@ -19,7 +19,7 @@ entities:
       - { name: after, type: "[]{req, until}", required: false, default: [], note: "D-188：前置需求（同一项目，至多 8 个，until 只支持 merged），全部合并进默认分支之前本需求不开始规划与构建；草稿字段 after 同名，owner 也可用 foreman req after add|rm 调整；priority 可用 foreman req priority 改（D-187）" }
       - { name: parked, type: bool, required: true, default: false, note: "见 state-machine 表 B（H17）" }
       - { name: hold, type: "enum none|replan|rescue|owner|parked|foreman", required: true, default: none, note: "state-machine 表 B" }
-      - { name: foreman_defect, type: "{reason, evidence, workaround, signature, resumed, count, again} | null", required: false, note: "D-138 ②：hold=foreman 等待的 foreman 缺陷；恢复后保留，用来识别同一失败签名再次出现" }
+      - { name: foreman_defect, type: "{reason, evidence, workaround, signature, resumed, count, again} | null", required: false, note: "D-676：已移除的 hold=foreman 遗留字段，旧行照样加载，不再读写" }
       - { name: pending_triggers, type: "[]{trigger enum replan_trigger|rescue_trigger|owner_trigger|foreman_trigger, h_item, subject, causes, detail}", required: true, default: [], note: "hold 已设时被表 B 忽略的触发；hold 回到 none 时依次重放（D-071）" }
       - { name: req_counters, type: "{replans, planner_failures, req_rescues, fix_steps, access_requests, budget_extensions}", required: true, note: "上限见 state-machine dims.req_counters" }
       - { name: last_l0_sha, type: string, required: false, note: "DT-3" }

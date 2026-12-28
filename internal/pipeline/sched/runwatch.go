@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	"github.com/andrewrong/foreman/internal/pipeline/state"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -242,18 +241,4 @@ func quotaSummary(runDir string, resetAt time.Time) string {
 		last += " | reset at " + resetAt.UTC().Format(time.RFC3339)
 	}
 	return last
-}
-
-// runFailed tells Watch.Failed about a Run that failed. The signature is the
-// failure signature of D-138: the failing check (or the event) and the first
-// failure reason of the text.
-func (s *Scheduler) runFailed(ctx context.Context, job SessionJob, event string, tests []string, text string) {
-	if s.d.Watch.Failed == nil {
-		return
-	}
-	if len(tests) == 0 {
-		tests = []string{event}
-	}
-	s.d.Watch.Failed(ctx, RunFailure{RunID: job.RunID, StepID: job.StepID, Role: job.Role,
-		Signature: state.FailureSignature(tests, recover.Redact(text)), Detail: recover.Redact(text), At: s.d.Clock.Now()})
 }

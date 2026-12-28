@@ -43,7 +43,8 @@ const (
 	HoldRescue Hold = "rescue"
 	HoldOwner  Hold = "owner"
 	HoldParked Hold = "parked"
-	// HoldForeman waits for a foreman fix (D-138 2).
+	// HoldForeman is legacy (D-676): nothing sets or handles it; it is accepted
+	// so that an old row still loads.
 	HoldForeman Hold = "foreman"
 )
 

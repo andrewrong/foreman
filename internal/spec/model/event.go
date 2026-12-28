@@ -94,12 +94,3 @@ type Usage struct {
 	// unknown. Not part of the stored usage, and known without a result event.
 	CPUMS int64
 }
-
-// TickErrorPrefix starts the Detail of the infra event the scheduler makes
-// when a program Run's Tick fails twice in a row with the same error (D-149);
-// the error text follows.
-const TickErrorPrefix = "tick error: "
-
-// NeedsActionPrefix starts the Detail of the failure report of a needs_action
-// event (D-151); the Chinese reason, which already names the step, follows.
-const NeedsActionPrefix = "needs action: "

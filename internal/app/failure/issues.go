@@ -37,6 +37,10 @@ const (
 // ClassEnv is the class of environment failures (D-105 1).
 const ClassEnv = "env"
 
+// ClassBaseline is the class of the entry of tests that fail on the base of a
+// step too, so the step was excused for them (D-676): Command names them.
+const ClassBaseline = "baseline"
+
 // ClassHold is the class of the entry of a technical hold (H5, H7) that
 // waits for the development session (D-110 2): Command is the ask id.
 const ClassHold = "hold"
@@ -69,7 +73,7 @@ type IssueLog struct {
 	mu   sync.Mutex
 	last *IssueEntry // the latest line, nil until read or written
 	read bool
-	seen map[string]bool // class + command of the hold and foreman entries (AddOnce), nil until read
+	seen map[string]bool // class + command of the hold entries (AddOnce), nil until read
 }
 
 func NewIssueLog(home string, c clock.Clock) *IssueLog {
@@ -115,15 +119,14 @@ func (l *IssueLog) Add(e IssueEntry) error {
 	return err
 }
 
-// AddOnce appends a hold or foreman entry unless one of the same class and
-// Command (an ask id, or "<req id>#<n>") is already in the log, whatever was
-// logged in between.
+// AddOnce appends a hold entry unless one of the same class and Command (an
+// ask id) is already in the log, whatever was logged in between.
 func (l *IssueLog) AddOnce(e IssueEntry) error {
 	l.mu.Lock()
 	if l.seen == nil {
 		l.seen = map[string]bool{}
 		for _, x := range l.entriesLocked() {
-			if x.Class == ClassHold || x.Class == ClassForeman {
+			if x.Class == ClassHold {
 				l.seen[x.Class+" "+x.Command] = true
 			}
 		}
@@ -189,7 +192,7 @@ func (l *IssueLog) Lines(unhealthy func(project string) bool) []string {
 	var open []IssueEntry
 	for i := len(all) - 1; i >= 0; i-- {
 		e := all[i]
-		if e.Class != ClassEnv || slices.ContainsFunc(open, e.same2) {
+		if (e.Class != ClassEnv && e.Class != ClassBaseline) || slices.ContainsFunc(open, e.same2) {
 			continue
 		}
 		if e.Where == "health" {
@@ -205,7 +208,13 @@ func (l *IssueLog) Lines(unhealthy func(project string) bool) []string {
 		}
 	}
 	var out []string
+	env := false
 	for _, e := range open {
+		if e.Class == ClassBaseline {
+			out = append(out, fmt.Sprintf("项目 %s 步骤 %s：主干上本来就失败的测试（已豁免，不自动开修复需求）：%s", e.Project, e.Where, e.Command))
+			continue
+		}
+		env = true
 		where := "步骤 " + e.Where
 		if e.Where == "health" {
 			where = "体检"
@@ -215,7 +224,7 @@ func (l *IssueLog) Lines(unhealthy func(project string) bool) []string {
 			out = append(out, "  "+l)
 		}
 	}
-	if len(out) > 0 {
+	if env {
 		out = append(out, "  这类问题由 foreman 开发会话处理，无需回复")
 	}
 	return out

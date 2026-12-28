@@ -224,19 +224,3 @@ func TestApiErrorSessionRerunOnce(t *testing.T) {
 		t.Fatalf("with a result: done=%v err=%v starts=%d, want it ingested without a rerun", done, err, stage.starts)
 	}
 }
-
-// A session that cannot be launched is reported with a launch signature, so
-// that two Runs failing the same way can be told from one bad Run (D-141 4).
-func TestLaunchFailureIsReported(t *testing.T) {
-	dir := t.TempDir()
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	var got []RunFailure
-	s := &Scheduler{d: Deps{Clock: clk, Procs: noPids{}, Watch: RunWatch{Failed: func(_ context.Context, f RunFailure) { got = append(got, f) }}}}
-	job := SessionJob{RunID: "r1", Role: RoleCoder, StepID: "S1", RunDir: dir}
-	if _, _, err := s.driveSession(context.Background(), &failingStage{}, job); err == nil {
-		t.Fatal("the launch error was swallowed")
-	}
-	if len(got) != 1 || got[0].RunID != "r1" || !strings.HasPrefix(got[0].Signature, "launch: fork/exec") || !strings.Contains(got[0].Detail, "no such file") {
-		t.Fatalf("reported failures %+v, want one launch failure of r1 carrying the error", got)
-	}
-}

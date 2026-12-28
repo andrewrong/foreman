@@ -9,7 +9,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/config/schema"
-	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
@@ -24,7 +23,7 @@ const mixedLog = pgEnvLog +
 	"--- FAIL: TestSum (0.00s)\n    sum_test.go:9: Sum(1, 2) != 3\n" +
 	"FAIL\nFAIL\texample.test/sum\t0.03s\n"
 
-func healthWithLog(t *testing.T, log string) (failure.HealthRecord, [][]stagecheck.PkgFailure, []failure.IssueEntry) {
+func healthWithLog(t *testing.T, log string) (failure.HealthRecord, []failure.IssueEntry) {
 	t.Helper()
 	// base64 keeps the log out of the command line, which the stage echoes into its own log.
 	enc := base64.StdEncoding.EncodeToString([]byte(log))
@@ -33,41 +32,32 @@ func healthWithLog(t *testing.T, log string) (failure.HealthRecord, [][]stageche
 	testkit.WriteFile(t, filepath.Join(home, "db", ".keep"), "") // the issue log lives under db/
 	issues := failure.NewIssueLog(home, p.health.Clock)
 	p.health.Issues = issues
-	var repairs [][]stagecheck.PkgFailure
-	repair := p.health.Repair
-	p.health.Repair = func(ctx context.Context, step string, fs []stagecheck.PkgFailure) bool {
-		repairs = append(repairs, fs)
-		return repair(ctx, step, fs)
-	}
 	rec, err := p.health.Check(context.Background(), head)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return rec, repairs, issues.Entries()
+	return rec, issues.Entries()
 }
 
 // test:health-env-no-repair (D-320): a health failure whose failing packages
 // all fail on an unreachable network is recorded as environment-class (Env,
-// an issue, the code gate closed) and submits no repair requirement; a log
-// with a real failure in another package still repairs that one only.
+// an issue, the code gate closed) and names no failing test; a log with a real
+// failure in another package is a plain failure that names that one only.
 func TestHealthEnvNoRepair(t *testing.T) {
-	rec, repairs, issues := healthWithLog(t, pgEnvLog)
-	if rec.OK || !rec.Env {
-		t.Fatalf("record %+v, want an environment-class failure", rec)
-	}
-	if len(repairs) != 0 {
-		t.Errorf("repair requested for an environment failure: %+v", repairs)
+	rec, issues := healthWithLog(t, pgEnvLog)
+	if rec.OK || !rec.Env || len(rec.Failing) != 0 {
+		t.Fatalf("record %+v, want an environment-class failure with no failing test", rec)
 	}
 	if len(issues) != 1 || issues[0].Class != failure.ClassEnv || issues[0].Reason != "unable to connect to" {
 		t.Errorf("issues %+v, want one environment issue naming the signature", issues)
 	}
 
-	rec, repairs, issues = healthWithLog(t, mixedLog)
+	rec, issues = healthWithLog(t, mixedLog)
 	if rec.OK || rec.Env {
 		t.Fatalf("record %+v, want a plain failure for the mixed log", rec)
 	}
-	if len(repairs) != 1 || len(repairs[0]) != 1 || repairs[0][0].Pkg != "example.test/sum" || !slices.Equal(repairs[0][0].Tests, []string{"TestSum"}) {
-		t.Errorf("repairs %+v, want exactly TestSum of example.test/sum", repairs)
+	if len(rec.Failing) != 1 || rec.Failing[0].Pkg != "example.test/sum" || !slices.Equal(rec.Failing[0].Tests, []string{"TestSum"}) {
+		t.Errorf("failing %+v, want exactly TestSum of example.test/sum", rec.Failing)
 	}
 	if len(issues) != 0 {
 		t.Errorf("issues %+v, want none for a code failure", issues)
@@ -78,7 +68,7 @@ func TestHealthEnvNoRepair(t *testing.T) {
 // next to a network-class package makes the verdict a plain failure, with no
 // environment issue and the gate open.
 func TestHealthEnvBuildFailNotEnv(t *testing.T) {
-	rec, _, issues := healthWithLog(t, pgEnvLog+"FAIL\texample.test/broken [build failed]\n")
+	rec, issues := healthWithLog(t, pgEnvLog+"FAIL\texample.test/broken [build failed]\n")
 	if rec.OK || rec.Env || rec.EnvSig != "" {
 		t.Fatalf("record %+v, want a plain failure when a package does not build", rec)
 	}

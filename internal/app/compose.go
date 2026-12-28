@@ -294,7 +294,6 @@ type App struct {
 	cacheNext  atomic.Int64      // unix nanoseconds: no cache trim is started before this time (cachetrim.go, D-385)
 	cacheBusy  atomic.Bool
 	windows    shorttmp.WindowCaches // the hourly cap of the window Go caches (D-657)
-	systemic   *failure.Systemic     // reports failures that several Runs share (D-141 4)
 	quota      *failure.Quota        // usage-limit pause (D-173); nil when there is no breaker
 	breaker    *failure.Breaker      // the global circuit breaker (D-110 1); nil in tests that do not look at it
 	healthBusy atomic.Bool

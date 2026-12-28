@@ -222,7 +222,7 @@ func (d *Digester) firstSeen(ctx context.Context, id string, now time.Time) (tim
 	return now, d.setMeta(ctx, metaSeenPre+id, now.UTC().Format(time.RFC3339))
 }
 
-// Stuck lists the requirements handed off or waiting (hold=foreman, owner or
+// Stuck lists the requirements handed off or waiting (hold=owner or
 // parked, or an open H5/H7 ask) with the time they entered that state; the live
 // Runner escalates them after notify.stuck_after (D-331 6). A resumed
 // requirement is in no list, and a new hand-off has a new time.
