@@ -193,6 +193,9 @@ func sortedKeys(m map[string]string) []string {
 	return ks
 }
 
+// D-665: every window compacts at this context size, new or resumed.
+const autoCompactWindow = "300k"
+
 // execWindow replaces this process with the window's claude session.
 func execWindow(id string, cont bool, e Env) error {
 	w, err := load(e.Home, id)
@@ -261,7 +264,7 @@ func execWindow(id string, cont bool, e Env) error {
 	}
 
 	argv := []string{claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
-		"--append-system-prompt", prompt}
+		"--append-system-prompt", prompt, "--autocompact", autoCompactWindow}
 	// D-376: the development window always starts on Opus with medium effort,
 	// fresh or resumed. Requirement windows keep claude's own defaults.
 	if w.Kind == kindDev {
