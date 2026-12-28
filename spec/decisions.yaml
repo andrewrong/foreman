@@ -1605,3 +1605,10 @@ decisions:
     enforced_by: "test:push-gate-file-types"
     status: active
     # end D-663
+  - id: D-665
+    date: 2026-12-28
+    amends: D-376
+    statement: "（任务 674；owner 要求 foreman 的每个窗口启动时把自动压缩窗口设为 300k）D-665：foreman window 启动 claude 时固定带 --autocompact 300k，main 与需求窗口、新开与 -c 续接都一样；不加配置项；流水线的 coder/reviewer 会话不变。docs/lessons-from-agent-crew.md 记的 owner 否决是针对调低 autoCompactWindow，本条是从项目设置的 150k 调高，不冲突。已确认本机两个 claude（2.1.358、2.1.351）都接受该参数（auto 或至少 100k）；未启动真实窗口。"
+    enforced_by: "test:window-exec-main-argv；test:window-exec-requirement-argv"
+    status: active
+    # end D-665

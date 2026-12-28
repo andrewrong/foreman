@@ -2156,9 +2156,9 @@ tests:
 - {"name":"test:window-drain-hook","covers":["D-428"]}
 - {"name":"test:window-drain-sandbox-shows-once","covers":["D-434"]}
 - {"name":"test:window-drain-seen-unwritable-says-so","covers":["D-455"]}
-- {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376"]}
+- {"name":"test:window-exec-main-argv","covers":["D-373","D-375","D-376","D-665"]}
 - {"name":"test:window-exec-refuses-broken-config","covers":["D-373"]}
-- {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376","D-481"]}
+- {"name":"test:window-exec-requirement-argv","covers":["D-373","D-374","D-375","D-376","D-481","D-665"]}
 - {"name":"test:window-go-cache-counts-each-window","covers":["D-657"]}
 - {"name":"test:window-go-cache-drops-entries-unused-for-two-days","covers":["D-657"]}
 - {"name":"test:window-go-cache-keeps-recently-used","covers":["D-657"]}

@@ -35,7 +35,22 @@ func TestWindowAddCreatesData(t *testing.T) {
 	}
 }
 
-// test:window-exec-requirement-argv (D-372, D-373)
+// checkAutoCompactOnResume checks the argv of the new start just made, then
+// resumes the window and checks that one too (D-665). It leaves the resumed argv.
+func checkAutoCompactOnResume(t *testing.T, r *rig, id string) {
+	t.Helper()
+	const session = "0a1b2c3d-0000-4000-8000-0123456789ab"
+	if got := r.flag("--autocompact"); got != "300k" {
+		t.Errorf("new %s window: --autocompact = %q, want 300k", id, got)
+	}
+	r.write(r.win(id, "session"), session+"\n")
+	r.ok("_exec", id, "-c")
+	if got := r.flag("--autocompact"); got != "300k" || r.flag("--resume") != session {
+		t.Errorf("resumed %s window: --autocompact = %q, --resume = %q", id, got, r.flag("--resume"))
+	}
+}
+
+// test:window-exec-requirement-argv (D-372, D-373, D-665)
 func TestWindowExecRequirementArgv(t *testing.T) {
 	r := newRig(t)
 	secrets, dsn := filepath.Join(r.user, "secrets"), filepath.Join(r.user, "svc-secrets")
@@ -114,6 +129,7 @@ func TestWindowExecRequirementArgv(t *testing.T) {
 			t.Errorf("role prompt lacks %q:\n%s", want, prompt)
 		}
 	}
+	checkAutoCompactOnResume(t, r, "p0-req")
 }
 
 // Build and package caches are the window's own: nothing it writes there is
@@ -169,13 +185,13 @@ func TestWindowPrivateCaches(t *testing.T) {
 
 // The development window is the one place that ships and deploys: no sandbox
 // (D-373), so claude is started directly.
-// test:window-exec-main-argv (D-372, D-373)
+// test:window-exec-main-argv (D-372, D-373, D-665)
 func TestWindowExecMainArgv(t *testing.T) {
 	r := newRig(t)
 	const session = "0a1b2c3d-0000-4000-8000-0123456789ab"
 	r.ok("add", "main")
-	r.write(r.win("main", "session"), session+"\n")
-	r.ok("_exec", "main", "-c")
+	r.ok("_exec", "main")
+	checkAutoCompactOnResume(t, r, "main")
 	if r.flag("--model") != "opus" || r.flag("--effort") != "medium" {
 		t.Errorf("the main window must start on opus with medium effort, also on resume (D-376): %q", r.argv)
 	}
