@@ -4,7 +4,7 @@ go 1.27.5
 
 require (
 	github.com/BurntSushi/toml v1.6.0
-	github.com/andrewrong/privguard v0.0.0-20261228054127-56dc6f4dcb4b
+	github.com/andrewrong/privguard v0.0.0-20261228094646-152b4f6eeedd
 	github.com/chromedp/cdproto v0.0.0-20260321001828-e3e3800016bc
 	github.com/chromedp/chromedp v0.15.1
 	github.com/go-telegram/bot v1.31.0

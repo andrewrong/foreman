@@ -185,7 +185,7 @@ tests:
 - {"name":"test:blueprint-infra-quota-credit-pauses","covers":["D-277"]}
 - {"name":"test:blueprint-infra-resume-rechecks-cost","covers":["D-228"]}
 - {"name":"test:blueprint-infra-wait-with-cost-resumes","covers":["D-251"]}
-- {"name":"test:blueprint-inputs-reach-sessions","covers":["D-522"]}
+- {"name":"test:blueprint-inputs-reach-sessions","covers":["D-522","D-666"]}
 - {"name":"test:blueprint-invalid-draft-rejected-inbox","covers":["D-223"]}
 - {"name":"test:blueprint-invalid-draft-rejected-telegram","covers":["D-223"]}
 - {"name":"test:blueprint-invariants-hold-after-every-transition","covers":["D-223"]}
@@ -614,7 +614,8 @@ tests:
 - {"name":"test:draft-cli-passes-home-and-args","covers":["D-469"]}
 - {"name":"test:draft-design-files-checked","covers":["D-524"]}
 - {"name":"test:draft-design-rules","covers":["D-524"]}
-- {"name":"test:draft-fake-refuses-until-built","covers":["D-666"]}
+- {"name":"test:draft-fake-output-passes-the-check","covers":["D-666"]}
+- {"name":"test:draft-fake-refuses-without-output","covers":["D-666"]}
 - {"name":"test:draft-input-sample-required","covers":["D-522"]}
 - {"name":"test:draft-input-size-cap","covers":["D-522"]}
 - {"name":"test:draft-input-without-sample-rejected","covers":["D-522"]}

@@ -23,7 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-const draftUsage = "usage: foreman draft check <file>... | draft submit <file> | draft fake <file|->"
+const draftUsage = "usage: foreman draft check <file>... | draft submit <file> | draft fake [--keep <field>]... [--jsonl] <file|->"
 
 // Run is `foreman draft check <file>...`, the inbox's own judgement of
 // each draft, read-only, so an agent can fix a draft before delivering it, and
@@ -38,7 +38,7 @@ func Run(home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer)
 
 func run(judges func(home, project string) Judge, home string, acc rehearse.Acc, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "fake" {
-		return fakeCommand(os.Stdin, args[1:], stdout, stderr)
+		return fakeCommand(judges, home, os.Stdin, args[1:], stdout, stderr)
 	}
 	submit := len(args) == 2 && args[0] == "submit"
 	if !submit && (len(args) < 2 || args[0] != "check") {
@@ -257,7 +257,7 @@ func draftHint(problem string) string {
 	case strings.Contains(problem, "E-SPEC.input.private"):
 		return "capture the real shape, then replace every private value with an invented one before it goes into the draft (D-649)"
 	case strings.Contains(problem, fakeCode):
-		return fakeFix + " (real values must never enter a requirement; D-666)"
+		return fakeFix + "; a sample that is not JSON goes in sample_unavailable (real values must never enter a requirement; D-666)"
 	case strings.Contains(problem, "E-SPEC.input."):
 		return "give each inputs entry a real sample (at most 32 KiB each, 128 KiB in all), or sample_unavailable with the reason (skill: 外部输入要附真实样本)"
 	case strings.Contains(problem, "E-SPEC.design."):

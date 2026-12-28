@@ -37,6 +37,7 @@ func privacyDraft(t *testing.T) map[string]any {
 	t.Helper()
 	m := skillExample(t, "example-with-inputs.json")
 	m["req_id"] = "R-foreman-1"
+	delete(input0(m), "keep") // the cases replace the sample, and keep names its fields
 	for _, o := range m["spec"].(map[string]any)["outcome"].([]any) {
 		o.(map[string]any)["verify_detail"] = "true"
 	}
@@ -200,7 +201,7 @@ func TestDraftSubmitRefusesPrivateData(t *testing.T) {
 func TestInboxRefusesPrivateData(t *testing.T) {
 	for _, c := range []struct{ name, field, sample, page string }{
 		{"sample", "inputs[0].sample", "mail " + privateEmail(), "<p>ok</p>"},
-		{"design file", "design[0].file", "ok", "<p>" + privateEmail() + "</p>"},
+		{"design file", "design[0].file", `{"state":0}`, "<p>" + privateEmail() + "</p>"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newSubmitEnv(t)

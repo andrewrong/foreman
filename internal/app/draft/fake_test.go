@@ -11,51 +11,41 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/privguard/fake"
 )
 
 // realMarker stands for a production value: the test judge refuses any sample
-// that holds it, naming the place and never the value.
+// that holds it, naming the field and never the value.
 const realMarker = "REAL-ACCT-7731"
 
 func testJudge(string, string) Judge {
-	return Judge{
-		JSON: func(data []byte, keep []string) error {
-			if bytes.Contains(data, []byte(realMarker)) && !slices.Contains(keep, "account") {
-				return errors.New("not faked: account")
-			}
-			return nil
-		},
-		Text: func(data []byte) error {
-			if bytes.Contains(data, []byte(realMarker)) {
-				return errors.New("not faked: line 2")
-			}
-			return nil
-		},
+	return func(data []byte, keep []string) error {
+		if bytes.Contains(data, []byte(realMarker)) && !slices.Contains(keep, "account") {
+			return &fake.Refusal{Problems: []string{"$.account"}}
+		}
+		return nil
 	}
 }
 
-// test:draft-sample-judged-by-format (D-666): JSON and JSONL go to the JSON
-// judge whatever the kind, other text to the text judge; db output as plain
-// text is refused. No message repeats a value.
+// test:draft-sample-judged-by-format (D-666): JSON and JSONL go to the judge
+// whatever the kind; other text, which nothing can judge yet, is refused with
+// the way out. Only a Refusal's places are repeated: any other error may hold a
+// value of the sample. A keep name the sample lacks is said as such.
 func TestDraftSampleJudgedByFormat(t *testing.T) {
-	var sawJSON, sawText int
+	calls := 0
 	j := testJudge("", "")
-	check := SampleCheck(Judge{
-		JSON: func(d []byte, keep []string) error { sawJSON++; return j.JSON(d, keep) },
-		Text: func(d []byte) error { sawText++; return j.Text(d) },
-	})
+	check := SampleCheck(func(d []byte, keep []string) error { calls++; return j(d, keep) })
 	one := func(kind, sample string, keep ...string) string {
 		return strings.Join(check("inputs[0].sample", model.Input{Kind: kind, Sample: sample, Keep: keep}), "\n")
 	}
 	for _, c := range []struct{ name, kind, sample, want string }{
-		{"json", "cli", `{"account":"` + realMarker + `"}`, "account"},
-		{"jsonl of db rows", "db", "{\"n\":1}\n{\"account\":\"" + realMarker + "\"}\n", "account"},
-		{"log", "log", "start\nacct " + realMarker + "\n", "line 2"},
+		{"json", "cli", `{"account":"` + realMarker + `"}`, "$.account"},
+		{"jsonl of db rows", "db", "{\"n\":1}\n{\"account\":\"" + realMarker + "\"}\n", "$.account"},
+		{"log", "log", "start\nacct " + realMarker + "\n", "sample_unavailable"},
 		{"db text", "db", " account\n---------\n " + realMarker + "\n", "one JSON object per row"},
-		{"invented db text is refused too", "db", " account\n---------\n abc\n", "one JSON object per row"},
 	} {
 		got := one(c.kind, c.sample)
-		for _, want := range []string{"inputs[0].sample: E-SPEC.input.fake", c.want, "foreman draft fake", "hand-edit"} {
+		for _, want := range []string{"inputs[0].sample: E-SPEC.input.fake", c.want} {
 			if !strings.Contains(got, want) {
 				t.Errorf("%s: %q lacks %q", c.name, got, want)
 			}
@@ -64,16 +54,22 @@ func TestDraftSampleJudgedByFormat(t *testing.T) {
 			t.Errorf("%s: the message repeats the value: %q", c.name, got)
 		}
 	}
-	if sawJSON != 2 || sawText != 1 {
-		t.Errorf("judge calls: json %d, text %d", sawJSON, sawText)
+	if calls != 2 {
+		t.Errorf("judge calls: %d, want 2", calls)
 	}
-	for _, c := range []struct{ kind, sample string }{{"db", `{"n":1}`}, {"log", "start\nok\n"}} {
-		if got := one(c.kind, c.sample); got != "" {
-			t.Errorf("a faked %s sample: %q", c.kind, got)
-		}
+	if got := one("db", `{"n":1}`); got != "" {
+		t.Errorf("a faked sample: %q", got)
 	}
-	if got := one("cli", `{"account":"`+realMarker+`"}`, "account"); got != "" {
+	if got := one("cli", `{"x":[{"account":"`+realMarker+`"}]}`, "account"); got != "" {
 		t.Errorf("keep did not reach the judge: %q", got)
+	}
+	if got := one("db", "{\"n\":1}\n{\"m\":1}\n", "m", realMarker); !strings.Contains(got, "keep entry 2 names no field of the sample") || strings.Contains(got, realMarker) {
+		t.Errorf("a keep name of no field: %q", got)
+	}
+	leaky := SampleCheck(func([]byte, []string) error { return errors.New("bad byte near " + realMarker) })
+	got := strings.Join(leaky("inputs[0].sample", model.Input{Sample: `{}`}), "\n")
+	if !strings.Contains(got, "E-SPEC.input.fake") || !strings.Contains(got, "could not read") || strings.Contains(got, realMarker) {
+		t.Errorf("another error: %q", got)
 	}
 }
 
@@ -125,49 +121,129 @@ func TestDraftCheckSubmitInboxRefuseUnfakedSample(t *testing.T) {
 	}
 }
 
-// test:draft-check-judges-samples-in-production (D-666): the command as the CLI
-// runs it has a judge; an unfaked sample never passes silently.
-func TestDraftCheckJudgesSamplesInProduction(t *testing.T) {
+// inventedReal is written the way real values are: the judge must refuse it.
+const inventedReal = `{"account":"AB-77310024","balance":12847.33,"status":"open"}`
+
+// sampleDraft is a draft file whose one input holds sample.
+func sampleDraft(t *testing.T, in map[string]any) string {
+	t.Helper()
 	m := skillExample(t, "example-draft.json")
-	m["inputs"] = []any{map[string]any{"name": "rows", "kind": "cli", "source": "tool", "sample": `{"account":"` + realMarker + `"}`}}
+	m["req_id"] = "R-foreman-1"
+	m["inputs"] = []any{in}
+	return writeDraft(t, t.TempDir(), "d.json", m)
+}
+
+// runDraft is the command as the CLI runs it, with the real judge.
+func runDraft(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
 	var out, errb bytes.Buffer
-	code := Run("", newAccFake(t).acc, []string{"check", writeDraft(t, t.TempDir(), "d.json", m)}, &out, &errb)
-	if code != 1 || !strings.Contains(out.String(), "E-SPEC.input.fake") || strings.Contains(out.String(), realMarker) {
-		t.Fatalf("code %d:\n%s%s", code, out.String(), errb.String())
+	code := Run(os.Getenv("FOREMAN_HOME"), newAccFake(t).acc, args, &out, &errb)
+	return code, out.String(), errb.String()
+}
+
+// test:draft-check-judges-samples-in-production (D-666): the command as the CLI
+// runs it has privguard's judge and the home's terms lists. A value written like
+// a real one and a kept listed word are refused without being repeated; a
+// sample left out with its reason passes.
+func TestDraftCheckJudgesSamplesInProduction(t *testing.T) {
+	wiringHome(t, plainProjectTOML)
+	writeTerms(t, os.Getenv("FOREMAN_HOME"))
+	in := map[string]any{"name": "rows", "kind": "db", "source": "query", "sample": inventedReal, "keep": []any{"status"}}
+	code, out, errb := runDraft(t, "check", sampleDraft(t, in))
+	for _, want := range []string{"inputs[0].sample: E-SPEC.input.fake", "$.account", "$.balance", "hint: generate"} {
+		if code != 1 || !strings.Contains(out, want) {
+			t.Errorf("code %d, output lacks %q:\n%s%s", code, want, out, errb)
+		}
+	}
+	for _, value := range []string{"AB-77310024", "12847"} {
+		if strings.Contains(out+errb, value) {
+			t.Errorf("the output repeats %q:\n%s%s", value, out, errb)
+		}
+	}
+	in["sample"] = `{"status":"` + globalWord + `"}`
+	code, out, _ = runDraft(t, "check", sampleDraft(t, in))
+	if code != 1 || !strings.Contains(out, "E-SPEC.input.fake: the sample is not proven fake at $.status") {
+		t.Errorf("a listed word in a kept field: code %d:\n%s", code, out)
+	}
+	if strings.Contains(out, globalWord) {
+		t.Errorf("the output repeats the listed word:\n%s", out)
+	}
+	in["sample"], in["keep"] = "2026-12-01 login failed for AB-77310024\n", nil
+	if code, out, _ := runDraft(t, "check", sampleDraft(t, in)); code != 1 || !strings.Contains(out, "sample_unavailable") || strings.Contains(out, "AB-77310024") {
+		t.Errorf("a text sample: code %d:\n%s", code, out)
+	}
+	delete(in, "sample")
+	in["sample_unavailable"] = "log text cannot be faked yet; each line is a date, a message and an account id"
+	if code, out, _ := runDraft(t, "check", sampleDraft(t, in)); code != 0 {
+		t.Errorf("a reason in place of the sample: code %d:\n%s", code, out)
+	}
+	example := filepath.Join("..", "..", "..", "skills", "foreman-submit", "example-with-inputs.json")
+	if code, out, _ := runDraft(t, "check", example); strings.Contains(out, "E-SPEC.input") {
+		t.Errorf("the skill's example: code %d:\n%s", code, out)
 	}
 }
 
-// test:draft-fake-refuses-until-built (D-666): the command reads its arguments
-// and input but, with no generator yet, writes nothing a pipe could take for a
-// faked sample, and repeats none of the input.
-func TestDraftFakeRefusesUntilBuilt(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "in.json")
-	if err := os.WriteFile(file, []byte(`{"account":"`+realMarker+`"}`), 0o600); err != nil {
+// test:draft-fake-output-passes-the-check (D-666): what `draft fake` writes,
+// from a file or a pipe, holds no real value and passes `draft check`.
+func TestDraftFakeOutputPassesTheCheck(t *testing.T) {
+	wiringHome(t, plainProjectTOML)
+	writeTerms(t, os.Getenv("FOREMAN_HOME"))
+	file := filepath.Join(t.TempDir(), "real.json")
+	rows := `{"account":"AB-77310024","balance":12847.33,"status":"open"}` + "\n" + `{"account":"CD-55190871","balance":93.5,"status":"closed"}` + "\n"
+	if err := os.WriteFile(file, []byte(inventedReal), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	var piped, errb bytes.Buffer
+	if code := fakeCommand(HomeJudge, "", strings.NewReader(rows), []string{"--jsonl", "--keep", "status", "-"}, &piped, &errb); code != 0 {
+		t.Fatalf("jsonl from a pipe: code %d, %q", code, errb.String())
+	}
+	code, out, errs := runDraft(t, "fake", "--keep", "status", file)
+	if code != 0 {
+		t.Fatalf("a file: code %d, %q", code, errs)
+	}
+	for name, sample := range map[string]string{"file": out, "pipe": piped.String()} {
+		for _, value := range []string{"AB-77310024", "CD-55190871", "12847", "93.5"} {
+			if strings.Contains(sample, value) {
+				t.Errorf("%s: the output still holds %q:\n%s", name, value, sample)
+			}
+		}
+		if !strings.Contains(sample, `"open"`) {
+			t.Errorf("%s: the kept field changed:\n%s", name, sample)
+		}
+		in := map[string]any{"name": "rows", "kind": "db", "source": "query", "sample": sample, "keep": []any{"status"}}
+		if code, out, _ := runDraft(t, "check", sampleDraft(t, in)); code != 0 {
+			t.Errorf("%s: check refuses the output: code %d:\n%s", name, code, out)
+		}
+	}
+}
+
+// test:draft-fake-refuses-without-output (D-666): when it cannot give a sample
+// the check accepts, it writes nothing to stdout and repeats no value.
+func TestDraftFakeRefusesWithoutOutput(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "gone.json")
 	for _, c := range []struct {
-		name string
-		args []string
-		code int
-		want string
+		name  string
+		stdin string
+		args  []string
+		code  int
+		want  string
 	}{
-		{"file", []string{"--keep", "status", "--keep", "kind", file}, 1, "cannot generate"},
-		{"stdin jsonl", []string{"--jsonl", "-"}, 1, "cannot generate"},
-		{"text", []string{"--text", "-"}, 1, "--text is not available"},
-		{"both formats", []string{"--jsonl", "--text", "-"}, 2, "usage:"},
-		{"no input", []string{"--jsonl"}, 2, "usage:"},
-		{"two inputs", []string{file, file}, 2, "usage:"},
-		{"unknown flag", []string{"--nope", "-"}, 2, "usage:"},
-		{"missing file", []string{file + ".gone"}, 2, "in.json.gone"},
+		{"a kept value that is no plain word", `{"id":"` + realMarker + `"}`, []string{"--keep", "id", "-"}, 1, "$.id"},
+		{"a keep name of no field", `{"a":1}`, []string{"--keep", realMarker, "-"}, 1, "keep entry 1 names no field"},
+		{"broken JSON", `{"a":"` + realMarker, []string{"-"}, 1, "not a JSON document"},
+		{"rows without --jsonl", "{\"a\":1}\n{\"a\":\"" + realMarker + "\"}\n", []string{"-"}, 1, "--jsonl"},
+		{"rows of scalars", "\"" + realMarker + "\"\n\"x\"\n", []string{"--jsonl", "-"}, 1, "sample_unavailable"},
+		{"text", realMarker, []string{"--text", "-"}, 1, "--text is not available"},
+		{"both formats", "", []string{"--jsonl", "--text", "-"}, 2, "usage:"},
+		{"no input", "", []string{"--jsonl"}, 2, "usage:"},
+		{"two inputs", "", []string{"-", "-"}, 2, "usage:"},
+		{"unknown flag", "", []string{"--nope", "-"}, 2, "usage:"},
+		{"missing file", "", []string{missing}, 2, "gone.json"},
 	} {
 		var out, errb bytes.Buffer
-		code := fakeCommand(strings.NewReader(realMarker+"\n"), c.args, &out, &errb)
+		code := fakeCommand(HomeJudge, "", strings.NewReader(c.stdin), c.args, &out, &errb)
 		if code != c.code || !strings.Contains(errb.String(), c.want) || out.Len() != 0 || strings.Contains(errb.String(), realMarker) {
 			t.Errorf("%s: code %d, stdout %q, stderr %q", c.name, code, out.String(), errb.String())
 		}
-	}
-	var out, errb bytes.Buffer
-	if code := Run("", newAccFake(t).acc, []string{"fake", file}, &out, &errb); code != 1 || out.Len() != 0 || !strings.Contains(errb.String(), "cannot generate") {
-		t.Errorf("through Run: code %d, stdout %q, stderr %q", code, out.String(), errb.String())
 	}
 }
