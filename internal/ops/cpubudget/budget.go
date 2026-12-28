@@ -71,6 +71,15 @@ func (l *Lease) Release() {
 	l.files = nil
 }
 
+// unlock frees the slots for every process that shares the files, then closes
+// them. Use it only once the command that was given the slots has ended.
+func (l *Lease) unlock() {
+	for _, f := range l.files {
+		_ = unix.Flock(int(f.Fd()), unix.LOCK_UN)
+	}
+	l.Release()
+}
+
 func (b *Budget) cfg() Config {
 	if b.Config == (Config{}) {
 		return DefaultConfig()
