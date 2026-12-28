@@ -1657,3 +1657,9 @@ decisions:
     enforced_by: "test:blueprint-check-judges-head-only；test:blueprint-upgrade-resumes-red-green-records；test:draft-check-tests-only-not-warned"
     status: active
     # end D-674
+  - id: D-677
+    date: 2026-12-29
+    statement: "（任务 687。补充 D-654 ① 与 D-669 ①，只在文本里引用，F8。）D-677：go.mod 的 privguard 从提交 9dd6e66 的伪版本升到正式版 v1.0.0（标签指向 215c1d8），此后固定到正式版本。foreman 不使用 v1.0.0 声明为不在兼容承诺内的声明（AddedTextsWithContext、TreeTexts、Scanner.Withheld、fake.Forms）。扫描规则与默认文件类型表不变。"
+    enforced_by: "check:privguard；check:deps-registry"
+    status: active
+    # end D-677
