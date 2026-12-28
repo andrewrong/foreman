@@ -68,13 +68,14 @@ type Job struct {
 }
 
 // Release closes the launcher's copy of the slots (the started child keeps its
-// own until it exits).
+// own until it exits, so a command whose launcher dies still counts).
 func (j *Job) Release() { j.lease.Release() }
 
-// Done releases the slots and, after a successful go test of one package, records
+// Done is called when the command has ended. It frees the slots, also from
+// processes the command left behind with the files still open, and, after a successful go test of one package, records
 // its wall and CPU time so the next run is weighed by it.
 func (j *Job) Done() {
-	defer j.Release()
+	defer j.lease.unlock()
 	if !j.test || len(j.pkgs) != 1 || j.cmd == nil || j.cmd.ProcessState == nil || !j.cmd.ProcessState.Success() {
 		return
 	}

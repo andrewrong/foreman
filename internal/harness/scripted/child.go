@@ -82,6 +82,7 @@ func MaybeRunChild() {
 	if os.Getenv(EnvChild) != "1" {
 		return
 	}
+	endWithHost(os.Getenv(EnvScript))
 	os.Exit(RunChild(os.Getenv, os.Stdout, os.Stderr))
 }
 

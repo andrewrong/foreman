@@ -11,6 +11,7 @@ package scripted
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"iter"
 	"os"
@@ -83,6 +84,9 @@ func (a *Adapter) BuildInvocation(s api.RunSpec) (api.Invocation, error) {
 	}
 	if script == "" {
 		return api.Invocation{}, errors.New("scripted: no script")
+	}
+	if err := holdScript(script); err != nil {
+		return api.Invocation{}, fmt.Errorf("scripted: lock the script: %w", err)
 	}
 	env := map[string]string{EnvChild: "1", EnvScript: script, EnvRunDir: s.RunDir, EnvRunID: s.RunID, EnvModel: s.Model, EnvEffort: s.Effort}
 	if s.ResumeSession != "" {

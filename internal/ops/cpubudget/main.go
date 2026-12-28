@@ -48,7 +48,6 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman cpu:", err)
 		return 127
 	}
-	job.Release()
 	err = cmd.Wait()
 	job.Done()
 	var ee *exec.ExitError

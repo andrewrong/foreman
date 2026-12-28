@@ -121,3 +121,26 @@ func TestCpuCommandHoldsGoCacheLock(t *testing.T) {
 		t.Error("go cache still locked after the command ended")
 	}
 }
+
+// A process the command leaves behind still has the slot files open; the slots
+// are free all the same once the command has ended (D-604).
+func TestCpuCommandFreesSlotsOfLeftoverProcess(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FOREMAN_CPU_DIR", dir)
+	release := fifo(t)
+	var o, er bytes.Buffer
+	if code := Main([]string{"--weight", "medium", "--", "sh", "-c", "cat " + release + " >/dev/null 2>&1 &"}, &o, &er); code != 0 {
+		t.Fatalf("exit %d\n%s", code, er.String())
+	}
+	defer func() { // end the leftover
+		if err := os.WriteFile(release, nil, 0o600); err != nil {
+			t.Error(err)
+		}
+	}()
+	slots, _ := filepath.Glob(filepath.Join(dir, "slot-*"))
+	for _, p := range slots {
+		if flockHeld(p) {
+			t.Errorf("%s still held by a leftover process", filepath.Base(p))
+		}
+	}
+}

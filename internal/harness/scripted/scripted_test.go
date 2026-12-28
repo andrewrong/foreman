@@ -21,6 +21,9 @@ import (
 // TestMain makes the test binary double as the scripted child process.
 func TestMain(m *testing.M) {
 	MaybeRunChild()
+	if dir := os.Getenv(envHost); dir != "" {
+		os.Exit(runHost(dir))
+	}
 	os.Exit(m.Run())
 }
 
@@ -30,6 +33,10 @@ func t0() time.Time {
 
 func testLease(t *testing.T) *gate.Lease {
 	t.Helper()
+	return testLeaseValue()
+}
+
+func testLeaseValue() *gate.Lease {
 	return &gate.Lease{} // see claude_test.go: ledger is off limits to harness
 }
 
