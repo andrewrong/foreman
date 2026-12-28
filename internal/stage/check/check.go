@@ -119,7 +119,7 @@ func Run(ctx context.Context, env Env, r Request) (model.Event, error) {
 func headFailure(err error) (model.Event, error) {
 	var he *integrate.HeadError
 	if errors.As(err, &he) {
-		return ctxmd.HeadFail(he), nil
+		return ctxmd.HeadFail(he.Tip, he.Error()), nil
 	}
 	return model.Event{}, fmt.Errorf("check: fetch session head: %w", err)
 }

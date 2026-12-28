@@ -126,7 +126,7 @@ func MergeOnly(ctx context.Context, env Env, m MergeBack, pass model.Event) (mod
 		}
 		var he *integrate.HeadError
 		if errors.As(err, &he) {
-			fail := ctxmd.HeadFail(he)
+			fail := ctxmd.HeadFail(he.Tip, he.Error())
 			fail.Usage = pass.Usage
 			return fail, nil
 		}
