@@ -95,39 +95,22 @@ func TestDraftCheckUsageAndIOErrors(t *testing.T) {
 	}
 }
 
-// A draft that only adds tests for behaviour that already shipped cannot go
-// red first: draft check warns (exit 0, the draft is still valid) and says why
-// and what to do instead.
-func TestDraftCheckWarnsTestsOnly(t *testing.T) {
+// test:draft-check-tests-only-not-warned (D-674): a draft that only adds tests,
+// by its wording or by the files it touches, is accepted without a warning.
+func TestDraftCheckTestsOnlyNotWarned(t *testing.T) {
 	t.Setenv("FOREMAN_HOME", "")
 	m := skillExample(t, "example-draft.json")
 	sp := m["spec"].(map[string]any)
 	sp["title"] = "Add tests for the summary CSV route"
 	sp["goal"] = "The CSV route already shipped in #4489; add tests for it so the behaviour is covered."
 	sp["change"] = []any{"Add route tests in internal/api/summary_test.go."}
-	p := writeDraft(t, t.TempDir(), "testsonly.json", m)
-	code, out, _ := draftCheck(t, p)
-	if code != 0 {
-		t.Fatalf("a warning must not block: code %d, stdout %q", code, out)
-	}
-	for _, want := range []string{"testsonly.json", "warning:"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output lacks %q: %q", want, out)
-		}
-	}
-	if !strings.Contains(out, ": ok") {
-		t.Errorf("a warned draft is still ok: %q", out)
-	}
-}
-
-func TestDraftCheckWarnsTestFilesOnlyTouches(t *testing.T) {
-	t.Setenv("FOREMAN_HOME", "")
-	m := skillExample(t, "example-single-step.json")
-	m["single_step"].(map[string]any)["touches"] = []any{"internal/api/summary_test.go"}
-	p := writeDraft(t, t.TempDir(), "touches.json", m)
-	code, out, _ := draftCheck(t, p)
-	if code != 0 || !strings.Contains(out, "warning:") {
-		t.Fatalf("code %d, stdout %q", code, out)
+	words := writeDraft(t, t.TempDir(), "testsonly.json", m)
+	s := skillExample(t, "example-single-step.json")
+	s["single_step"].(map[string]any)["touches"] = []any{"internal/api/summary_test.go"}
+	files := writeDraft(t, t.TempDir(), "touches.json", s)
+	code, out, _ := draftCheck(t, words, files)
+	if code != 0 || strings.Contains(out, "warning") || strings.Count(out, ": ok") != 2 {
+		t.Fatalf("code %d, stdout %q; want both ok without a warning", code, out)
 	}
 }
 

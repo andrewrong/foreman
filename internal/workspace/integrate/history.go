@@ -8,10 +8,7 @@ import (
 // Commit is one commit of a session branch with the files it touches.
 type Commit struct {
 	SHA, Subject string
-	// Squash marks the commit the program made when it merged a step back (a Step-Id
-	// trailer): the history it squashed was judged before.
-	Squash bool
-	Files  []FileChange
+	Files        []FileChange
 }
 
 // FileChange is a file a commit adds, modifies or deletes.
@@ -34,15 +31,11 @@ func (d *Dir) CommitsBetween(ctx context.Context, base, head string) ([]Commit, 
 		if err != nil {
 			return nil, err
 		}
-		body, err := d.r.Run(ctx, d.Path, "log", "-1", "--format=%B", sha)
-		if err != nil {
-			return nil, err
-		}
 		raw, err := d.r.Run(ctx, d.Path, "diff-tree", "--root", "--no-commit-id", "--no-renames", "--name-status", "-r", "-z", sha)
 		if err != nil {
 			return nil, err
 		}
-		c := Commit{SHA: sha, Subject: subject, Squash: strings.Contains("\n"+body, "\nStep-Id: ")}
+		c := Commit{SHA: sha, Subject: subject}
 		parts := strings.Split(raw, "\x00")
 		for i := 0; i+1 < len(parts); i += 2 {
 			status, path := strings.TrimSpace(parts[i]), parts[i+1]

@@ -38,7 +38,7 @@ type CmdTime struct {
 const (
 	PhaseL0         = "l0"
 	PhaseAcceptance = "acceptance"
-	PhaseReplay     = "replay" // the red-green replay
+	PhaseReplay     = "replay" // only in records written before D-674
 
 	KindTest    = "test"
 	KindLint    = "lint"
@@ -46,12 +46,9 @@ const (
 	KindOther   = "other"
 )
 
-// CmdPhase is the phase of a command of the acceptance job or the replay.
-func CmdPhase(acceptance, replay bool) string {
-	switch {
-	case replay:
-		return PhaseReplay
-	case acceptance:
+// CmdPhase is the phase of a command of the acceptance job or of L0.
+func CmdPhase(acceptance bool) string {
+	if acceptance {
 		return PhaseAcceptance
 	}
 	return PhaseL0
@@ -85,13 +82,6 @@ func CmdKind(argv []string, prepare bool) string {
 		}
 	}
 	return kind
-}
-
-// LintOnly says that every part of the command is a lint (D-655).
-func LintOnly(argv []string) bool {
-	return !slices.ContainsFunc(cmdSegment.Split(strings.Join(argv, " "), -1), func(seg string) bool {
-		return CmdKind([]string{seg}, false) != KindLint
-	})
 }
 
 // CPUMillis is d in milliseconds rounded up, so that a measured command never

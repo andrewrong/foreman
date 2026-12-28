@@ -94,11 +94,8 @@ type Request struct {
 	Override map[string]model.ProfileOverride
 	// Acceptance are the verify=test|command items run after L0 passes (D-238).
 	Acceptance []AcceptanceItem
-	// CIItems (D-296): never run here, noted as deferred; covers tests exempt from red-green.
+	// CIItems (D-296): never run here, noted as deferred.
 	CIItems []CIItem
-	// RedGreen are the acceptance item ids (A1..An) of a blueprint requirement: when
-	// set, the check also walks the session history for red-green (D-282).
-	RedGreen []string
 }
 
 // Run fetches and checks out the session head and runs every L0 command.
@@ -160,18 +157,6 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	}
 	if err == nil && ev.Name == model.EventCheckPass {
 		ev.Note = deferredNote(ev.Note, r.CIItems)
-	}
-	if err == nil && ev.Name == model.EventCheckPass && len(r.RedGreen) > 0 { // D-282: the final head is green; now how it got there
-		warn, infra, gerr := redGreen(ctx, env, r, checked, base) // D-300: advisory, the reviewer reads the warning
-		if gerr != nil || infra != nil {
-			if infra == nil {
-				return model.Event{}, gerr
-			}
-			return *infra, gerr
-		}
-		if warn != "" {
-			ev.Note = strings.TrimPrefix(ev.Note+"\n"+warn, "\n")
-		}
 	}
 	if err != nil {
 		if tev, own := ownToolchainFailure(ctx, env, r, head, base, err); own { // D-183
@@ -237,13 +222,6 @@ type l0Job struct {
 	// branch): its tool upgrade may download its own dependencies once into
 	// its own cache (D-549). Empty: never.
 	ReqKey string
-	// JudgingTests: the run only judges whether an added test is red for the
-	// right reason (D-285), where a missing module may be the production module
-	// that does not exist yet; a missing-dependency log is then not environment
-	// (D-343).
-	JudgingTests bool
-	// Replay, if set, narrows the test commands to a commit's added tests (D-640).
-	Replay *replayNarrowing
 	// Log, if set, receives the raw output of the commands when runL0 returns
 	// (acceptance reads the tests that ran from it, D-272).
 	Log *string
@@ -385,7 +363,6 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		steps = append(steps, l0Step{argv: argv, dir: "."})
 	}
 	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
-	steps = r.Replay.apply(steps, &log)
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		logCommand(&log, st.dir, argv)
@@ -490,16 +467,11 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, 
 	// A sandbox refusal in the log taints the whole command, unless the failing
 	// tests are all named: then each is judged by its own output (D-354; node:test
 	// output too, D-383).
-	// A judging run that has named failing tests is looking for red: a test that
-	// provokes a refused connection and echoes it is that red, not an unreachable
-	// service (D-626).
-	redNamed := j.JudgingTests && allHaveTests(fails)
-	if sig := EnvSignature(own); sig != "" && !(j.JudgingTests && isDependencySignature(sig)) &&
-		!(redNamed && sig == dialSignature) &&
+	if sig := EnvSignature(own); sig != "" &&
 		!(isSandboxSignature(sig) && (allHaveTests(fails) || nodeHasRealFailure(out))) {
 		return envEvent(j, shown, out, sig), false
 	}
-	if real, sig := SplitEnvFailures(out, fails); sig != "" && !(redNamed && !isSandboxSignature(sig)) {
+	if real, sig := SplitEnvFailures(out, fails); sig != "" {
 		if len(real) == 0 {
 			// Every failing test is explained by an unreachable network (D-320):
 			// environment-class, nothing to repair.

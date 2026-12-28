@@ -1,0 +1,24 @@
+# foreman 决定记录（归档分片 D-601-800）：status 为 superseded 的条目，文本与 id 不变（D-566）。
+# 与 spec/decisions.yaml 合为同一个决定集合；id 只在其一，且必须落在本文件名的范围内。
+schema: foreman.decisions/1
+
+decisions:
+  - id: D-626
+    date: 2026-12-25
+    statement: "（任务 637；承接 D-105、D-320、D-343、D-622，不修改它们。事因：math-trainer 的 R-math-trainer-14（运行 r3e8、r3er、r3ff）终态提交通过 L0 与验收，却在红绿闸门（D-282）重放只含测试的提交时被判基础设施失败「service unreachable (dial)」并移交主会话：该提交里的测试故意制造连接被拒，失败输出回显 dial tcp 127.0.0.1:N: connect: connection refused；整条命令输出被环境特征匹配，逐测试的 D-320 判断（SplitEnvFailures）也把每个失败测试都判为网络类。确定性，重试无效。）① 红绿闸门重放只含测试的提交（JudgingTests）时，若 go test 输出里每个失败的包都解析出了具名失败测试（--- FAIL: TestX），则「dial … connection refused / no such file or directory」不再使整条命令成为环境失败，D-320 对网络类特征（connection refused、no such host、i/o timeout、dial tcp、tls、proxy）的逐测试判断也不再生效：这些测试按其名字正常判红，由 redAtCommit 判断是否为该提交新增的测试。② 不变：没有具名失败测试（构建失败、init 或 TestMain 崩溃、包级 panic）而日志含 dial 时仍是环境失败；沙箱类特征（D-354、D-622 的 no space left on device 等）在重放里照旧判环境，因为磁盘写满或沙箱拒绝时任何测试的失败都不可信；非重放的 L0 与基线比较不变。③ 范围取舍：只放开 dial 的整条命令判断与网络类的逐测试判断，没有放开 mise/npm 安装失败（toolInstallRE），它们出现在安装阶段而非测试输出。未覆盖：测试名失败但输出里的 dial 确是真实服务不可达（如依赖的外部服务宕机）时，重放会把它当作红，后续的最终绿与验收仍会暴露。"
+    enforced_by: "test:red-green-dial-in-named-failure-is-red；test:red-green-dial-without-named-test-stays-infra"
+    status: superseded
+    # end D-626
+  - id: D-640
+    date: 2026-12-26
+    statement: "（任务 651；owner 2026-12-26 批准；修订 D-282 的红绿重放怎么跑（D-282 已被 D-288 amends，F8 不允许再挂一条，故只在文本里引用），判定规则与 D-294/D-295/D-296/D-300 不变。事因：终态提交通过后，重放对每个新增 covers 测试的提交跑项目的整套 L0，却只看新增测试名；24 小时内约占 check 耗时四成。）① 重放每个提交时只缩小测试命令：Go（go test 且提交里有 .go 测试文件，命令不带 -run、-args）改为 -v -run 只匹配新增测试，原有 flag 保留；命令写的是 ./... 或列出了这些包且提交的 Go 文件在该目录下全是测试文件时，包参数换成测试文件所在目录，否则包参数照旧。pytest（命令不带 -k、--）追加 -k 与 -rA。其他命令（vet、lint、架构检查）、setup 步骤、环境与超时不变：它们能影响判定（vet 的 undefined 算红，lint 失败另报告为 lint 失败）。② 缩小后的结果只有在能证明判定时才采用：通过时每个新增测试都看得到确实运行过，失败时是红或缺少生产代码；否则（含选中零个测试、被杀、环境失败）按原样重跑整套 L0 得出判定。认不出可缩小的测试命令时直接跑整套。两种路径都在 L0 日志写一行。③ 与整套重放的有意差别：与新增测试无关的失败不再影响判定（原来会报『不因正确原因失败』或环境失败）。终态提交的 L0 与验收命令不变。"
+    enforced_by: "test:red-green-replay-narrowed；test:red-green-replay-verdicts"
+    status: superseded
+    # end D-640
+  - id: D-655
+    date: 2026-12-27
+    amends: D-640
+    statement: "（任务 667；事因：上线 D-640 后，只提交前端测试（*.test.tsx）的测试提交仍在重放里跑全量 go test ./...，因为缩小只认提交里的 .go 测试文件，认不出就原样运行；缩小结果不能证明结论时还会整套重跑。R-optdesk-487 的 5 次全量约 730 秒 CPU。）D-655：① 读得懂选择范围的测试命令要么缩小到本提交新增的测试，要么不运行。go test 只跑本提交 _test.go 文件所在且原命令覆盖到的包；pytest 按 D-640；vitest run 与 vitest related 把命令里的文件参数换成本提交的测试文件。提交里没有对应语言的测试文件、或命令覆盖不到任何一个时跳过该命令并在日志记一行。选择范围读不懂的测试命令（go test -run、-args、其它包通配，npm、pnpm 脚本，make、cargo 等）照旧原样运行，按原规则判定，不丢现有证据。② 取消 D-640 ② 的整套重跑：缩小后的结果直接判定。放行或没选中任何测试、却没有看到每个新增测试运行（vitest 单独缩小除外，它的输出不列测试名）时，不判“本来就通过”，改记发现“无法重放”，让评审人按 diff 核对。新增测试确实运行且通过的仍照旧报告。③ 修订 D-294 ③ 与 D-640 ①（D-294 已被 D-295 amends，按 F8 只在文本里引用）：整条命令每一段都按现有分类（D-641 CmdKind）为 lint 的，重放里不运行。D-294 ③ 的目的是不把 lint 失败误记成“不因正确原因失败”，不运行即满足；最终 head 的 L0 照跑 lint，失败照旧 check_fail 交给 coder。其它非测试命令（编译、混合命令）与 setup 步骤仍原样运行，其失败仍按 D-294 ③ 报告。重放里一个非 setup 命令都没剩下时记“无法重放”。④ 最终 head 的 L0、验收命令与 CI 要求不变，重放结论仍只是提示。已知限制：分类按命令文字，名字带 lint 或 arch 又认不出是测试的脚本（如 lint-and-test.sh）在重放里不运行；vitest 的失败不在认得的红里，仍可能误报“原因不对”（本条之前就如此）。"
+    enforced_by: "test:red-green-replay-verdicts；test:red-green-replay-narrowed；test:red-green-reports-lint-failure-as-lint"
+    status: superseded
+    # end D-655

@@ -230,11 +230,3 @@ func checkWant(t *testing.T, env Env, r Request, want string) model.Event {
 	}
 	return ev
 }
-
-// mustPass fails the test unless the run ended in check_pass.
-func mustPass(t *testing.T, ev model.Event, err error) {
-	t.Helper()
-	if err != nil || ev.Name != model.EventCheckPass {
-		t.Fatalf("event %+v err %v, want check_pass", ev, err)
-	}
-}

@@ -119,8 +119,6 @@ type Input struct {
 	// Guarded are the changed files of the review packet that match a guardrail
 	// glob (D-555); reviewer only.
 	Guarded []string
-	// RedGreenWarning are the check's red-green warning lines (D-300); reviewer only.
-	RedGreenWarning []string
 	// Inputs are the real samples of external input the requirement carries and
 	// Assumptions what its window did not verify (D-522); both roles.
 	Inputs      []InputRef

@@ -128,13 +128,10 @@ type Brief struct {
 	Range        string
 	Uncovered    []string // reviewers only: acceptance items with no new covers test (D-294)
 	Guarded      []string // reviewers only: changed files on the guardrail list; the owner approves them at merge (D-555)
-	// RedGreenWarning are the lines of the latest check Run's note that say the
-	// red-green proof failed, and why the coder says it could not (D-300); reviewers only.
-	RedGreenWarning []string
-	Prereqs         []Prereq // coder only: merged `after` prerequisites, already in the branch (D-512)
-	Guidance        string   // the guidance injected into the step (inject_guidance); coder and reviewer (D-594)
-	Hint            string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
-	Handoff         *Handoff // coder only: set on the first session of a repair round (D-301)
+	Prereqs      []Prereq // coder only: merged `after` prerequisites, already in the branch (D-512)
+	Guidance     string   // the guidance injected into the step (inject_guidance); coder and reviewer (D-594)
+	Hint         string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	Handoff      *Handoff // coder only: set on the first session of a repair round (D-301)
 	// Inputs and Assumptions are the draft's real samples and unverified
 	// assumptions (D-522); both roles.
 	Inputs      []InputSample

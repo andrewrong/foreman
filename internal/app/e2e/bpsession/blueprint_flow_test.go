@@ -11,8 +11,8 @@ import (
 
 // test:blueprint-flow-intake-to-done (D-250): the whole happy path from the
 // owner's approved draft. The submitted requirement takes the blueprint, the
-// coder writes its tests red-green and the program verifies the history
-// (D-282), then check, review, ci and merge run to done, and each role's brief
+// coder writes its tests red-green (D-282),
+// then check, review, ci and merge run to done, and each role's brief
 // holds what that stage needs.
 func TestBlueprintFlowIntakeToDone(t *testing.T) {
 	t.Parallel()

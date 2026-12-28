@@ -29,12 +29,7 @@ func (dr *Drafts) CheckDraftNotes(ctx context.Context, raw []byte) (problems, no
 }
 
 // DraftWarnings are the advisories `foreman draft check` prints for a draft
-// the inbox accepts but whose red-green proof cannot work: a requirement that
-// only adds tests for behaviour that already exists cannot make a new test fail
-// first (D-282, D-300: red-green is advisory, the coder may explain with a
-// No-Red trailer, the reviewer decides). The heuristic prefers silence:
-// either every touches entry is a test file, or the title or goal names the
-// tests-only intent and every change item is about tests.
+// the inbox accepts but that is likely to go wrong.
 //
 // Wiring (D-305) is the project's [draft] rule: a draft whose current names an
 // input module (a page or compute package) but no production wiring module
@@ -63,9 +58,6 @@ func DraftWarnings(raw []byte, wiring Wiring) []string {
 // bodyWarnings are DraftWarnings of one draft body: a plain draft or a part.
 func bodyWarnings(d model.Draft, wiring Wiring) []string {
 	var out []string
-	if testsOnlyDraft(d) {
-		out = append(out, "this requirement only adds tests for behavior that already exists, so the coder cannot show a failing test first: red-green will not be proven, the coder is expected to explain it in a No-Red trailer, and the reviewer decides whether that is acceptable. Prefer rewriting it around new behavior")
-	}
 	if w := wiring.missing(d); w != "" {
 		out = append(out, w)
 	}
@@ -109,43 +101,6 @@ func underAny(module string, prefixes []string) bool {
 	for _, p := range prefixes {
 		p = strings.Trim(p, "/")
 		if m == p || strings.HasPrefix(m, p+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-func testsOnlyDraft(d model.Draft) bool {
-	if s := d.SingleStep; s != nil && len(s.Touches) > 0 {
-		all := true
-		for _, t := range s.Touches {
-			if !strings.HasSuffix(t, "_test.go") && !strings.Contains(t, "testdata/") {
-				all = false
-			}
-		}
-		if all {
-			return true
-		}
-	}
-	// Phrases that say, in the title or goal, that the requirement adds tests
-	// for or covers behavior that exists already.
-	head := strings.ToLower(d.Spec.Title + "\n" + d.Spec.Goal)
-	if !containsAny(head, "add tests", "add test ", "add unit tests", "test coverage", "tests only",
-		"already shipped", "already implemented", "already merged",
-		"补测试", "补充测试", "只补", "已上线", "已实现") || len(d.Spec.Change) == 0 {
-		return false
-	}
-	for _, c := range d.Spec.Change {
-		if !containsAny(strings.ToLower(c), "test", "测试", "coverage", "覆盖") {
-			return false
-		}
-	}
-	return true
-}
-
-func containsAny(s string, subs ...string) bool {
-	for _, p := range subs {
-		if strings.Contains(s, p) {
 			return true
 		}
 	}

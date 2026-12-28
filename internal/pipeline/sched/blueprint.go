@@ -56,7 +56,7 @@ func (h BPHost) step(req reqRow, state string) stepRow {
 			st.Acceptance = append(st.Acceptance, a.ID)
 		}
 	}
-	st.RedGreen = state == "checking" || state == "ci_wait"
+	st.CoverTable = state == "ci_wait"
 	if state == "ci_wait" {
 		st.Type, st.State = "integrate", "waiting"
 	}
