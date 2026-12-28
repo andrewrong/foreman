@@ -14,9 +14,9 @@ rules:
     test: "在 github.com/andrewrong/privguard 仓库（D-654）"
   - id: P2
     name: local-identity
-    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/Users/、/home/、/Volumes/、C:\\Users\\）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状；不命中的明显非私值见 D-589：localhost 与保留域名及文档地址段、环回与 0.0.0.0，RFC 1918 与 CGNAT 仍命中；紧跟浏览器产品名与斜杠的四段版本号不算命中（D-634）。另外不算命中（D-637）：-100 之后全是 0 的数值（不是聊天 id）；路径前缀之后没有任何字母或数字（只有前缀或只有省略号），紧跟引号括起的名字或拼接的名字字面量仍命中；CIDR 写法的网段（前缀长度不超过 24 且主机位全 0），带 /N 的主机地址仍命中"   # privguard:allow rule-definition（本行是规则定义，不是泄漏）
+    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/[U]sers/、/[h]ome/、/[V]olumes/、C:\\[U]sers\\；方括号是单字符类，使本行不命中自身）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状；不命中的明显非私值见 D-589：localhost 与保留域名及文档地址段、环回与 0.0.0.0，RFC 1918 与 CGNAT 仍命中；紧跟浏览器产品名与斜杠的四段版本号不算命中（D-634）。另外不算命中（D-637）：-100 之后全是 0 的数值（不是聊天 id）；路径前缀之后没有任何字母或数字（只有前缀或只有省略号），紧跟引号括起的名字或拼接的名字字面量仍命中；CIDR 写法的网段（前缀长度不超过 24 且主机位全 0），带 /N 的主机地址仍命中"
     exemption: "只能用行内标记 privguard:allow <原因 id>，原因登记在 .privguard/allow.yaml；测试中的违规输入在运行时拼接，不写入文件（不得为过扫描把测试数据改成不像，optdesk §1.2）"
-    test: "在 github.com/andrewrong/privguard 仓库（D-654）"
+    test: "在 github.com/andrewrong/privguard 仓库（D-654）；本文件不靠行内豁免即过扫描：test:privguard-rule-doc-strict"
   - id: P3
     name: file-allowlist
     rule: "git ls-files 只允许白名单扩展名与目录（默认含常见源码类型 py、rs、swift、jsx、mjs、lock、plist 等与无扩展名的文本；xml、csv、tsv、ipynb、pdf、log 与二进制不在内，D-663）（以及按完整文件名放行的 Makefile、.python-version、.keep、.gitkeep 等，D-422；.keep/.gitkeep 是空占位文件，大小与魔数检查照常）；魔数拒绝 ELF、Mach-O、PE；拒绝 .db、.env*（.env.example、.env.sample、.env.template 放行，内容照常扫描）、*.pem、*.key、截图、归档；小资源放行（D-589）：图片 ≤ 64 KiB，音频与字体 ≤ 256 KiB，名含 screenshot、screen-shot、截图者不放行；owner 批准过的确切图片（项目配置 [[approved_image]] 的路径与内容 SHA-256 同时相同）不受这两条图片限制（D-636：批准的是一份确切内容而不是一个路径，改动即失效）；单文件 ≤ 1 MiB，大小检查作用于 PR 范围（optdesk §1.1 的 38 MB 二进制）"
