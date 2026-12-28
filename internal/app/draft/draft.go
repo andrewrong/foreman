@@ -23,7 +23,7 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-const draftUsage = "usage: foreman draft check <file>... | draft submit <file> | draft fake [--keep <field>]... [--jsonl] <file|->"
+const draftUsage = "usage: foreman draft check <file>... | draft submit <file> | draft fake [--keep <field>]... [--jsonl|--text] <file|->"
 
 // Run is `foreman draft check <file>...`, the inbox's own judgement of
 // each draft, read-only, so an agent can fix a draft before delivering it, and
@@ -257,7 +257,7 @@ func draftHint(problem string) string {
 	case strings.Contains(problem, "E-SPEC.input.private"):
 		return "capture the real shape, then replace every private value with an invented one before it goes into the draft (D-649)"
 	case strings.Contains(problem, fakeCode):
-		return fakeFix + "; a sample that is not JSON goes in sample_unavailable (real values must never enter a requirement; D-666)"
+		return fakeFix + "; " + namesWarning + " (real values must never enter a requirement; D-666, D-669)"
 	case strings.Contains(problem, "E-SPEC.input."):
 		return "give each inputs entry a real sample (at most 32 KiB each, 128 KiB in all), or sample_unavailable with the reason (skill: 外部输入要附真实样本)"
 	case strings.Contains(problem, "E-SPEC.design."):

@@ -102,34 +102,15 @@ func TestDraftFakeOutputPassesPrivacyGates(t *testing.T) {
 	if code, out, _ := runDraft(t, "check", file); code != 0 {
 		t.Errorf("draft check: code %d:\n%s", code, out)
 	}
-	// The daemon's inbox with the real judge and privacy check.
-	home, clk := e.home, clock.NewFake(time.Unix(1_800_000_000, 0))
-	inbox := lifecycle.New(lifecycle.Deps{DB: e.db, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Files: Files(home),
-		L0Env: func(p string) validate.LocalEnv {
-			return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, p), SampleCheck: SampleCheck(HomeJudge(home, p))}
-		},
-		Names:   func() []string { return []string{"foreman"} },
-		Resolve: func(string) (string, bool) { return "foreman", true }})
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	testkit.WriteFile(t, filepath.Join(home, "inbox", "R-foreman-1.json"), string(raw))
-	if _, err := inbox.Inbox(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(home, "inbox", "done", "R-foreman-1.json")); err != nil {
-		why, _ := os.ReadFile(filepath.Join(home, "inbox", "rejected", "R-foreman-1.json.err.txt"))
-		t.Errorf("inbox refused: %s", why)
-	}
+	inboxAccepts(t, e, file)
 
 	// The coder copies the samples into testdata and foreman pushes.
-	if err := pushScans(t, home, samples); err != nil {
+	if err := pushScans(t, e.home, samples); err != nil {
 		t.Errorf("faked samples refused by a push scan: %v", err)
 	}
 	var real bytes.Buffer
 	real.WriteString(record + "\n")
-	if err := pushScans(t, home, map[string]string{"copied.fake.json": real.String()}); err == nil {
+	if err := pushScans(t, e.home, map[string]string{"copied.fake.json": real.String()}); err == nil {
 		t.Error("a real record named .fake.json passed the push scans")
 	}
 }
@@ -162,4 +143,29 @@ func pushScans(t *testing.T, home string, files map[string]string) error {
 	}
 	return privguard.PushCheck{Terms: terms, NoMarkers: true}.Check(context.Background(), repo,
 		[]privguard.PushRef{{LocalRef: "refs/heads/main", LocalID: head, RemoteRef: "refs/heads/main", RemoteID: base}})
+}
+
+// inboxAccepts has the daemon's inbox, with the real judge and privacy check,
+// take the draft file.
+func inboxAccepts(t *testing.T, e *submitEnv, file string) {
+	t.Helper()
+	home, clk := e.home, clock.NewFake(time.Unix(1_800_000_000, 0))
+	inbox := lifecycle.New(lifecycle.Deps{DB: e.db, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Files: Files(home),
+		L0Env: func(p string) validate.LocalEnv {
+			return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, p), SampleCheck: SampleCheck(HomeJudge(home, p))}
+		},
+		Names:   func() []string { return []string{"foreman"} },
+		Resolve: func(string) (string, bool) { return "foreman", true }})
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testkit.WriteFile(t, filepath.Join(home, "inbox", "R-foreman-1.json"), string(raw))
+	if _, err := inbox.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(home, "inbox", "done", "R-foreman-1.json")); err != nil {
+		why, _ := os.ReadFile(filepath.Join(home, "inbox", "rejected", "R-foreman-1.json.err.txt"))
+		t.Errorf("inbox refused: %s", why)
+	}
 }

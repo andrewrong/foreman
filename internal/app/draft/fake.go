@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,13 +20,27 @@ const fakeCode = "E-SPEC.input.fake"
 
 const fakeFix = "generate the sample with `foreman draft fake`, do not hand-edit it until it passes"
 
-// Judge tells whether a JSON or JSONL sample is faked, the fields named by
-// keep left as they are (D-666): nil, or why not. A *fake.Refusal names places
+// textFix is fakeFix for a sample that is a text.
+const textFix = "generate the sample with `foreman draft fake --text`, do not hand-edit it until it passes; " + namesWarning
+
+// namesWarning is what no judge can see (D-669).
+const namesWarning = "names of people, companies and projects are not replaced or recognised, so a faked sample is not thereby public: check them against the terms lists and by reading it"
+
+// jsonInText is the start of an object or list of strings, or a quoted field
+// name, also with the quotes escaped. The text judge does not know a name, so
+// JSON that does not parse as a whole must not reach it (D-669).
+var jsonInText = regexp.MustCompile(`[{\[]\s*\\*"|"[^"\n]*\\*"\s*:`)
+
+const holdsJSON = "the text holds JSON, whose fields cannot be judged in a text: give the JSON as its own sample (one value, or one on each line) and the rest as text without it"
+
+// Judge tells whether a sample is faked, the fields named by keep left as they
+// are (D-666, D-669): nil, or why not. A *fake.Refusal names places
 // and never a value; any other error is not repeated to anyone.
 type Judge func(data []byte, keep []string) error
 
 // HomeJudge is privguard's judge over the global and the project's
-// sensitive-terms lists of home, read anew for every sample. It proves how the
+// sensitive-terms lists of home, read anew for every sample. What is neither
+// JSON nor JSONL is judged as text. It proves how the
 // values are written, not where they are from.
 func HomeJudge(home, project string) Judge {
 	return func(data []byte, keep []string) error {
@@ -37,7 +52,11 @@ func HomeJudge(home, project string) Judge {
 		if err != nil {
 			return err
 		}
-		return fake.Check(data, fake.Options{Keep: keep, JSONL: validate.SampleFormat(string(data)) == "jsonl", Scanner: scanner})
+		format := validate.SampleFormat(string(data))
+		if format == "txt" {
+			return fake.CheckText(data, fake.Options{Keep: keep, Scanner: scanner})
+		}
+		return fake.Check(data, fake.Options{Keep: keep, JSONL: format == "jsonl", Scanner: scanner})
 	}
 }
 
@@ -54,13 +73,18 @@ func SampleCheck(j Judge) func(field string, in model.Input) []string {
 // sampleProblem is why the sample of in is not accepted, or "".
 func sampleProblem(j Judge, in model.Input) string {
 	data := []byte(in.Sample)
+	fix := fakeFix
 	if validate.SampleFormat(in.Sample) == "txt" {
-		if strings.EqualFold(in.Kind, "db") {
+		switch {
+		case strings.EqualFold(in.Kind, "db"):
 			return "database output as plain text cannot be judged: select one JSON object per row (select row_to_json(t) from (...) t) and pipe it into `foreman draft fake --jsonl`"
+		case len(in.Keep) > 0:
+			return "keep applies to JSON and JSONL samples only"
+		case jsonInText.Match(data):
+			return holdsJSON
 		}
-		return "a sample that is not JSON or JSONL cannot be faked yet: leave sample out, give sample_unavailable with the reason, and describe the format in assumptions with invented values"
-	}
-	if why := keepProblem(data, in.Keep); why != "" {
+		fix = textFix
+	} else if why := keepProblem(data, in.Keep); why != "" {
 		return why
 	}
 	err := j(data, in.Keep)
@@ -69,7 +93,7 @@ func sampleProblem(j Judge, in model.Input) string {
 	case err == nil:
 		return ""
 	case errors.As(err, &refusal):
-		return "the sample is not proven fake at " + strings.Join(refusal.Problems, ", ") + "; " + fakeFix
+		return "the sample is not proven fake at " + strings.Join(refusal.Problems, ", ") + "; " + fix
 	}
 	return "the judge could not read the sample (its syntax, or the terms lists of the home); " + fakeFix
 }

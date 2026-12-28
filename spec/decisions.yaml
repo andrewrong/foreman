@@ -1624,3 +1624,9 @@ decisions:
     enforced_by: "test:draft-sample-check-every-input；test:sample-format-by-content；test:draft-sample-judged-by-format；test:draft-check-submit-inbox-refuse-unfaked-sample；test:draft-check-judges-samples-in-production；test:inbox-refuses-private-data-wired；test:context-marks-faked-samples；test:brief-marks-proven-samples；test:session-request-carries-proven-samples；test:draft-fake-output-passes-the-check；test:draft-fake-refuses-without-output；test:blueprint-inputs-reach-sessions；test:draft-fake-output-passes-privacy-gates"
     status: active
     # end D-666
+  - id: D-669
+    date: 2026-12-28
+    statement: "（任务 679；补充 D-666 ②⑤⑥ 与 D-663，只在文本里引用，F8。）D-669：纯文本样本可以造假进需求。① go.mod 的 privguard 固定到提交 9dd6e66 的伪版本。② foreman draft fake --text <文件|-> 用 fake.Text 生成，输出先过与 draft check 相同的判定；与 --keep 或 --jsonl 同用是用法错误；只转述 *fake.Refusal，其他错误只说类别。③ JSON、JSONL 样本仍按 fake.Check 判，JSONL 指两行以上非空且每行都是合法 JSON 值（含字符串、数字）；其他文本按 fake.CheckText 判（同一套全局与项目词表）。④ fake.CheckText 不认名字，所以文本里含对象或字符串数组的开头、带引号的字段名（含转义写法）的一律拒绝，不论 JSON 是否完整；kind 为 db 的纯文本仍拒绝；keep 只用于 JSON、JSONL。⑤ 通过判定的文本样本写为 NN-name.fake.txt。⑥ 造假通过不等于可以公开：人名、公司名、项目名与三位以内的数字认不出，要靠词表与人工看；拒绝提示、--text 成功后的提示、窗口说明与 skill 都写明。⑦ sample_unavailable 只用于确实取不到样本。取代 D-666 ② 里其他文本一律拒绝与 ⑤ 里 --text 暂不可用两句。"
+    enforced_by: "test:draft-fake-text-passes-privacy-gates；test:draft-structured-not-judged-as-text；test:draft-faked-text-reaches-coder-as-txt；test:draft-fake-refuses-without-output；test:draft-sample-judged-by-format；test:sample-format-by-content"
+    status: active
+    # end D-669

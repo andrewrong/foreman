@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/validate"
 	"github.com/andrewrong/privguard/fake"
 )
 
@@ -21,6 +22,9 @@ const realMarker = "REAL-ACCT-7731"
 func testJudge(string, string) Judge {
 	return func(data []byte, keep []string) error {
 		if bytes.Contains(data, []byte(realMarker)) && !slices.Contains(keep, "account") {
+			if validate.SampleFormat(string(data)) == "txt" {
+				return &fake.Refusal{Problems: []string{"line 2: number"}}
+			}
 			return &fake.Refusal{Problems: []string{"$.account"}}
 		}
 		return nil
@@ -28,8 +32,7 @@ func testJudge(string, string) Judge {
 }
 
 // test:draft-sample-judged-by-format (D-666): JSON and JSONL go to the judge
-// whatever the kind; other text, which nothing can judge yet, is refused with
-// the way out. Only a Refusal's places are repeated: any other error may hold a
+// and so does other text, except database output (D-669). Only a Refusal's places are repeated: any other error may hold a
 // value of the sample. A keep name the sample lacks is said as such.
 func TestDraftSampleJudgedByFormat(t *testing.T) {
 	calls := 0
@@ -41,7 +44,7 @@ func TestDraftSampleJudgedByFormat(t *testing.T) {
 	for _, c := range []struct{ name, kind, sample, want string }{
 		{"json", "cli", `{"account":"` + realMarker + `"}`, "$.account"},
 		{"jsonl of db rows", "db", "{\"n\":1}\n{\"account\":\"" + realMarker + "\"}\n", "$.account"},
-		{"log", "log", "start\nacct " + realMarker + "\n", "sample_unavailable"},
+		{"log", "log", "start\nacct " + realMarker + "\n", "line 2: number"},
 		{"db text", "db", " account\n---------\n " + realMarker + "\n", "one JSON object per row"},
 	} {
 		got := one(c.kind, c.sample)
@@ -54,8 +57,8 @@ func TestDraftSampleJudgedByFormat(t *testing.T) {
 			t.Errorf("%s: the message repeats the value: %q", c.name, got)
 		}
 	}
-	if calls != 2 {
-		t.Errorf("judge calls: %d, want 2", calls)
+	if calls != 3 {
+		t.Errorf("judge calls: %d, want 3", calls)
 	}
 	if got := one("db", `{"n":1}`); got != "" {
 		t.Errorf("a faked sample: %q", got)
@@ -168,12 +171,12 @@ func TestDraftCheckJudgesSamplesInProduction(t *testing.T) {
 	if strings.Contains(out, globalWord) {
 		t.Errorf("the output repeats the listed word:\n%s", out)
 	}
-	in["sample"], in["keep"] = "2026-12-01 login failed for AB-77310024\n", nil
-	if code, out, _ := runDraft(t, "check", sampleDraft(t, in)); code != 1 || !strings.Contains(out, "sample_unavailable") || strings.Contains(out, "AB-77310024") {
+	in["kind"], in["sample"], in["keep"] = "log", "2026-12-01 login failed for AB-77310024\n", nil
+	if code, out, _ := runDraft(t, "check", sampleDraft(t, in)); code != 1 || !strings.Contains(out, "at line 1:") || strings.Contains(out, "AB-77310024") {
 		t.Errorf("a text sample: code %d:\n%s", code, out)
 	}
 	delete(in, "sample")
-	in["sample_unavailable"] = "log text cannot be faked yet; each line is a date, a message and an account id"
+	in["sample_unavailable"] = "no login in this window, so the log could not be read"
 	if code, out, _ := runDraft(t, "check", sampleDraft(t, in)); code != 0 {
 		t.Errorf("a reason in place of the sample: code %d:\n%s", code, out)
 	}
@@ -232,8 +235,10 @@ func TestDraftFakeRefusesWithoutOutput(t *testing.T) {
 		{"a keep name of no field", `{"a":1}`, []string{"--keep", realMarker, "-"}, 1, "keep entry 1 names no field"},
 		{"broken JSON", `{"a":"` + realMarker, []string{"-"}, 1, "not a JSON document"},
 		{"rows without --jsonl", "{\"a\":1}\n{\"a\":\"" + realMarker + "\"}\n", []string{"-"}, 1, "--jsonl"},
-		{"rows of scalars", "\"" + realMarker + "\"\n\"x\"\n", []string{"--jsonl", "-"}, 1, "sample_unavailable"},
-		{"text", realMarker, []string{"--text", "-"}, 1, "--text is not available"},
+		{"JSON as text", `{"a":"` + realMarker + `"}`, []string{"--text", "-"}, 1, "without --text"},
+		{"broken JSON as text", `{"a":"` + realMarker, []string{"--text", "-"}, 1, "holds JSON"},
+		{"no UTF-8", "\xff 12345", []string{"--text", "-"}, 1, "not UTF-8"},
+		{"text with keep", "", []string{"--text", "--keep", "a", "-"}, 2, "usage:"},
 		{"both formats", "", []string{"--jsonl", "--text", "-"}, 2, "usage:"},
 		{"no input", "", []string{"--jsonl"}, 2, "usage:"},
 		{"two inputs", "", []string{"-", "-"}, 2, "usage:"},

@@ -44,8 +44,9 @@ API, file or database, attach a sample of its real format (the coder has no
 network or live data) and list in `assumptions` what you did not verify.
 Only faked samples may enter a requirement: pipe the command or query straight
 into `foreman draft fake ... -`, so real values never reach the draft; never type
-a sample from real values. Text that is not JSON cannot be faked yet: give
-`sample_unavailable` with the reason. Write invariants between numbers (sums,
+a sample from real values. Logs and other text: `... | foreman draft fake --text -`.
+Faked is not public: names of people, companies and projects are not recognised,
+so check them against the terms lists and by reading the sample. Write invariants between numbers (sums,
 order, signs) into the requirement as rules.
 Invent every other private value, never adjusting a real one, also in design
 files and page screenshots, rendered with fake data.
