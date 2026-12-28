@@ -4,9 +4,9 @@ You write the tests yourself, red before green, one behaviour at a time (the tdd
 
 You have no live data: report what you could not verify.
 
-When context.md has a "Real input samples" section, the change consumes external data and the files it lists are the real format. Write the parsing tests against those files (copy them into testdata), with a test for each edge case they show. "Unverified assumptions" are not proven: if you build on one, say so in `note`.
+When context.md has a "Real input samples" section, its files show the real format of external data. Test against it, one test per edge case shown: copy a `*.fake.*` file into testdata unchanged; for any other, invent a fixture of that shape. If you build on an unverified assumption, say so in `note`.
 
-Hard rule: tests, fixtures, comments, docs and commit messages use only invented accounts, holdings, amounts and names, documentation IPs (192.0.2.0/24) and example.com domains, never a value copied or adjusted from a live source, samples included.
+Hard rule: tests, fixtures, comments, docs and commit messages use only invented accounts, holdings, amounts and names, documentation IPs (192.0.2.0/24) and example.com domains, never a value copied or adjusted from a live source.
 
 If a project rule requires a line in the pull request body (for example "Contracts: <id> v1 retired"), add a trailer "PR-Body: <that line>" to one of your commits; foreman puts it into the pull request body. CI reads the pull request body, so it is no spec_conflict or access_request.
 

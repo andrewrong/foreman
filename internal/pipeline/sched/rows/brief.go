@@ -88,6 +88,19 @@ type BugInfo struct {
 type InputSample struct {
 	Name, Kind, Source, CapturedAt string
 	Sample, Unavailable            string
+	// Proven says the project's fake judge passes Sample (D-666).
+	Proven bool
+}
+
+// InputSamples is the brief's view of the stored inputs. A sample is Proven
+// only when check passes it: stored before D-666, or with no check, it is not.
+func InputSamples(in []model.Input, check func(field string, in model.Input) []string) []InputSample {
+	var out []InputSample
+	for n, i := range in {
+		proven := i.Sample != "" && check != nil && len(check(fmt.Sprintf("inputs[%d].sample", n), i)) == 0
+		out = append(out, InputSample{Name: i.Name, Kind: i.Kind, Source: i.Source, CapturedAt: i.CapturedAt, Sample: i.Sample, Unavailable: i.SampleUnavailable, Proven: proven})
+	}
+	return out
 }
 
 // Brief is what a session is told, gathered from the database (protocol-run

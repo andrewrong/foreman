@@ -261,6 +261,7 @@ tests:
 - {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
 - {"name":"test:breaker-holds-finished-check","covers":["D-533"]}
 - {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
+- {"name":"test:brief-marks-proven-samples","covers":["D-666"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:bun-install-from-ram-disk-cache-under-real-srt","covers":["D-550"]}
 - {"name":"test:bundle-approval-swaps-the-spec-to-the-next-part","covers":["D-598"]}
@@ -459,6 +460,7 @@ tests:
 - {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
+- {"name":"test:context-marks-faked-samples","covers":["D-666"]}
 - {"name":"test:context-names-design-attachments","covers":["D-524"]}
 - {"name":"test:context-names-merged-prerequisites","covers":["D-512"]}
 - {"name":"test:context-names-real-input-samples","covers":["D-522"]}
@@ -578,6 +580,7 @@ tests:
 - {"name":"test:draft-check-accepts-fake-values","covers":["D-649"]}
 - {"name":"test:draft-check-bundle","covers":["D-598"]}
 - {"name":"test:draft-check-env-build-failure-could-not-run","covers":["D-618"]}
+- {"name":"test:draft-check-judges-samples-in-production","covers":["D-666"]}
 - {"name":"test:draft-check-mise-trust-without-home-write","covers":["D-618"]}
 - {"name":"test:draft-check-missing-toolchain-reported","covers":["D-620"]}
 - {"name":"test:draft-check-no-warning-for-new-behavior","covers":["D-276"]}
@@ -593,6 +596,7 @@ tests:
 - {"name":"test:draft-check-rejects-privguard-hit-in-title","covers":["D-459"]}
 - {"name":"test:draft-check-runs-acceptance-via-mise","covers":["D-424"]}
 - {"name":"test:draft-check-skips-acceptance-program-probe","covers":["D-309"]}
+- {"name":"test:draft-check-submit-inbox-refuse-unfaked-sample","covers":["D-666"]}
 - {"name":"test:draft-check-uses-installed-toolchain-read-only","covers":["D-620"]}
 - {"name":"test:draft-check-warns-after-unstarted","covers":["D-638"]}
 - {"name":"test:draft-check-warns-external-input-without-samples","covers":["D-522"]}
@@ -623,6 +627,8 @@ tests:
 - {"name":"test:draft-rejects-origin-remote-ref","covers":["D-489"]}
 - {"name":"test:draft-rejects-too-many-acceptance-items","covers":["D-223"]}
 - {"name":"test:draft-rejects-unexecutable-acceptance","covers":["D-223"]}
+- {"name":"test:draft-sample-check-every-input","covers":["D-666"]}
+- {"name":"test:draft-sample-judged-by-format","covers":["D-666"]}
 - {"name":"test:draft-submit-attachments-from-window","covers":["D-526"]}
 - {"name":"test:draft-submit-delivers-to-the-inbox","covers":["D-372"]}
 - {"name":"test:draft-submit-never-replaces","covers":["D-372"]}
@@ -846,7 +852,7 @@ tests:
 - {"name":"test:inbox-moves-staged-attachments","covers":["D-526"]}
 - {"name":"test:inbox-moves-staged-attachments-wired","covers":["D-526"]}
 - {"name":"test:inbox-refuses-private-data","covers":["D-649"]}
-- {"name":"test:inbox-refuses-private-data-wired","covers":["D-649"]}
+- {"name":"test:inbox-refuses-private-data-wired","covers":["D-649","D-666"]}
 - {"name":"test:inbox-reject-is-recorded-once","covers":["D-290","D-360"]}
 - {"name":"test:inbox-rejection-names-bundle","covers":["D-630"]}
 - {"name":"test:inbox-rejects-acceptance-program-missing","covers":["D-309"]}
@@ -1627,6 +1633,7 @@ tests:
 - {"name":"test:rust-roots-fold-workspace-members","covers":["D-346"]}
 - {"name":"test:rust-tool-env-declared","covers":["D-347"]}
 - {"name":"test:rust-tool-gate-names-mise-tool","covers":["D-346"]}
+- {"name":"test:sample-format-by-content","covers":["D-666"]}
 - {"name":"test:sample-session-lists-members","covers":["D-443"]}
 - {"name":"test:sandbox-cc-finds-sdk-headers","covers":["D-366"]}
 - {"name":"test:sandbox-cpu-share-adapts-to-load","covers":["D-614"]}
@@ -1681,6 +1688,7 @@ tests:
 - {"name":"test:session-repo-fsck-clean","covers":["D-603"]}
 - {"name":"test:session-repo-no-upstream","covers":["D-050"]}
 - {"name":"test:session-repo-recreated-after-release","covers":["D-179"]}
+- {"name":"test:session-request-carries-proven-samples","covers":["D-666"]}
 - {"name":"test:session-resume-same-model-only","covers":["D-273"]}
 - {"name":"test:session-tail-keeps-end-of-output","covers":["D-200"]}
 - {"name":"test:session-toolchain-from-mise","covers":["D-085"]}

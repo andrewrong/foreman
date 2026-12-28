@@ -38,7 +38,7 @@ func TestInboxRefusesPrivateDataWired(t *testing.T) {
 		t.Fatal(err)
 	}
 	why, err := os.ReadFile(filepath.Join(inbox, "rejected", "R-p-9.json.err.txt"))
-	if err != nil || !strings.Contains(string(why), "inputs[0].sample: E-SPEC.input.private") || strings.Contains(string(why), mail) {
+	if err != nil || !strings.Contains(string(why), "inputs[0].sample: E-SPEC.input.private") || strings.Contains(string(why), mail) || !strings.Contains(string(why), "inputs[0].sample: E-SPEC.input.fake") { // D-666: wired judge
 		t.Fatalf("reasons = %q, %v; want the field named and the value absent", why, err)
 	}
 }

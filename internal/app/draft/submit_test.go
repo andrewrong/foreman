@@ -42,14 +42,16 @@ func newSubmitEnv(t *testing.T) *submitEnv {
 	t.Cleanup(func() { stores.Close() })
 	return &submitEnv{t: t, home: home, db: stores.Work, inbox: lifecycle.New(lifecycle.Deps{
 		DB: stores.Work, Engine: state.NewEngine(clk, state.Config{}), Clock: clk, Home: home, Files: Files(home),
-		L0Env:   func(p string) validate.LocalEnv { return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, p)} },
+		L0Env: func(p string) validate.LocalEnv {
+			return validate.LocalEnv{PrivacyCheck: PrivacyCheck(home, p), SampleCheck: SampleCheck(testJudge(home, p))}
+		},
 		Names:   func() []string { return []string{"foreman"} },
 		Resolve: func(id string) (string, bool) { return "foreman", model.ProjectOf(id) == "foreman" }})}
 }
 
 func (e *submitEnv) submit(file string) (int, string) {
 	var out, errb bytes.Buffer
-	code := Run(os.Getenv("FOREMAN_HOME"), newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
+	code := run(testJudge, os.Getenv("FOREMAN_HOME"), newAccFake(e.t).acc, []string{"submit", file}, &out, &errb)
 	return code, out.String() + errb.String()
 }
 

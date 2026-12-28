@@ -86,3 +86,43 @@ func TestPrepareWritesInputSamples(t *testing.T) {
 		t.Error("an unavailable sample must not leave a file")
 	}
 }
+
+// test:context-marks-faked-samples (D-666): only a sample the judge passed gets
+// a .fake.<format> name and leave to be copied; any other keeps its plain name,
+// which cannot look faked, and is not to be copied.
+func TestContextMarksFakedSamples(t *testing.T) {
+	in := sample()
+	in.Role = "coder"
+	in.Inputs = WithInputPaths("/run/r1", []InputRef{
+		{Name: "usage.json", Kind: "cli", Sample: `{"w":[]}`, Proven: true},
+		{Name: "rows", Kind: "db", Sample: "{\"a\":1}\n{\"a\":2}\n", Proven: true},
+		{Name: "log", Kind: "log", Sample: "ok\n", Proven: true},
+		{Name: "old.fake.json", Kind: "cli", Sample: `{"w":[]}`},
+	})
+	for i, want := range []string{"/run/r1/inputs/01-usage.fake.json", "/run/r1/inputs/02-rows.fake.jsonl",
+		"/run/r1/inputs/03-log.fake.txt", "/run/r1/inputs/04-old_fake.json"} {
+		if got := in.Inputs[i].Path; got != want {
+			t.Errorf("path %d = %q, want %q", i, got, want)
+		}
+	}
+	for _, role := range []string{"coder", "reviewer"} {
+		in.Role = role
+		lines := strings.Split(Render(in), "\n")
+		line := func(path string) string {
+			for _, l := range lines {
+				if strings.Contains(l, path) {
+					return l
+				}
+			}
+			t.Fatalf("%s: no line names %s", role, path)
+			return ""
+		}
+		if l := line("01-usage.fake.json"); !strings.Contains(l, "faked, may be copied unchanged") {
+			t.Errorf("%s: proven: %q", role, l)
+		}
+		l := line("04-old_fake.json")
+		if !strings.Contains(l, "not proven fake") || !strings.Contains(l, "invented fixture of the same shape") || strings.Contains(l, "may be copied") {
+			t.Errorf("%s: unproven: %q", role, l)
+		}
+	}
+}

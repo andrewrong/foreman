@@ -75,7 +75,7 @@ func TestBlueprintInputsReachSessions(t *testing.T) {
 		t.Errorf("sample file %s = %q, want the draft's sample", path, got)
 	}
 	sec := Sections(contexts[coder])
-	for _, want := range []string{path, "must use them", "no sample"} {
+	for _, want := range []string{path, "must use them", "no sample", "not proven fake"} { // D-666: no judge passed it
 		if !strings.Contains(sec["Real input samples"], want) {
 			t.Errorf("coder samples section lacks %q:\n%s", want, sec["Real input samples"])
 		}

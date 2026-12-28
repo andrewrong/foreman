@@ -40,11 +40,13 @@ Load the foreman-submit skill (`/foreman-submit`) before you write any draft
 and follow it; it holds the field list, the examples and the rejection table.
 A good requirement is one behavior, with acceptance items in EARS form that
 each carry a runnable selector. When it parses or consumes an external tool,
-API, file or database, attach a real sample captured by you (the coder has no
+API, file or database, attach a sample of its real format (the coder has no
 network or live data) and list in `assumptions` what you did not verify.
-Keep the real format but invent every private value (accounts, names, amounts,
-holdings, quantities, contacts, IPs, IDs), never adjusting the real one; the
-same for design files and page screenshots, rendered with fake data.
+Only faked samples may enter a requirement: pipe the command or query straight
+into `foreman draft fake ... -`, so real values never reach the draft, and write
+invariants between numbers (sums, order, signs) into the requirement as rules.
+Invent every other private value, never adjusting a real one, also in design
+files and page screenshots, rendered with fake data.
 
 The owner files one requirement as the unit; you do the splitting. A small
 change is one ordinary requirement. Work in 2 to 4 dependent parts goes in as

@@ -15,6 +15,7 @@
       "kind": "cli",
       "source": "usagetool status --json",
       "captured_at": "2026-12-18T08:30:00Z",
+      "keep": ["plan", "name"],
       "sample": "{\"plan\":\"pro\",\"windows\":[{\"name\":\"5h\",\"used\":42,\"limit\":100,\"resets_at\":\"2026-12-18T09:00:00Z\"},{\"name\":\"weekly\",\"disabled\":true}]}"
     },
     {
