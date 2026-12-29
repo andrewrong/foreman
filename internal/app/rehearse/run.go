@@ -34,9 +34,6 @@ type Inputs struct {
 	// real implementation. Override are the project's profile overrides.
 	Acc      Acc
 	Override map[string]model.ProfileOverride
-	// Prepare is the optional extra check of stage 1 (the onboarding check
-	// the pipeline uses), run besides the install steps.
-	Prepare func(ctx context.Context) Step
 	// L0 are the shell lines of stage 2: the L0 commands and [[ci]] l0 rows.
 	L0 []string
 	// SandboxL0, when set, replaces L0 for stage 2: it runs the project's L0
@@ -66,9 +63,6 @@ func Run(ctx context.Context, in Inputs) Report {
 	}
 	defer cleanup()
 	add(prepareStage(ctx, acc, dir, in))
-	if in.Prepare != nil {
-		add(in.Prepare(ctx))
-	}
 	if in.SandboxL0 != nil {
 		add(SandboxDryRun(ctx, in.SandboxL0))
 	} else {

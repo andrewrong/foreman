@@ -85,7 +85,7 @@ type Project struct {
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
 	warmFailed   atomic.Value                                               // string
 	warmFn       func(context.Context, Config, string) recover.Check        // test seam: replaces warm
-	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the OB-13 base runs
+	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the cache warm-up
 	override     map[string]model.ProfileOverride                           // [profile.<lang>] of the project (D-135)
 	rectifyUntil string                                                     // admission.rectify_until (D-323)
 	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests

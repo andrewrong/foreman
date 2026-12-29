@@ -83,8 +83,6 @@ tests:
 - {"name":"test:base-ci-poll","covers":["D-371","forge:FG-7","resources:RES-BASE"]}
 - {"name":"test:base-conflict-names-files","covers":["D-154"]}
 - {"name":"test:base-fix-context-carries-log","covers":["D-358","protocol-run:PF-CTX"]}
-- {"name":"test:base-lang-failure-carries-exit-and-output","covers":["D-353"]}
-- {"name":"test:base-lang-prepares-other-language-roots","covers":["D-353"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:base-red-notice-once","covers":["forge:FG-7"]}
 - {"name":"test:base-rerun-enospc-opens-no-repair","covers":["D-622"]}
@@ -1229,6 +1227,7 @@ tests:
 - {"name":"test:ok-run-streams-kept-last-20","covers":["D-141"]}
 - {"name":"test:old-format-cache-is-rewarmed-in-place","covers":["D-557"]}
 - {"name":"test:old-format-units-are-not-reused","covers":["D-557"]}
+- {"name":"test:onboard-admission-s1-and-toolchain-gate","covers":["D-681"]}
 - {"name":"test:onboard-ci-status-uses-project-workflows","covers":["D-463"]}
 - {"name":"test:onboard-command-waits-for-rehearsal","covers":["D-643"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
@@ -1245,8 +1244,6 @@ tests:
 - {"name":"test:onboarding-failed-check-still-recorded","covers":["D-643"]}
 - {"name":"test:onboarding-fails-unsupported-package-manager","covers":["D-322","D-349"]}
 - {"name":"test:onboarding-flags-undeclared-pnpm","covers":["D-151"]}
-- {"name":"test:onboarding-go-base-is-fresh","covers":["D-201"]}
-- {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546"]}

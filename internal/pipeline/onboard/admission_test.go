@@ -77,7 +77,7 @@ func TestAdmissionS1OfflineBuildGate(t *testing.T) {
 		{"node with lockfile", with(ts, map[string]string{"package-lock.json": "{}"}), ""},
 		{"no mise.toml", map[string]string{"package.json": "{}", "a.ts": "", "package-lock.json": "{}"}, "mise.toml"},
 	} {
-		f, err := admissionProbe(treeOf(c.files)).Facts(ctx, false)
+		f, err := admissionProbe(treeOf(c.files)).Facts(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}

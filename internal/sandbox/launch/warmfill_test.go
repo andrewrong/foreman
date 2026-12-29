@@ -37,7 +37,7 @@ func fillEnv(t *testing.T, tool string) (master, src string, sb *LangSandbox, pa
 
 // A language warm-up whose commands exit 0 but leave every cache of the root
 // empty (the package manager wrote its store somewhere else) is a failed
-// warm-up with a reason, recorded in lang-failed; one that filled a cache is not.
+// warm-up with a reason; one that filled a cache is not.
 func TestLangWarmEmptyCacheCountsAsFailed(t *testing.T) {
 	t.Parallel()
 	// The store variable is only honoured when the tool is told to use it.
@@ -52,9 +52,6 @@ func TestLangWarmEmptyCacheCountsAsFailed(t *testing.T) {
 	if len(res.LangFailed) != 1 || !strings.HasPrefix(res.LangFailed[0], "typescript .: warm commands succeeded but filled no cache") ||
 		!strings.Contains(res.LangFailed[0], "fake-cache, fake-store empty") {
 		t.Fatalf("failed languages %q", res.LangFailed)
-	}
-	if notes := WarmNotes(master); !strings.Contains(notes["typescript"], "filled no cache") || notes["python"] != "" {
-		t.Errorf("recorded failures %q", notes)
 	}
 }
 

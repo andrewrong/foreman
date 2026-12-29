@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
-	"strings"
 
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -64,12 +63,8 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		if err != nil {
 			return rehearse.Inputs{}, err
 		}
-		if _, err := a.checkOne(ctx, name, true); err != nil { // stage 1 is the pipeline's own base check
-			return rehearse.Inputs{}, err
-		}
 		in := rehearse.Inputs{Project: name, Sources: []string{p.Mirror.Dir}, Branch: branch, Terms: terms, BaseSHA: sha,
 			Acc: rehearse.DefaultAcc(), Override: p.override}
-		in.Prepare = func(context.Context) rehearse.Step { return a.prepareStep(name) }
 		if p.rehearsalL0 != nil { // D-464: L0 under the sandbox and access table of the self-check
 			in.SandboxL0 = func(ctx context.Context) (stagecheck.Health, error) { return p.rehearsalL0(ctx, sha) }
 		}
@@ -105,20 +100,4 @@ func (p *Project) rehearsalHead(ctx context.Context, cfg Config) (branch, sha st
 		return "", "", err
 	}
 	return branch, sha, p.warmForRehearsal(ctx, cfg)
-}
-
-// prepareStep is stage 1: the environment and base L0 items of the check that
-// just ran (the same code path as the pipeline's).
-func (a *App) prepareStep(name string) rehearse.Step {
-	st := rehearse.Step{Stage: rehearse.StagePrepare, Name: "环境准备与基线 L0", OK: true}
-	var bad []string
-	for _, id := range []string{"OB-12", "OB-13"} {
-		if r, ok := a.Onboard.Item(name, id); ok && r.Status == onboard.ObFail {
-			bad = append(bad, id+"："+r.Detail)
-		}
-	}
-	if len(bad) > 0 {
-		st.OK, st.Detail, st.Class = false, strings.Join(bad, "\n"), rehearse.ClassProject
-	}
-	return st
 }

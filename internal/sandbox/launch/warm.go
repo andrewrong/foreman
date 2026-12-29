@@ -181,7 +181,7 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := buildUvTemplates(ctx, w, root, finalVersionDir(w.Master, root, stage), langFailed, &log); err != nil { // D-592
 		return WarmResult{}, err
 	}
-	for name, data := range map[string]string{warmFormatName: warmFormat, langFailedName: strings.Join(langFailed, "\n"), warmCommitName: w.Commit} {
+	for name, data := range map[string]string{warmFormatName: warmFormat, warmCommitName: w.Commit} {
 		if err := writeFileAtomic(filepath.Join(root, name), []byte(data)); err != nil {
 			return WarmResult{}, err
 		}

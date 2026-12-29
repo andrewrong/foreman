@@ -39,8 +39,8 @@ func TestHealthTickSkipsUnmakeableCheck(t *testing.T) {
 	if len(bRuns) != 1 || bRuns[0] != "b2b2b2b2b2b2b2b2" {
 		t.Errorf("project b runs %q, want its head checked in the same tick", bRuns)
 	}
-	if rec, ok := hb.RecordAt("b2b2b2b2b2b2b2b2"); !ok || !rec.OK {
-		t.Errorf("project b record %+v ok=%v, want a passing record at its head", rec, ok)
+	if rec := hb.Last(); rec == nil || rec.Head != "b2b2b2b2b2b2b2b2" || !rec.OK {
+		t.Errorf("project b record %+v ok=%v, want a passing record at its head", rec, rec != nil)
 	}
 	if !strings.Contains(out.String(), "health a: check of") || !strings.Contains(out.String(), "health b: ok") {
 		t.Errorf("log %q, want a's not-made line and b's ok line", out.String())

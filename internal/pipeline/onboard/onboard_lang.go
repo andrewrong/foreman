@@ -26,7 +26,7 @@ type LangFacts struct {
 	HasRules bool            // the repository root has an AGENTS.md or CLAUDE.md (S6)
 	Mise     map[string]bool // tools mise.toml declares
 	// Pnpm is true when the repository uses pnpm: a pnpm-lock.yaml, or a
-	// package.json whose packageManager is pnpm (OB-9).
+	// package.json whose packageManager is pnpm (S1).
 	Pnpm bool
 	// Bun is true when the repository uses bun: a bun.lock or bun.lockb, or a
 	// package.json whose packageManager is bun (D-349).
@@ -41,23 +41,16 @@ type LangFacts struct {
 	// ToolchainErr is why mise could not resolve the declared tools to installed
 	// versions ("" when it could).
 	ToolchainErr string
-	// Warm tells per language whether its caches are warm; WarmNote says why not.
-	Warm     map[string]bool
-	WarmNote map[string]string
-	// BaseRun is true when the base L0 was run for this check (an explicit
-	// `foreman onboard`); Base then has one entry per language.
-	BaseRun bool
-	Base    map[string]model.LangBase
 }
 
-// LangResults returns OB-9, OB-12, OB-13 and OB-18. tracking restricts it to
+// LangResults returns OB-9 and OB-18. tracking restricts it to
 // OB-18 (tracking-only projects, onboarding.yaml).
 func LangResults(f LangFacts, tracking bool) []ObResult {
 	rs := []ObResult{detectResult(f)}
 	if tracking {
 		return rs
 	}
-	return append(rs, toolsResult(f), warmResult(f), baseResult(f))
+	return append(rs, toolsResult(f))
 }
 
 func rootsText(f LangFacts, lang string) string {
@@ -105,86 +98,18 @@ func detectResult(f LangFacts) ObResult {
 	return r
 }
 
-// toolsResult is OB-9: every detected language's tools are declared in mise.toml.
+// toolsResult is OB-9: the tools mise.toml declares resolve to installed
+// versions. A tool a language needs but mise.toml lacks is S1's to report.
 func toolsResult(f LangFacts) ObResult {
-	r := ObResult{ID: "OB-9", Status: ObPass, Actor: "owner 合入 mise.toml"}
-	langs := f.Det.Langs()
-	if len(langs) == 0 {
-		r.Detail = "没有识别到语言，无需工具"
-		return r
-	}
-	missing := missingTools(f)
+	r := ObResult{ID: "OB-9", Status: ObPass, Actor: "owner 合入 mise.toml 或在本机安装所声明的版本"}
 	switch {
 	case !f.HasMise:
-		r.Status, r.Detail = ObWarn, "仓库根目录没有 mise.toml（"+strings.Join(missing, "；")+"）"
-	case len(missing) > 0:
-		r.Status, r.Detail = ObWarn, "mise.toml 未声明："+strings.Join(missing, "；")+"（该语言的 L0 暂时跳过，补上后恢复）"
+		r.Detail = "仓库根目录没有 mise.toml（所需工具见 S1）"
 	case f.ToolchainErr != "":
-		r.Status, r.Detail = ObWarn, "工具已声明但无法解析到已安装版本："+trunc(f.ToolchainErr, 200)
+		r.Status, r.Detail = ObWarn, "声明的工具无法解析到已安装版本："+trunc(f.ToolchainErr, 200)
 	default:
-		r.Detail = "各语言所需工具都已在 mise.toml 声明：" + strings.Join(langs, "、")
+		r.Detail = "mise.toml 声明的工具都能解析到已安装版本"
 	}
-	return r
-}
-
-// warmResult is OB-12.
-func warmResult(f LangFacts) ObResult {
-	r := ObResult{ID: "OB-12", Status: ObPass, Actor: "foremand"}
-	if len(f.BadPM) > 0 && len(f.Det.RootsOf("typescript")) > 0 {
-		r.Status, r.Actor = ObFail, "owner 改用 npm、pnpm、yarn 或 bun（lockfile 与 packageManager），或开发会话为该管理器补 profile"
-		r.Detail = "依赖准备不支持该 node 包管理器（只支持 npm、pnpm、yarn、bun），验收与 L0 都装不上依赖：" + strings.Join(f.BadPM, "、")
-		return r
-	}
-	langs := f.Det.Langs()
-	if len(langs) == 0 {
-		r.Detail = "没有识别到语言，无需预热"
-		return r
-	}
-	var parts []string
-	for _, l := range langs {
-		if f.Warm[l] {
-			parts = append(parts, l+" 已预热")
-			continue
-		}
-		r.Status, r.Actor = ObWarn, "foremand 在下次默认分支更新后预热；失败原因见 daemon 日志"
-		s := l + " 未预热"
-		if n := f.WarmNote[l]; n != "" {
-			s += "（" + trunc(n, 160) + "）"
-		}
-		parts = append(parts, s)
-	}
-	r.Detail = strings.Join(parts, "；")
-	return r
-}
-
-// baseResult is OB-13.
-func baseResult(f LangFacts) ObResult {
-	r := ObResult{ID: "OB-13", Status: ObPass, Actor: "foremand"}
-	langs := f.Det.Langs()
-	switch {
-	case len(langs) == 0:
-		r.Detail = "没有识别到语言，无 L0 可跑"
-		return r
-	case !f.BaseRun && len(f.Base) == 0:
-		r.Status = ObUnchecked
-		r.Detail = "每种语言的基线 L0 只在执行 foreman onboard <项目> 时运行（耗时较长）"
-		return r
-	}
-	var parts []string
-	sort.Strings(langs)
-	for _, l := range langs {
-		b, ok := f.Base[l]
-		switch {
-		case !ok:
-			parts = append(parts, l+" 未运行")
-		case b.OK:
-			parts = append(parts, l+" 通过："+b.Detail)
-		default:
-			r.Status, r.Actor = ObWarn, "开发会话修复该语言的 L0 或环境"
-			parts = append(parts, l+" 未通过："+b.Detail)
-		}
-	}
-	r.Detail = strings.Join(parts, "；")
 	return r
 }
 
@@ -209,22 +134,10 @@ type LangProbe struct {
 	// whether they resolve to installed versions (nil: not asked).
 	ParseMise func(content string) map[string]bool
 	CheckMise func(ctx context.Context, content string) error
-	// CacheWarm tells whether the project cache holds directory name ("" asks
-	// whether it was warmed at all); WarmNotes are the language warm-ups that
-	// failed, by language.
-	CacheWarm func(name string) bool
-	WarmNotes func() map[string]string
-	// GoBase is the go verdict of the project health check (D-104) for sha
-	// only: a verdict of another head, or of other settings, is no verdict
-	// (D-201). Base runs the whole-project L0 of a language on sha (mise is
-	// the tools mise.toml declares), which is also go's answer when GoBase has
-	// none. false: no verdict.
-	GoBase func(sha string) (model.LangBase, bool)
-	Base   func(ctx context.Context, sha string, p model.Profile, mise map[string]bool) (model.LangBase, bool)
 }
 
-// Facts reads the default branch and fills LangFacts; base also runs the base L0.
-func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
+// Facts reads the default branch and fills LangFacts.
+func (p LangProbe) Facts(ctx context.Context) (LangFacts, error) {
 	if len(p.Profiles) == 0 {
 		return LangFacts{}, errors.New("no language profiles are loaded")
 	}
@@ -267,10 +180,6 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 			}
 		}
 	}
-	f.Warm, f.WarmNote = p.warmState(f.Det), p.WarmNotes()
-	if base {
-		f.BaseRun, f.Base = true, p.baseState(ctx, sha, f)
-	}
 	return f, nil
 }
 
@@ -283,50 +192,13 @@ func hasFile(files []string, name string) bool {
 	return false
 }
 
-// warmState tells per language whether the project cache holds its caches.
-func (p LangProbe) warmState(det model.Detection) map[string]bool {
-	out := map[string]bool{}
-	if !p.CacheWarm("") {
-		return out
-	}
-	for _, l := range det.Langs() {
-		pr, _ := model.ProfileByLang(p.Profiles, l)
-		warm := true
-		for _, dir := range pr.Caches {
-			warm = warm && (l == "go" || p.CacheWarm(model.CacheName(dir)))
-		}
-		out[l] = warm
-	}
-	return out
-}
-
-// baseState collects the OB-13 verdicts; a language without one is absent.
-func (p LangProbe) baseState(ctx context.Context, sha string, f LangFacts) map[string]model.LangBase {
-	out := map[string]model.LangBase{}
-	for _, l := range f.Det.Langs() {
-		var b model.LangBase
-		var ok bool
-		pr, _ := model.ProfileByLang(p.Profiles, l)
-		if l == "go" && p.GoBase != nil {
-			b, ok = p.GoBase(sha)
-		}
-		if !ok && p.Base != nil {
-			b, ok = p.Base(ctx, sha, pr, f.Mise)
-		}
-		if ok {
-			out[l] = b
-		}
-	}
-	return out
-}
-
-// usesPnpm is the pnpm fact of OB-9: a pnpm-lock.yaml anywhere, or a
+// usesPnpm is the pnpm fact of S1: a pnpm-lock.yaml anywhere, or a
 // packageManager of pnpm in the package.json of the root or of a typescript root.
 func (p LangProbe) usesPnpm(ctx context.Context, sha string, files []string, det model.Detection) bool {
 	return p.usesManager(ctx, sha, files, det, pnpmManager, "pnpm-lock.yaml")
 }
 
-// usesBun is the bun fact of OB-9 and S1 (D-349): a bun.lock or bun.lockb
+// usesBun is the bun fact of S1 (D-349): a bun.lock or bun.lockb
 // anywhere, or a packageManager of bun in the package.json of the root or of a
 // typescript root.
 func (p LangProbe) usesBun(ctx context.Context, sha string, files []string, det model.Detection) bool {

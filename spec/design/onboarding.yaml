@@ -29,18 +29,16 @@ steps:
   - step: 3
     name: 工具链与环境
     checks:
-      - { id: OB-9, std: S1, check: "仓库根目录有 mise.toml，OB-18 识别出的每种语言所需工具都已声明并能解析到已安装版本（D-085）；仓库用 pnpm（pnpm-lock.yaml 或 packageManager 为 pnpm）时 mise.toml 也须声明 pnpm（D-149）", actor: owner 合入 mise.toml }
+      - { id: OB-9, std: S1, check: "mise.toml 声明的工具都能解析到已安装版本（D-085）；缺少声明由 S1 报告，只有这里能在运行任何命令前看出声明了但装不上（D-681）", actor: owner 合入 mise.toml 或安装所声明的版本 }
       - { id: OB-10, check: "会话沙箱探测通过：按该项目的访问策略与各语言 profile 声明的路径逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
       - { id: OB-11, std: S6, check: "会话 git 身份为项目声明的 noreply 地址（P7）", actor: foremand }
-      - { id: OB-12, std: S1, check: "镜像已建立，每种语言的依赖缓存按其 profile 预热（如 Go 模块、npm/pnpm store、uv 缓存）；识别出 typescript 的项目其 lockfile 与 packageManager 必须是 npm、pnpm、yarn、bun 之一，否则不通过（D-322、D-349）", actor: foremand }
 
   - step: 4
     name: 基线
     checks:
-      - { id: OB-13, std: S4, check: "默认分支头上每种语言的 L0（命令来自项目配置或 profile）在沙箱内、预算内通过（项目体检 D-104 同一做法）；受影响范围判定按语言 profile，profile 没有判定方法的语言跑该语言的全量 L0；S7 演练的基线步骤另在沙箱内用项目 [access] 设置重跑 L0，OB-13 仍取体检记录，不以演练结果代替，D-464", actor: foremand }
       - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
-      - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由 OB-13 在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
+      - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由项目体检在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
 
   - step: 5
     name: 入口与通知
@@ -52,6 +50,8 @@ steps:
 retired_checks:
   - { id: OB-20, was: "actions/setup-go 设置建议（D-352）" }
   - { id: S2, was: "沙箱测试卫生：把体检失败输出归类成接入项（D-323 ②）；foreman l0 try 仍按 H1..H3 归类" }
+  - { id: OB-12, was: "缓存预热与包管理器：包管理器由 S1 判定（同一事实），预热失败由 cache-warm 启动检查与日志报告" }
+  - { id: OB-13, was: "接入时的基线 L0：项目体检跑同样的命令" }
 
 result:
   - "全部通过：项目状态 onboarded，开始被服务"
@@ -61,7 +61,7 @@ result:
 # ---- 项目准入标准（D-323，owner 2026-12-06）----
 # foreman 自己定义准入标准，项目必须符合。S1、S3、S4 与 S7 为 required（S2 已删除，D-681），S5、S6 只警告。每项的结论为 pass、warn、fail 三级；
 # 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-15、OB-16 不属于标准，行为不变，仍未检查。
-# 被标准吸收而语义变化的 OB：OB-12（S1，不再只在接入时检查，体检与 config check 也读）、OB-13（S4，加周期执行）、
+# 被标准吸收而语义变化的 OB：
 # OB-14 与 OB-19 与 OB-3（并入 S3，OB-14、OB-3 由“未检查”变为被检查）、OB-17（S5）、OB-2 与 OB-11（S6）。
 # 没有 OB 编号被废弃；OB-19 的“已通过过接入的项目只警告”规则由下面的整改期取代（有截止日期而非永久警告）。
 standard:
@@ -69,7 +69,7 @@ standard:
     - id: S1
       name: 离线构建与测试
       level: required
-      check: "静态读取，不运行：每种已识别语言（OB-18）有 lockfile（go.sum、package-lock.json 或 pnpm-lock.yaml 或 yarn.lock 或 bun.lock、uv.lock 等）；包管理器与工具链在支持集合内（Go、npm、pnpm、yarn、bun、uv；deno 不支持，D-322、D-349）；依赖能由 profile 的 prepare 步骤在预热缓存后离线安装（OB-12 预热通过）；mise.toml 声明了所需工具（OB-9）"
+      check: "静态读取，不运行：每种已识别语言（OB-18）有 lockfile（go.sum、package-lock.json 或 pnpm-lock.yaml 或 yarn.lock 或 bun.lock、uv.lock 等）；包管理器与工具链在支持集合内（Go、npm、pnpm、yarn、bun、uv；deno 不支持，D-322、D-349）；依赖能由 profile 的 prepare 步骤在预热缓存后离线安装（缓存预热失败由启动检查 cache-warm 与 daemon 日志报告）；mise.toml 声明了所需工具"
       verdict: "缺 lockfile、不支持的包管理器或工具链、预热失败、mise.toml 缺工具均为 fail"
       fix_hint: "每个失败原因一条固定提示（代码常量表：缺哪个 lockfile、哪个文件说明用了 deno、packageManager 的值、缺哪个 mise 工具）"
       surfaces: "foreman onboard、项目体检（foreman status 的项目行）、foreman config check；config check 与体检只做静态读取，不跑预热（闭合 D-322 已知缺口）"
@@ -85,7 +85,7 @@ standard:
     - id: S4
       name: 主干基线健康
       level: required
-      check: "默认分支头的基线 L0 通过（OB-13，D-104）；接入时必须绿，之后每次体检重查并把结论写入准入结果；环境类失败按 D-320 暂停派发，其余失败归 S4"
+      check: "默认分支头的基线 L0 通过（项目体检，D-104）；接入时必须绿，之后每次体检重查并把结论写入准入结果；环境类失败按 D-320 暂停派发，其余失败归 S4"
       verdict: "非环境类失败为 fail（D-676：不建修复需求，foreman status 列出失败测试）；通过为 pass"
       fix_hint: "失败的包与测试名"
       surfaces: "foreman onboard、项目体检、foreman status"
@@ -110,7 +110,7 @@ standard:
     - id: S7
       name: 接入演练
       level: required
-      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果，另在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（项目的 L0 在项目沙箱内运行：与体检、coder 的 L0 同一个 launcher 与同一份 [access] 设置（local_bind、sysv_ipc、r1_declared），基线失败即 fail；仅因沙箱失败（如 bind: operation not permitted）时失败原因点名可能缺的 access 设置，D-464；无法取得沙箱运行器时回退为干净检出里经 mise 运行 L0 命令 + [[ci]] 的 l0 行，每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
+      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备（在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（项目的 L0 在项目沙箱内运行：与体检、coder 的 L0 同一个 launcher 与同一份 [access] 设置（local_bind、sysv_ipc、r1_declared），基线失败即 fail；仅因沙箱失败（如 bind: operation not permitted）时失败原因点名可能缺的 access 设置，D-464；无法取得沙箱运行器时回退为干净检出里经 mise 运行 L0 命令 + [[ci]] 的 l0 行，每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
       verdict: "没有演练记录、最近一次演练任一步 fail为 fail；基线提交变化与项目配置变化都不使通过的记录失效（D-681）；全部通过为 pass。每个失败步骤标 stage 与归类（foreman 缺陷 / 项目需改）"
       fix_hint: "每个失败步骤的原因与归类；归类为项目需改的写明改哪个文件或配置"
       surfaces: "foreman onboard、foreman onboard rehearse、foreman status 的项目行"

@@ -198,9 +198,6 @@ type l0Job struct {
 	// before it starts, and what the warm cache already provides is pruned from
 	// the directory when it ends, however it ends.
 	Persistent bool
-	// OnlyLang, with All, runs the whole-project commands of this language only;
-	// the other languages' roots are prepared (BaseLang).
-	OnlyLang string
 	// PrepareOnly keeps only the profile prepare steps of the plan and drops
 	// the L0 commands and the project-wide steps; Extra then runs after them.
 	// Acceptance uses it so its command runs in a workspace prepared exactly as

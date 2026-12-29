@@ -76,12 +76,6 @@ type ProfileOverride struct {
 	Roots, ExcludeRoots []string
 }
 
-// LangBase is the base L0 of one language (OB-13).
-type LangBase struct {
-	OK     bool
-	Detail string // the failing command and a note, or why it did not run
-}
-
 // golangci-lint keeps a cache of its own, warmed and cloned like the language
 // profiles' (D-656).
 const (

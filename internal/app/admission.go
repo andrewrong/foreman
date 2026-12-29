@@ -48,9 +48,8 @@ func AdmissionLines(ctx context.Context, home string, eff *schema.Effective) []s
 		}
 		pr := onboard.LangProbe{
 			Tree: session.OpenMirror(g, dir), Profiles: profiles, ParseMise: launch.ParseMiseTools,
-			CacheWarm: func(string) bool { return false }, WarmNotes: func() map[string]string { return nil },
 		}
-		f, err := pr.Facts(ctx, false)
+		f, err := pr.Facts(ctx)
 		if err != nil {
 			unknown(err.Error())
 			continue

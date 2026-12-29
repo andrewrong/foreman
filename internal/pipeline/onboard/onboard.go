@@ -68,10 +68,10 @@ type ObTarget struct {
 	// Scan scans the default branch of the project with the given terms
 	// (OB-8); nil fails the check.
 	Scan func(ctx context.Context, terms []string) (privguard.Baseline, error)
-	// Langs gathers the facts of the language checks OB-9, OB-12, OB-13 and
-	// OB-18 (D-135); base asks for the base L0 of every language too. Nil
+	// Langs gathers the facts of the language checks OB-9 and OB-18 (D-135).
+	// Nil
 	// leaves those items unchecked.
-	Langs func(ctx context.Context, base bool) (LangFacts, error)
+	Langs func(ctx context.Context) (LangFacts, error)
 	// CIGaps compares the project's [[ci]] with the CI workflow files of the
 	// default branch (OB-19, D-192): the text to show and how many gaps there
 	// are. Nil leaves OB-19 out.
@@ -79,8 +79,6 @@ type ObTarget struct {
 	// Rehearse turns on admission item S7, the latest onboarding rehearsal
 	// (D-425); false leaves S7 unchecked.
 	Rehearse bool
-	// Base is true for an explicit `foreman onboard`: the base L0 runs.
-	Base bool
 	// RectifyUntil is the project's admission.rectify_until (YYYY-MM-DD, "" =
 	// unset): the last day an onboarded project only warns about a failed
 	// admission standard item (D-323 3).
@@ -287,7 +285,7 @@ func langItems(ctx context.Context, t ObTarget, st *obState) []ObResult {
 	if t.Langs == nil {
 		return nil
 	}
-	f, err := t.Langs(ctx, t.Base)
+	f, err := t.Langs(ctx)
 	if err != nil {
 		return []ObResult{{ID: "OB-18", Status: ObWarn, Detail: "无法读取默认分支来识别语言：" + trunc(err.Error(), 200), Actor: "foremand 稍后重试"}}
 	}
@@ -410,7 +408,7 @@ func (o *Onboarding) Report(project string) string {
 	if len(failed(st.results)) > 0 {
 		verdict = "未通过，不服务（不派会话、不推送、不开 PR）"
 	}
-	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8 强制；语言项 OB-9、OB-12、OB-13、OB-18 只报告）：%s\n", project, verdict)
+	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8 强制；语言项 OB-9、OB-18 只报告）：%s\n", project, verdict)
 	label := map[string]string{ObPass: "通过", ObFail: "未通过", ObUnconfirmed: "通过（未经 owner 确认）", ObUnchecked: "尚未检查", ObWarn: "未通过（只报告，不阻断）"}
 	for _, r := range st.results {
 		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, label[r.Status], r.Detail)

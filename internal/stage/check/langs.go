@@ -73,14 +73,14 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 		}
 	}
 	plan := model.PlanL0(model.L0Spec{
-		Profiles: r.Profiles, Roots: roots, Changed: changed, All: r.All, OnlyLang: r.OnlyLang, Override: r.Override, LegacyFullOn: r.FullOn,
+		Profiles: r.Profiles, Roots: roots, Changed: changed, All: r.All, Override: r.Override, LegacyFullOn: r.FullOn,
 		Generated: model.GeneratedFunc(string(attrs)),
 		Exists:    func(f string) bool { _, err := os.Stat(filepath.Join(repo, f)); return err == nil },
 		PM:        func(root model.Root) string { return launch.PackageManager(repo, root.Dir) },
 		Declared:  func(root model.Root, kind, tool string) bool { return launch.DeclaresTool(repo, root.Dir, kind, tool) },
 		MiseTools: launch.DeclaredTools(repo),
 		// D-343: a project-wide step may need an untouched root's installed dependencies.
-		PrepareUntouched: len(projectWideSteps(r)) > 0 || r.OnlyLang != "",
+		PrepareUntouched: len(projectWideSteps(r)) > 0,
 	})
 	var steps []l0Step
 	for _, pr := range plan {

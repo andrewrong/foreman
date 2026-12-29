@@ -21,7 +21,6 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
-	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
@@ -306,16 +305,6 @@ func TestAdmissionBranchProtectionPlanUnavailableReachesStatus(t *testing.T) {
 		if got := strings.Contains(status, "分支规则未知") || strings.Contains(status, "读不到默认分支"); got == c.wantNA {
 			t.Errorf("%s: status mentions the protection = %v, want %v:\n%s", c.name, got, !c.wantNA, status)
 		}
-	}
-}
-
-// The base run of a language belongs to the project being checked, not to the
-// daemon config's first project: two projects must not share a run directory.
-func TestOnboardBaselineUsesTheCheckedProject(t *testing.T) {
-	p := &Project{ProjectID: "second"}
-	req := baseRequest(Config{Home: "/h", Project: "first"}, p, "abc", model.Profile{Lang: "python"}, nil)
-	if req.Project != "second" || req.Home != "/h" || req.Profile.Lang != "python" {
-		t.Errorf("base request %+v", req)
 	}
 }
 

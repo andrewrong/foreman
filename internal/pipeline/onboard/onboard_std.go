@@ -58,7 +58,7 @@ func (p LangProbe) missingLocks(ctx context.Context, sha string, files []string,
 	return out
 }
 
-// missingTools is the OB-9 fact: tools the detected languages need that
+// missingTools is the S1 fact: tools the detected languages need that
 // mise.toml does not declare.
 func missingTools(f LangFacts) []string {
 	var missing []string
@@ -144,12 +144,6 @@ func (o *Onboarding) applyAdmission(ctx context.Context, t ObTarget, st *obState
 		return append(res, ars...)
 	}
 	deadline := o.deadline(ctx, t)
-	for i := range res {
-		if res[i].ID == "OB-12" && res[i].Status == ObFail { // the same S1 fact (D-322), not a block any more
-			res[i].Status = ObWarn
-			res[i].Detail += "；整改期至 " + deadline
-		}
-	}
 	for _, a := range ars {
 		if a.Status == ObFail {
 			if st.refuse == "" {

@@ -233,7 +233,7 @@ keys:
   - { key: window.agy_command,                     file: runtime.toml, type: string, default: "agy", source: D-426, note: "foremand 为窗口调用的 agy 可执行文件；foremand 没有 mise PATH，可填绝对路径，只写本机 runtime.toml" }
   - { key: window.agy_home,                        file: runtime.toml, type: string, default: "unset", source: D-426, note: "agy 进程的 HOME，放 owner 专用的 agy 登录；空则沿用 foremand 自己的 HOME；只写本机 runtime.toml" }
   - { key: window.agy_per_hour,                    file: projects/<p>.toml, type: int,    default: "20",   source: D-426, note: "该项目每小时最多实际执行的调用数（滑动 1 小时窗口），范围 1..600" }
-  - { key: access.r1_declared,                       file: projects/<p>.toml, type: string_list, default: "unset", source: D-365, note: "R1 声明的外部主机（如 github.com、*.example.test），并入该项目每次启动（会话、L0、OB-13）的沙箱网络白名单；不写则白名单不变，无通配" }
+  - { key: access.r1_declared,                       file: projects/<p>.toml, type: string_list, default: "unset", source: D-365, note: "R1 声明的外部主机（如 github.com、*.example.test），并入该项目每次启动（会话、L0、体检）的沙箱网络白名单；不写则白名单不变，无通配" }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }
   - { key: access.local_bind,                         file: projects/<p>.toml, type: bool,   default: "false", source: D-103, note: "会话与 L0 允许绑定本机回环端口（项目测试起本地服务时需要）" }
   - { key: access.sysv_ipc,                           file: projects/<p>.toml, type: bool,   default: "false", source: D-313, note: "会话与 L0 允许 System V 共享内存与信号量（内嵌 Postgres 需要）；要求 runtime.toml 的 sandbox.srt_sysv_path" }

@@ -3,12 +3,14 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
@@ -89,7 +91,7 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 		"OB-18", "go(.)", "python(pyside)", "typescript(web)",
 		"没有 profile 的语言：java 5 个文件", // the 5-file rule, generated vendor/Lib.java not counted
 		"零散文件（少于 5 个且无清单，只报告）：ruby 2 个文件",
-		"OB-9", "python 需要 uv", // report-only: uv is not declared
+		"OB-9", "python 需要 uv", // S1: uv is not declared (OB-9 reports resolution only)
 	} {
 		if !strings.Contains(report, s) {
 			t.Errorf("report lacks %q:\n%s", s, report)
@@ -108,6 +110,47 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 		}
 	}
 	if warned < 2 {
-		t.Errorf("status shows %d report-only lines, want OB-9 and OB-18 at least: %v", warned, a.OnboardLines())
+		t.Errorf("status shows %d report-only lines, want OB-18 and S1 at least: %v", warned, a.OnboardLines())
 	}
+}
+
+// test:onboard-admission-s1-and-toolchain-gate (D-681): for a new project the
+// one dispatch block of the former OB-9, OB-12 and OB-13, an unsupported node
+// package manager, is S1's; a declared tool that cannot be resolved is still
+// reported by OB-9; there is no OB-12 or OB-13 item.
+func TestOnboardAdmissionS1AndToolchainGate(t *testing.T) {
+	hub := newWorkflowHub(t)
+	hub.set("secrets.yml", scanWorkflow)
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := scriptedConfig(shortHome(t), seedRemoteFiles(t, shortHome(t), map[string]string{
+		"package.json": `{"packageManager": "deno@2.0.0"}`, "package-lock.json": "{}", "tsconfig.json": "{}\n", "a.ts": "export {}\n",
+		"mise.toml": "[tools]\nnode = \"99.99\"\n",
+	}), hub.srv.URL)
+	cfg.Profiles = profiles
+	cfg.Toolchain = missingToolchain{}
+	a := composeApp(t, cfg)
+	report, err := a.OnboardCommand(context.Background(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{"S1", "deno", "OB-9", "node 99.99 is not installed"} {
+		if !strings.Contains(report, s) {
+			t.Errorf("report lacks %q:\n%s", s, report)
+		}
+	}
+	if strings.Contains(report, "OB-12") || strings.Contains(report, "OB-13") {
+		t.Errorf("OB-12 and OB-13 are removed:\n%s", report)
+	}
+	if a.Onboard.Served("p") || !slices.Contains(failedIDs(a), "S1") {
+		t.Errorf("a new project S1 refuses must not be served: %v", failedIDs(a))
+	}
+}
+
+type missingToolchain struct{}
+
+func (missingToolchain) Toolchain(context.Context, string) (launch.Toolchain, error) {
+	return launch.Toolchain{}, errors.New("node 99.99 is not installed")
 }
