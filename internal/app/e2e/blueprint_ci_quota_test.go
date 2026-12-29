@@ -119,7 +119,7 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 	if len(told) != 1 {
 		t.Fatalf("owner notices %q, want one for the whole project", told)
 	}
-	for _, want := range []string{"免费额度", "每月重置后", "自动继续"} {
+	for _, want := range []string{"GitHub 没有分配机器", "很可能是免费额度用完或账单问题", "代码没有问题的迹象", "自动重试", "Billing", "foreman continue R-m"} {
 		if !strings.Contains(told[0], want) {
 			t.Errorf("notice lacks %q:\n%s", want, told[0])
 		}
@@ -276,5 +276,89 @@ func TestBlueprintCiQuotaBaseIsNoExcuse(t *testing.T) {
 	}
 	if r, why := BpField(t, a, "$.repair_rounds"), BpField(t, a, "$.reason"); r != "1" || why == "base_red" {
 		t.Fatalf("repair rounds %q reason %q, want a repair round", r, why)
+	}
+}
+
+// test:blueprint-ci-quota-without-annotations (D-684): the token reads neither
+// check runs nor annotations (403), as on the private repository of the sample:
+// the shape of the refused job makes the requirement wait, with no coder. The
+// same shape on a public repository or a self-hosted runner, and a job that ran
+// a step, are code failures.
+func TestBlueprintCiQuotaWithoutAnnotations(t *testing.T) {
+	t.Parallel()
+	refused := CiOutcome{Conclusion: "failure", NoSteps: true}
+	for name, c := range map[string]struct {
+		out    CiOutcome
+		public bool
+		waits  bool
+	}{
+		"refused":           {out: refused, waits: true},
+		"public repository": {out: refused, public: true},
+		"self-hosted label": {out: CiOutcome{Conclusion: "failure", NoSteps: true, Labels: []string{"self-hosted"}}},
+		"a step ran":        {out: CiOutcome{Conclusion: "failure", Log: "--- FAIL: TestSum\n"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			q := NewScriptQueue(t)
+			q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+			q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+			_, a, clk, gh := FlowWorldGh(t, q)
+			gh.Set(func() {
+				gh.NoChecks, gh.Public, gh.Now = true, c.public, clk.Now
+				gh.Plan = func(string, int) CiOutcome { return c.out }
+			})
+			SubmitUnflowed(t, a)
+			for i := 0; i < 600 && BpField(t, a, "$.repair_rounds") != "1" && BpField(t, a, "$.reason") != "ci_quota"; i++ {
+				ciTick(t, a, clk, 5*time.Second)
+			}
+			rounds, why := BpField(t, a, "$.repair_rounds"), BpField(t, a, "$.reason")
+			if !c.waits {
+				if rounds != "1" || why == "ci_quota" {
+					t.Fatalf("repair rounds %q reason %q, want a repair round", rounds, why)
+				}
+				return
+			}
+			if why != "ci_quota" || (rounds != "" && rounds != "0") {
+				t.Fatalf("repair rounds %q reason %q, want the quota wait", rounds, why)
+			}
+			if n := count(t, a, `SELECT COUNT(*) FROM runs WHERE role = 'coder'`); n != 1 {
+				t.Errorf("coder runs %d, want 1", n)
+			}
+		})
+	}
+}
+
+// test:blueprint-ci-quota-after-old-repair (D-684): a requirement an older
+// release already sent to the coder for a refused job ends in the quota wait
+// after the coder pushes, without another repair round.
+func TestBlueprintCiQuotaAfterOldRepair(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	repair := CoderCommits("repair CI", map[string]string{"notes.txt": "ci\n"})
+	repair.NeedFresh = true
+	q.Push(api.RoleCoder, repair)
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	_, a, clk, gh := FlowWorldGh(t, q)
+	first := "" // the head the old release judged as a code failure
+	gh.Set(func() {
+		gh.NoChecks, gh.Now = true, clk.Now
+		gh.Plan = func(head string, _ int) CiOutcome {
+			if first == "" || head == first {
+				first = head
+				return CiOutcome{Conclusion: "failure", Log: "--- FAIL: TestSum\n"}
+			}
+			return CiOutcome{Conclusion: "failure", NoSteps: true}
+		}
+	})
+	SubmitUnflowed(t, a)
+	for i := 0; i < 900 && BpField(t, a, "$.reason") != "ci_quota"; i++ {
+		ciTick(t, a, clk, 5*time.Second)
+	}
+	if why, r := BpField(t, a, "$.reason"), BpField(t, a, "$.repair_rounds"); why != "ci_quota" || r != "1" {
+		t.Fatalf("reason %q repair rounds %q, want the quota wait with the one round already used", why, r)
+	}
+	if n := count(t, a, `SELECT COUNT(*) FROM runs WHERE role = 'coder'`); n != 2 {
+		t.Errorf("coder runs %d, want the old repair only", n)
 	}
 }

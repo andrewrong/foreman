@@ -71,3 +71,32 @@ func TestStatusBlueprintStuckError(t *testing.T) {
 		t.Fatalf("requirements %+v, want the stuck error and count", st.Requirements)
 	}
 }
+
+// TestStatusBlueprintCiQuotaSince (D-684): a requirement waiting for the CI
+// quota says since when: the first notice of the outage of its project.
+func TestStatusBlueprintCiQuotaSince(t *testing.T) {
+	db := newWork(t)
+	for _, id := range []string{"R-optdesk-1", "R-optdesk-2"} {
+		r := model.Requirement{ID: id, Kind: model.KindFeature, Source: model.SourceOwner, Priority: "P1", SpecVersion: 1,
+			Spec: model.Spec{Title: "q"}, Branch: "foreman/" + id, Hold: model.HoldNone, Status: model.StatusSubmitted, Size: "m", Flow: model.FlowBlueprint}
+		if err := state.InsertRequirement(context.Background(), db, r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(t, db, `UPDATE requirements SET bp = json_object('state', 'waiting', 'reason', 'ci_quota') WHERE id = 'R-optdesk-1'`)
+	exec(t, db, `INSERT INTO notify_queue (kind, subject, message, created_at) VALUES
+		('outcome_ci_quota', 'optdesk/ended', 'm', '2026-11-01T00:00:00.000000000Z'),
+		('outcome_ci_quota', 'optdesk', 'm', '2026-12-29T02:16:00.000000000Z'),
+		('outcome_ci_quota', 'optdesk', 'm', '2026-12-30T02:20:00.000000000Z'),
+		('outcome_ci_quota', 'other', 'm', '2026-12-01T00:00:00.000000000Z')`)
+	st, err := Collect(context.Background(), db, time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC), time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := time.Date(2026, 12, 29, 2, 16, 0, 0, time.UTC)
+	for _, r := range st.Requirements {
+		if got := r.CIQuotaSince; (r.ID == "R-optdesk-1" && !got.Equal(want)) || (r.ID == "R-optdesk-2" && !got.IsZero()) {
+			t.Errorf("%s since %v", r.ID, got)
+		}
+	}
+}

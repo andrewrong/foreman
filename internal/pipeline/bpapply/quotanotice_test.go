@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 )
@@ -38,12 +39,26 @@ func TestCiQuotaNoticeOncePerProject(t *testing.T) {
 	}
 	var msg string
 	e.scan(`SELECT message FROM notify_queue WHERE subject = 'optdesk'`, &msg)
-	if !strings.Contains(msg, "免费额度用完") || !strings.Contains(msg, "每月重置后自动继续") {
-		t.Errorf("notice:\n%s", msg)
+	for _, want := range []string{"很可能是免费额度用完或账单问题", "foreman continue R-optdesk-1"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("notice lacks %q:\n%s", want, msg)
+		}
+	}
+	// while still waiting the notice repeats once a day, not before
+	e.clk.Advance(23 * time.Hour)
+	apply("R-optdesk-2", quota)
+	if n := told("optdesk"); n != 1 {
+		t.Errorf("notices %d within 24h, want 1", n)
+	}
+	e.clk.Advance(2 * time.Hour)
+	apply("R-optdesk-1", quota)
+	apply("R-optdesk-2", quota)
+	if n := told("optdesk"); n != 2 {
+		t.Errorf("notices %d after 25h, want 2", n)
 	}
 	apply("R-optdesk-1", blueprint.Event{Name: "ci_pass"})
 	apply("R-optdesk-2", quota)
-	if n := told("optdesk"); n != 2 {
-		t.Errorf("notices %d after a new outage, want 2", n)
+	if n := told("optdesk"); n != 3 {
+		t.Errorf("notices %d after a new outage, want 3", n)
 	}
 }

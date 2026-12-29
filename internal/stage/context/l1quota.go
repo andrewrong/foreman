@@ -27,14 +27,16 @@ const (
 	quotaSpacing = 16 * time.Hour
 )
 
-// quotaBlocked: there are failed jobs and GitHub refused every one for billing.
-func quotaBlocked(ctx context.Context, env L1Env, call ops.Call, failed []ops.CheckRun) (bool, error) {
-	for _, c := range failed {
-		if blocked, err := env.Ops.QuotaBlocked(ctx, call, env.Repo, c.ID); err != nil || !blocked {
-			return false, err
-		}
+// quotaBlocked: there are failed jobs on sha and GitHub refused them for billing.
+func quotaBlocked(ctx context.Context, env L1Env, call ops.Call, sha string, failed []ops.CheckRun) (bool, error) {
+	if len(failed) == 0 {
+		return false, nil
 	}
-	return len(failed) > 0, nil
+	ids := make([]int64, len(failed))
+	for i, c := range failed {
+		ids[i] = c.ID
+	}
+	return env.Ops.QuotaBlocked(ctx, call, env.Repo, sha, ids)
 }
 
 // readQuota is a failure that is only the empty quota: the rerun of a later

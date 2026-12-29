@@ -40,6 +40,8 @@ type CiOutcome struct {
 	// Annotation is the message of its check run annotation.
 	NoSteps    bool
 	Annotation string
+	// Labels are the job's runs-on labels; nil is ubuntu-latest.
+	Labels []string
 }
 
 // CiHead is the fake CI's memory of one head sha. phase: -1 the failed jobs
@@ -47,6 +49,8 @@ type CiOutcome struct {
 // queued again), 0 not started reading, 1 finished.
 type CiHead struct {
 	Attempt, Phase int
+	// Run is the id of the head's workflow run.
+	Run int64
 	// Fixed: a head whose runs are long finished (the default branch's): it reads
 	// complete at once and no rerun touches it.
 	Fixed bool
@@ -86,6 +90,10 @@ type FakeGitHub struct {
 	Now       func() time.Time
 	HideTimes bool
 	RerunLag  int
+	// NoChecks is a token without the Checks permission on a private repository
+	// (or a public one when Public): check runs and annotations answer 403, and
+	// the checks are read from the jobs.
+	NoChecks, Public bool
 	// RerunStatus, when set, is the HTTP status every rerun is refused with.
 	RerunStatus int
 	// NoRuns lists no check run and no workflow run for any head: the CI never started.
@@ -142,7 +150,7 @@ func (f *FakeGitHub) Outcome(head string, attempt int) CiOutcome {
 func (f *FakeGitHub) Head(sha string) *CiHead {
 	h := f.Heads[sha]
 	if h == nil {
-		h = &CiHead{}
+		h = &CiHead{Run: int64(41 + len(f.Heads))}
 		f.Heads[sha] = h
 	}
 	return h
@@ -278,6 +286,9 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pr := f.prOf(num)
 	if pr == nil && num != 7 {
 		http.NotFound(w, r)
+		return
+	}
+	if f.answerNoChecks(w, r.Method, path) {
 		return
 	}
 	switch r.Method + " " + path {
@@ -444,16 +455,13 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 		http.NotFound(w, r)
 	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/actions/jobs/"):
 		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, base+"/actions/jobs/"), 10, 64)
-		job, ok := f.Jobs[id]
-		if !ok {
+		if _, ok := f.Jobs[id]; !ok {
 			http.NotFound(w, r)
 			return
 		}
-		steps := []map[string]any{{"name": "Run make", "status": "completed", "conclusion": job.Conclusion}}
-		if job.NoSteps {
-			steps = []map[string]any{}
-		}
-		out(map[string]any{"id": id, "status": "completed", "conclusion": job.Conclusion, "steps": steps})
+		out(f.job(id))
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/actions/runs/") && strings.HasSuffix(r.URL.Path, "/jobs"):
+		f.listJobs(r.URL.Path, base, out)
 	case strings.HasPrefix(r.URL.Path, base+"/check-runs/") && strings.HasSuffix(r.URL.Path, "/annotations"):
 		id, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, base+"/check-runs/"), "/annotations"), 10, 64)
 		list := []map[string]any{}

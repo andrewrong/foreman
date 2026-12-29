@@ -76,7 +76,7 @@ func Render(st server.Status, loc *time.Location) string {
 		return b.String()
 	}
 
-	projectSections(&b, st)
+	projectSections(&b, st, loc)
 	resourceSection(&b, st, loc)
 
 	if len(st.Rejections) > 0 {
@@ -128,7 +128,7 @@ func daemonLine(st server.Status) string {
 	}
 }
 
-func stepText(r server.Req) string {
+func stepText(r server.Req, loc *time.Location) string {
 	s := "no step"
 	if r.Step != "" {
 		s = fmt.Sprintf("step %s %s/%s", r.Step, r.State, r.Stage)
@@ -137,7 +137,11 @@ func stepText(r server.Req) string {
 		}
 	}
 	if r.BPReason == "ci_quota" {
-		s += "  等待：GitHub Actions 免费额度用完（每月重置后自动继续）"
+		since := ""
+		if !r.CIQuotaSince.IsZero() {
+			since = "自 " + r.CIQuotaSince.In(loc).Format("01-02 15:04") + " 起，"
+		}
+		s += "  等待：很可能是 Actions 免费额度用完或账单问题（" + since + "会自动重试；马上重试：foreman continue " + r.ID + "）"
 	}
 	if r.Hold != "" && r.Hold != "none" {
 		s += "  hold=" + r.Hold

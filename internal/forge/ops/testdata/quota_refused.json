@@ -1,0 +1,162 @@
+{
+ "runs": {
+  "total_count": 4,
+  "workflow_runs": [
+   {
+    "id": 501,
+    "name": "shots",
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "h1",
+    "run_attempt": 1,
+    "run_started_at": "2026-12-29T02:15:58Z",
+    "updated_at": "2026-12-29T02:16:07Z"
+   },
+   {
+    "id": 502,
+    "name": "checks",
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "h1",
+    "run_attempt": 1,
+    "run_started_at": "2026-12-29T02:15:58Z",
+    "updated_at": "2026-12-29T02:16:07Z"
+   },
+   {
+    "id": 503,
+    "name": "ci",
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "h1",
+    "run_attempt": 1,
+    "run_started_at": "2026-12-29T02:15:58Z",
+    "updated_at": "2026-12-29T02:16:07Z"
+   },
+   {
+    "id": 504,
+    "name": "hygiene",
+    "status": "completed",
+    "conclusion": "failure",
+    "head_sha": "h1",
+    "run_attempt": 1,
+    "run_started_at": "2026-12-29T02:15:58Z",
+    "updated_at": "2026-12-29T02:16:07Z"
+   }
+  ]
+ },
+ "jobs": {
+  "501": [
+   {
+    "id": 9001,
+    "run_id": 501,
+    "name": "shots",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:06Z"
+   }
+  ],
+  "502": [
+   {
+    "id": 9002,
+    "run_id": 502,
+    "name": "test",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:07Z"
+   }
+  ],
+  "503": [
+   {
+    "id": 9003,
+    "run_id": 503,
+    "name": "unit",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:07Z"
+   },
+   {
+    "id": 9004,
+    "run_id": 503,
+    "name": "db",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:05Z"
+   },
+   {
+    "id": 9005,
+    "run_id": 503,
+    "name": "lint",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:05Z"
+   }
+  ],
+  "504": [
+   {
+    "id": 9006,
+    "run_id": 504,
+    "name": "env",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:06Z"
+   },
+   {
+    "id": 9007,
+    "run_id": 504,
+    "name": "secrets",
+    "status": "completed",
+    "conclusion": "failure",
+    "steps": [],
+    "runner_id": 0,
+    "runner_name": "",
+    "labels": [
+     "ubuntu-latest"
+    ],
+    "started_at": "2026-12-29T02:15:58Z",
+    "completed_at": "2026-12-29T02:16:06Z"
+   }
+  ]
+ }
+}

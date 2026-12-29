@@ -17,11 +17,14 @@ func (f *FakeGitHub) WorkflowRuns(head string) []fakeRun {
 	if f.NoRuns {
 		return []fakeRun{}
 	}
+	if f.NoChecks { // no check-runs read creates the head
+		f.Head(head)
+	}
 	h, ok := f.Heads[head]
 	if !ok {
 		return []fakeRun{}
 	}
-	run := fakeRun{Run: ops.Run{ID: 41, Name: "ci", Status: "in_progress", HeadSHA: head, RunAttempt: h.Attempt + 1}}
+	run := fakeRun{Run: ops.Run{ID: h.Run, Name: "ci", Status: "in_progress", HeadSHA: head, RunAttempt: h.Attempt + 1}}
 	switch {
 	case h.lag > 0: // the rerun is accepted, the listing is not updated yet
 		h.lag--

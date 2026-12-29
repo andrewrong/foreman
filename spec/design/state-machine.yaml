@@ -207,7 +207,7 @@ blueprint:
     turns:    [below_ceiling, at_ceiling]  # coder 累计回合对当前上限（100，每次 owner 继续 +100）
     counter:  [below, at_cap]           # 其余计数（bad_result、infra、silent、access_requests、ci_extensions、merge_waits、base_moves、env_blocks、ci_extra_round、ci_never、base_red_waits）
     reason:   [deps, quota, infra, access, base_red, ci_quota]   # waiting 的原因（base_red：D-449；ci_quota：D-684）
-    source:   [own, base, quota]        # ci_fail：quota = 失败的 job 全部因 GitHub Actions 额度或消费上限没有启动（D-684，优先于 base）；否则失败的检查是否同样在默认分支上是红的（D-449，base = 每个失败的检查在默认分支最近一次 push run 上也失败）
+    source:   [own, base, quota]        # ci_fail：quota = 失败的 job 全部因 GitHub Actions 额度或消费上限没有启动（annotation 读不到时按形状推断，见 D-684 ①）（D-684，优先于 base）；否则失败的检查是否同样在默认分支上是红的（D-449，base = 每个失败的检查在默认分支最近一次 push run 上也失败）
     amount:   [raises, not_raises]      # owner_raise_cost 给的新上限是否高于当前累计费用
     granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
     plan:     [pending, done]           # 仅 B08 用：test_planning 阶段已于 D-282 取消，plan=pending 是取消前交接的旧需求；其余按 done
@@ -311,7 +311,7 @@ blueprint:
     - { id: B108, from: [ci_wait, merging], event: ci_fail, guard: { source: own, rounds: at_cap, repeat: new, counter: at_cap }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-304：额外一轮已用过，或 owner 继续之后（D-223 ④，Decide 把 post_handoff 当作 at_cap）：交接" }
     - { id: B114, from: [ci_wait, merging], event: ci_fail, guard: { source: base, counter: below }, to: waiting, effects: ["reset:ci_extensions", "inc:base_red_waits", "set:reason=base_red", "set:resume_stage=ci_wait"], note: "D-449：失败的检查在默认分支上同样是红的（事件带 base_red，L1 读取时判定）不是 coder 的错：不占 repair_rounds 与 ci_extra_round、不写 finding、不记失败签名，coder 什么也收不到；等 15m（B116）回到 ci_wait 重读，此时默认分支已绿则重跑失败的 job（至多一次），仍红则再等" }
     - { id: B115, from: [ci_wait, merging], event: ci_fail, guard: { source: base, counter: at_cap }, to: handed_off, effects: [notify_handoff], note: "D-449：默认分支红了 16 次 15m（约 4h）仍未恢复：交接给 owner（base-red 通知与修复需求照旧在 D-371）" }
-    - { id: B118, from: [ci_wait, merging], event: ci_fail, guard: { source: quota }, to: waiting, effects: ["reset:ci_extensions", "set:reason=ci_quota", "set:resume_stage=ci_wait", notify_ci_quota], note: "D-684：额度用完不是 coder 的错：不起 coder、不占任何计数、不交接；通知按项目与一次中断只发一次" }
+    - { id: B118, from: [ci_wait, merging], event: ci_fail, guard: { source: quota }, to: waiting, effects: ["reset:ci_extensions", "set:reason=ci_quota", "set:resume_stage=ci_wait", notify_ci_quota], note: "D-684：额度用完不是 coder 的错：不起 coder、不占任何计数、不交接；通知按项目发，等待期间最多每 24h 一次" }
     - { id: B64, from: [ci_wait], event: ci_progress, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_extensions"] }
     - { id: B65, from: [ci_wait], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [notify_handoff] }
     - { id: B109, from: [ci_wait], event: deadline_passed, guard: { counter: below },  to: ci_wait,    effects: [extend_deadline, "inc:ci_never"], note: "D-362 1：ci_wait 到期时 GitHub 没有该 head 的任何 check run（CI 没启动）；forge 没有启动 CI 的操作，无可重触发，再等一个 35m（CI 可能晚启动）" }

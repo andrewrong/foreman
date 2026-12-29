@@ -164,7 +164,7 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 	}
 	failed := failedRuns(r.Checks)
 	// Before the base_red judgement: an empty quota fails the default branch too.
-	if quota, err := quotaBlocked(ctx, env, r.Call, failed); err != nil {
+	if quota, err := quotaBlocked(ctx, env, r.Call, r.Head, failed); err != nil {
 		return L1Result{}, err
 	} else if quota {
 		return readQuota(ctx, env, r)
@@ -345,17 +345,11 @@ func baseFailures(ctx context.Context, env L1Env, r L1Request) ([]string, error)
 	if err != nil {
 		return nil, err
 	}
-	var names []string
-	for _, c := range failedRuns(checks) { // D-684: a job GitHub refused to start proves nothing about the base
-		blocked, err := env.Ops.QuotaBlocked(ctx, r.Call, env.Repo, c.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !blocked {
-			names = append(names, c.Name)
-		}
+	// D-684: jobs GitHub refused to start prove nothing about the base.
+	if quota, err := quotaBlocked(ctx, env, r.Call, r.BaseRun.HeadSHA, failedRuns(checks)); err != nil || quota {
+		return nil, err
 	}
-	return names, nil
+	return failedChecks(checks), nil
 }
 
 // L1Env is what reading L1 needs: the forge operations and the repository.
