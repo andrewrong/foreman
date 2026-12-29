@@ -109,12 +109,11 @@ func s1Result(f LangFacts) ObResult {
 	if len(f.Det.RootsOf("typescript")) > 0 && len(f.BadPM) > 0 {
 		why, hint := "不支持的包管理器："+strings.Join(f.BadPM, "、"), "只支持 npm、pnpm、yarn、bun：换用其一并提交对应 lockfile，去掉 deno.lock 与 packageManager 里的其它取值"
 		bad, hints = append(bad, why), append(hints, hint)
-		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint, Owner: true}) // the choice of package manager is the owner's
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint}) // the choice of package manager is the owner's
 	}
 	if len(f.NoLock) > 0 {
 		why, hint := strings.Join(f.NoLock, "；"), "提交 lockfile，沙箱不联网，没有 lockfile 无法离线安装依赖"
 		bad, hints = append(bad, why), append(hints, hint)
-		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint})
 	}
 	if tools := missingTools(f); !f.HasMise || len(tools) > 0 {
 		why, hint := "仓库根目录没有 mise.toml", "在根目录 mise.toml 的 [tools] 声明各语言所需工具（含 pnpm 或 bun，若使用）"
@@ -122,7 +121,6 @@ func s1Result(f LangFacts) ObResult {
 			why = "mise.toml 未声明：" + strings.Join(tools, "；")
 		}
 		bad, hints = append(bad, why), append(hints, hint)
-		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S1", Reason: why, Hint: hint})
 	}
 	if len(bad) == 0 {
 		r.Detail = "离线构建与测试：lockfile、包管理器与 mise.toml 都满足：" + strings.Join(langs, "、")

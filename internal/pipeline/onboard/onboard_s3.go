@@ -97,7 +97,7 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 		warns = append(warns, "无法读取或解析 CI workflow 文件，CI 覆盖未检查："+trunc(err.Error(), 200))
 	case gaps > 0:
 		fails = append(fails, "CI 覆盖有缺口（OB-19）："+detail)
-		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "CI 覆盖有缺口：" + detail, Hint: "在项目配置的 [[ci]] 补 l0、same_as 或带期限的 waive", Owner: true})
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "CI 覆盖有缺口：" + detail, Hint: "在项目配置的 [[ci]] 补 l0、same_as 或带期限的 waive"})
 	}
 	if t.Workflows != nil {
 		switch files, err := t.Workflows(ctx); {
@@ -105,7 +105,6 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 			warns = append(warns, "无法读取 .github/workflows，PR 触发未检查："+trunc(err.Error(), 200))
 		case !prTriggered(files):
 			fails = append(fails, "没有在 PR 上触发的 CI workflow（OB-14）")
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "没有在 pull_request 上触发的 CI workflow", Hint: "让 CI workflow 在 pull_request 上运行"})
 		}
 	}
 	switch {
@@ -127,7 +126,7 @@ func s6Result(t ObTarget) ObResult {
 	if t.SessionEmail != "" && !strings.Contains(t.SessionEmail, "noreply") {
 		why, hint := "会话 git 身份不是 noreply 地址", "把会话的 git 邮箱换成 GitHub noreply 地址"
 		r.Status, r.Detail = ObWarn, why+"（只警告）"
-		r.Findings = []model.AdmissionFinding{{Std: "S6", Reason: why, Hint: hint, Owner: true}}
+		r.Findings = []model.AdmissionFinding{{Std: "S6", Reason: why, Hint: hint}}
 	}
 	return r
 }
@@ -140,15 +139,6 @@ func ownerKey(fs []model.AdmissionFinding) string {
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "\n")
-}
-
-func ownerFindings(fs []model.AdmissionFinding) (owner []model.AdmissionFinding) {
-	for _, f := range fs {
-		if f.Owner {
-			owner = append(owner, f)
-		}
-	}
-	return owner
 }
 
 // toldKey is the meta key of the owner-finding set last handed to the
@@ -192,18 +182,17 @@ func (o *Onboarding) remember(ctx context.Context, project, key string) {
 	}
 }
 
-// dispatch leaves the findings marked Owner, once per distinct set, for the
-// development window: they do not need the owner's decision (D-414).
+// dispatch leaves the findings, once per distinct set, for the development
+// window: they do not need the owner's decision (D-414).
 func (o *Onboarding) dispatch(ctx context.Context, t ObTarget, st *obState) {
-	owner := ownerFindings(st.findings)
-	key := ownerKey(owner)
+	key := ownerKey(st.findings)
 	if o.wasTold(ctx, t.Project, key) {
 		return
 	}
 	if key != "" && t.NotifyMain != nil {
 		var b strings.Builder
 		fmt.Fprintf(&b, "项目 %s 的接入标准有需要配置、凭据或仓库设置才能解决的事项（owner 没有被推送，不用等他）：\n", t.Project)
-		for _, f := range owner {
+		for _, f := range st.findings {
 			fmt.Fprintf(&b, "- %s %s（%s）\n", f.Std, f.Reason, f.Hint)
 		}
 		b.WriteString("请处理或转给能处理的窗口；处理完 foreman note done 本条。")

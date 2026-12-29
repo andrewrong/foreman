@@ -95,7 +95,7 @@ type obState struct {
 	// refuse is why intake is closed once deadline has passed: the failed
 	// required admission item of an onboarded project (D-323 3); "" when none.
 	refuse, deadline string
-	findings         []model.AdmissionFinding // every admission finding of the check, owner ones too
+	findings         []model.AdmissionFinding // the admission findings the development window is told
 	results          []ObResult
 	baseline         *privguard.Baseline
 	at               time.Time
@@ -373,9 +373,7 @@ func (o *Onboarding) Lines() []string {
 			}
 		}
 		for _, f := range st.findings {
-			if f.Owner {
-				out = append(out, fmt.Sprintf("%s：%s 需 owner 处理：%s（%s）", n, f.Std, f.Reason, f.Hint))
-			}
+			out = append(out, fmt.Sprintf("%s：%s 需 owner 处理：%s（%s）", n, f.Std, f.Reason, f.Hint))
 		}
 	}
 	return out
