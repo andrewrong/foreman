@@ -174,6 +174,8 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）\n你要做的：回答 Telegram 里那条带按钮的询问（点一个按钮即可）", now)
 	case "create_owner_ask":
 		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+	case "force_ci_rerun":
+		return forceQuotaRerun(ctx, tx, reqID)
 	case "notify_ci_quota":
 		return queueQuotaNotice(ctx, tx, reqID, now)
 	case "add_findings:check":

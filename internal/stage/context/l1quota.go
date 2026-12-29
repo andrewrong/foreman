@@ -41,6 +41,7 @@ func quotaBlocked(ctx context.Context, env L1Env, call ops.Call, failed []ops.Ch
 // look, or the l1_fail that makes the requirement wait.
 func readQuota(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	at := r.QuotaRerunAt
+	forced := !at.IsZero() && at.Unix() == 0 // the owner's continue: rerun now
 	if !at.IsZero() && r.Now.Sub(at) < rerunShowsWithin && endedBefore(r.Runs, at) {
 		return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil // the old attempt is still listed
 	}
@@ -50,7 +51,8 @@ func readQuota(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 			every = quotaSpacing
 		}
 	}
-	if !r.Now.IsZero() && r.Now.Sub(at) >= every && endedBefore(r.Runs, r.Now.Add(-quotaLook+time.Minute)) {
+	due := r.Now.Sub(at) >= every && endedBefore(r.Runs, r.Now.Add(-quotaLook+time.Minute))
+	if !r.Now.IsZero() && (forced || due) {
 		if r.MarkRerun != nil {
 			if err := r.MarkRerun(ctx, QuotaRerunKey(r.Head)); err != nil {
 				return L1Result{}, err

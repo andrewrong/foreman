@@ -44,3 +44,10 @@ func endQuotaOutage(ctx context.Context, tx *sql.Tx, reqID string, ev blueprint.
 		project+"/ended", quotaNotice, project)
 	return err
 }
+
+// forceQuotaRerun dates the head's last quota rerun to the epoch: the next CI
+// read reruns the failed jobs at once (owner's continue, D-684 6).
+func forceQuotaRerun(ctx context.Context, tx *sql.Tx, reqID string) error {
+	_, err := tx.ExecContext(ctx, `UPDATE pull_requests SET l1_reruns = json_set(l1_reruns, '$."' || head_sha || '#quota@at"', 0) WHERE req_id = ?`, reqID)
+	return err
+}

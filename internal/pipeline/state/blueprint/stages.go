@@ -69,6 +69,7 @@ func exceptionRows() []Row {
 		r("B16", "waiting", "access_denied", G{"reason": "access"}, Queued, "inject_denial", "set:next_session=continue"),
 		r("B116", "waiting", "deadline_passed", G{"reason": "base_red"}, "resume_stage"),
 		r("B119", "waiting", "deadline_passed", G{"reason": "ci_quota"}, "resume_stage"),
+		r("B120", "waiting", "owner_continue", G{"reason": "ci_quota"}, CIWait, "force_ci_rerun"),
 		r("B17", "waiting", "deadline_passed", G{"reason": "access"}, HandedOff, "notify_handoff"),
 		r("B25", "coding", "max_turns", G{"turns": "below_ceiling"}, Queued, "add_turns", "set:next_session=continue"),
 		r("B26", "coding", "max_turns", G{"turns": "at_ceiling"}, HoldTurns, "add_turns", "req_hold:owner:turns", "record_resume_stage", "create_owner_ask"),

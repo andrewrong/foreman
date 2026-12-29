@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -33,6 +35,14 @@ func count(t *testing.T, a *app.App, q string) (n int) {
 	return n
 }
 
+// lastAttempt is the newest CI attempt of any head; call it with the fake locked.
+func lastAttempt(gh *FakeGitHub) (n int) {
+	for _, h := range gh.Heads {
+		n = max(n, h.Attempt)
+	}
+	return n
+}
+
 // test:blueprint-ci-quota-waits-and-resumes (D-684): the hosted jobs end as
 // failure without a step and the annotation names billing. No coder, no repair
 // round, no hand-off however long it lasts; one notice for two requirements;
@@ -44,11 +54,11 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 	_, a, clk, gh := FlowWorldGh(t, q)
-	green := false
+	greenAfter := math.MaxInt // attempts after this one start
 	gh.Set(func() {
 		gh.Now = clk.Now
-		gh.Plan = func(string, int) CiOutcome {
-			if green {
+		gh.Plan = func(_ string, attempt int) CiOutcome {
+			if attempt > greenAfter {
 				return CiOutcome{Conclusion: "success"}
 			}
 			return CiOutcome{Conclusion: "failure", NoSteps: true, Annotation: quotaAnnotation}
@@ -115,7 +125,7 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 		}
 	}
 
-	gh.Set(func() { green = true })
+	gh.Set(func() { greenAfter = lastAttempt(gh) })
 	const done = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'done'`
 	for i := 0; i < 6 && count(t, a, done) == 0; i++ {
 		cycle(17 * time.Hour)
@@ -158,5 +168,113 @@ func TestBlueprintCiQuotaOnlyWithAnnotation(t *testing.T) {
 				t.Errorf("%d quota notices for an ordinary failure", n)
 			}
 		})
+	}
+}
+
+// quotaWorld is one requirement whose CI never starts until green is set.
+func quotaWorld(t *testing.T) (*app.App, *clock.Fake, *FakeGitHub, *int) {
+	t.Helper()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	_, a, clk, gh := FlowWorldGh(t, q)
+	greenAfter := new(int)
+	*greenAfter = math.MaxInt
+	gh.Set(func() {
+		gh.Now = clk.Now
+		gh.Plan = func(_ string, attempt int) CiOutcome {
+			if attempt > *greenAfter {
+				return CiOutcome{Conclusion: "success"}
+			}
+			return CiOutcome{Conclusion: "failure", NoSteps: true, Annotation: quotaAnnotation}
+		}
+	})
+	SubmitUnflowed(t, a)
+	for i := 0; i < 600 && BpField(t, a, "$.reason") != "ci_quota"; i++ {
+		ciTick(t, a, clk, 5*time.Second)
+	}
+	if st, why := BpField(t, a, "$.state"), BpField(t, a, "$.reason"); st != "waiting" || why != "ci_quota" {
+		t.Fatalf("state %s reason %s, want waiting ci_quota", st, why)
+	}
+	return a, clk, gh, greenAfter
+}
+
+// test:blueprint-ci-quota-rerun-refused-keeps-waiting (D-684 3): GitHub refuses
+// the rerun: no hand-off, no coder, the requirement goes on waiting.
+func TestBlueprintCiQuotaRerunRefusedKeepsWaiting(t *testing.T) {
+	t.Parallel()
+	a, clk, gh, _ := quotaWorld(t)
+	gh.Set(func() { gh.RerunStatus = 422 })
+	for range 6 {
+		ciTick(t, a, clk, 16*time.Minute)
+		for range 3 {
+			ciTick(t, a, clk, 61*time.Second)
+		}
+	}
+	if gh.Reruns() == 0 {
+		t.Fatal("no rerun was asked for")
+	}
+	if st, why := BpField(t, a, "$.state"), BpField(t, a, "$.reason"); st != "waiting" || why != "ci_quota" {
+		t.Fatalf("state %s reason %s, want waiting ci_quota", st, why)
+	}
+	if n := count(t, a, `SELECT COUNT(*) FROM runs WHERE role = 'coder'`); n != 1 {
+		t.Errorf("coder runs %d, want 1", n)
+	}
+}
+
+// test:blueprint-ci-quota-continue-reruns (D-684 6): `foreman continue` of a
+// requirement waiting for the quota reruns the jobs at once, however long the
+// next rerun would still wait.
+func TestBlueprintCiQuotaContinueReruns(t *testing.T) {
+	t.Parallel()
+	a, clk, gh, greenAfter := quotaWorld(t)
+	for range 8 { // past the four quick reruns: the next one is 16h away
+		ciTick(t, a, clk, 16*time.Minute)
+		for range 6 {
+			ciTick(t, a, clk, 61*time.Second)
+		}
+	}
+	before := gh.Reruns()
+	gh.Set(func() { *greenAfter = lastAttempt(gh) })
+	msg, err := a.Resume(context.Background(), "R-m1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(msg, "重跑 CI") {
+		t.Errorf("reply %q does not say CI is rerun", msg)
+	}
+	for i := 0; i < 30 && BpField(t, a, "$.state") != "done"; i++ {
+		ciTick(t, a, clk, 61*time.Second)
+	}
+	if st := BpField(t, a, "$.state"); st != "done" || gh.Reruns() != before+1 {
+		t.Fatalf("state %s reruns %d (before %d), want done after one more rerun", st, gh.Reruns(), before)
+	}
+}
+
+// test:blueprint-ci-quota-base-is-no-excuse (D-684 4): the default branch failed
+// only for the quota, so a real failure of the same job on the head is the
+// coder's, not a base_red wait.
+func TestBlueprintCiQuotaBaseIsNoExcuse(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	_, a, clk, gh := FlowWorldGh(t, q)
+	gh.Set(func() {
+		gh.Head("base1").Fixed = true
+		gh.BaseRuns = []ops.Run{{ID: 1, Name: "ci", Status: "completed", Conclusion: "failure", Event: "push", HeadBranch: "main", HeadSHA: "base1"}}
+		gh.Plan = func(head string, _ int) CiOutcome {
+			if head == "base1" {
+				return CiOutcome{Conclusion: "failure", NoSteps: true, Annotation: quotaAnnotation}
+			}
+			return CiOutcome{Conclusion: "failure", Log: "--- FAIL: TestSum\n"}
+		}
+	})
+	SubmitUnflowed(t, a)
+	for i := 0; i < 600 && BpField(t, a, "$.repair_rounds") != "1" && BpField(t, a, "$.reason") != "base_red"; i++ {
+		ciTick(t, a, clk, 5*time.Second)
+	}
+	if r, why := BpField(t, a, "$.repair_rounds"), BpField(t, a, "$.reason"); r != "1" || why == "base_red" {
+		t.Fatalf("repair rounds %q reason %q, want a repair round", r, why)
 	}
 }

@@ -262,6 +262,7 @@ blueprint:
     - { id: B16, from: [waiting], event: access_denied,   guard: { reason: access },         to: queued, effects: [inject_denial, "set:next_session=continue"] }
     - { id: B116, from: [waiting], event: deadline_passed, guard: { reason: base_red },       to: resume_stage, sender: sched.wake, note: "D-449：base_red 的等待 15m 到期，回到 ci_wait 重读 L1" }
     - { id: B119, from: [waiting], event: deadline_passed, guard: { reason: ci_quota },       to: resume_stage, sender: sched.wake, note: "D-684：额度等待 15m 到期，回到 ci_wait 重读；仍没启动则按间隔重跑失败的 job" }
+    - { id: B120, from: [waiting], event: owner_continue,  guard: { reason: ci_quota },       to: ci_wait, effects: [force_ci_rerun], note: "D-684：foreman continue 让等额度的需求马上回到 ci_wait 重跑失败的 job，不必等下一次间隔（最长 16h）" }
     - { id: B17, from: [waiting], event: deadline_passed, guard: { reason: access },         to: handed_off, effects: [notify_handoff], note: "访问申请 10m 没有结果", sender: sched.wake }
     # ---- coding：coder 会话 ----
     - { id: B20, from: [coding], event: coder_ok, to: checking, effects: [record_waiver_if_any, "start_check"], note: "result ok 已通过 result check（L0 通过，或 l0_waiver 有效，D-223 ②）" }

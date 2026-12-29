@@ -121,7 +121,10 @@ tests:
 - {"name":"test:blueprint-ci-never-started-count-resets-with-the-verdict","covers":["D-362"]}
 - {"name":"test:blueprint-ci-never-started-hands-off","covers":["D-362"]}
 - {"name":"test:blueprint-ci-never-started-waits-once-then-hands-off","covers":["D-362"]}
+- {"name":"test:blueprint-ci-quota-base-is-no-excuse","covers":["D-684"]}
+- {"name":"test:blueprint-ci-quota-continue-reruns","covers":["D-684"]}
 - {"name":"test:blueprint-ci-quota-only-with-annotation","covers":["D-684"]}
+- {"name":"test:blueprint-ci-quota-rerun-refused-keeps-waiting","covers":["D-684"]}
 - {"name":"test:blueprint-ci-quota-waits-and-resumes","covers":["D-684"]}
 - {"name":"test:blueprint-ci-repair-moves-pr-head","covers":["D-293"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
@@ -674,6 +677,7 @@ tests:
 - {"name":"test:e2e-ci-stale-handed-off-retry-reruns","covers":["D-646"]}
 - {"name":"test:e2e-ci-stale-rerun-fails-hands-off","covers":["D-646"]}
 - {"name":"test:e2e-merging-ci-fail-reaches-coder","covers":["D-446"]}
+- {"name":"test:e2e-merging-ci-quota-waits","covers":["D-684"]}
 - {"name":"test:e2e-repair-fresh-session","covers":["D-301"]}
 - {"name":"test:e2e-retry-session-holds-merged-main","covers":["D-413"]}
 - {"name":"test:e2e-spec-conflict-over-merged-prerequisite-resumes","covers":["D-512"]}

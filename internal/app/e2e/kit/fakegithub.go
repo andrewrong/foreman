@@ -86,6 +86,8 @@ type FakeGitHub struct {
 	Now       func() time.Time
 	HideTimes bool
 	RerunLag  int
+	// RerunStatus, when set, is the HTTP status every rerun is refused with.
+	RerunStatus int
 	// NoRuns lists no check run and no workflow run for any head: the CI never started.
 	NoRuns bool
 	// limited answers the PR list with a primary rate limit (reset one hour
@@ -158,8 +160,11 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 	}
 	if h.Fixed {
 		out := f.Outcome(head, 0)
-		run.Status, run.Conclusion = "completed", out.Conclusion
-		f.Logs[run.ID] = out.Log
+		run.ID, run.Status, run.Conclusion = 900, "completed", out.Conclusion
+		f.Jobs[run.ID] = out
+		if !out.NoSteps {
+			f.Logs[run.ID] = out.Log
+		}
 		return []ops.CheckRun{run}
 	}
 	switch h.Phase {
@@ -464,6 +469,11 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 		}
 		http.NotFound(w, r)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/actions/runs/") && strings.HasSuffix(r.URL.Path, "/rerun-failed-jobs"):
+		if f.RerunStatus != 0 {
+			w.WriteHeader(f.RerunStatus)
+			_, _ = w.Write([]byte(`{"message":"This workflow run cannot be retried"}`))
+			return
+		}
 		for _, h := range f.Heads {
 			if h.Phase == 1 && !h.Fixed { // the failed jobs start again; the old check run lingers
 				h.Attempt++
