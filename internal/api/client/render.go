@@ -136,6 +136,9 @@ func stepText(r server.Req) string {
 			s += " (" + r.Reason + ")"
 		}
 	}
+	if r.BPReason == "ci_quota" {
+		s += "  等待：GitHub Actions 免费额度用完（每月重置后自动继续）"
+	}
 	if r.Hold != "" && r.Hold != "none" {
 		s += "  hold=" + r.Hold
 	}

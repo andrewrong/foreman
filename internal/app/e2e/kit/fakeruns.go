@@ -21,7 +21,7 @@ func (f *FakeGitHub) WorkflowRuns(head string) []fakeRun {
 	if !ok {
 		return []fakeRun{}
 	}
-	run := fakeRun{Run: ops.Run{ID: 41, Name: "ci", Status: "in_progress", HeadSHA: head}}
+	run := fakeRun{Run: ops.Run{ID: 41, Name: "ci", Status: "in_progress", HeadSHA: head, RunAttempt: h.Attempt + 1}}
 	switch {
 	case h.lag > 0: // the rerun is accepted, the listing is not updated yet
 		h.lag--

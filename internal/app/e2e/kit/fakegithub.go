@@ -36,6 +36,10 @@ type CiOutcome struct {
 	// timed_out, startup_failure, neutral, skipped, action_required, stale, or one it adds later.
 	Conclusion string
 	Log        string // job log text served by OP-10
+	// NoSteps: the job executed no step and has no log (GitHub never started it);
+	// Annotation is the message of its check run annotation.
+	NoSteps    bool
+	Annotation string
 }
 
 // CiHead is the fake CI's memory of one head sha. phase: -1 the failed jobs
@@ -117,6 +121,7 @@ type FakeGitHub struct {
 	Others  map[int]*ops.PR // pull requests of other branches (#8, ...)
 	Heads   map[string]*CiHead
 	Logs    map[int64]string
+	Jobs    map[int64]CiOutcome // job id -> how its attempt ended
 	Created []CreatedPR
 	// DeletedBranches are the remote branches deleted (DELETE git/refs/heads/<branch>).
 	DeletedBranches []string
@@ -167,7 +172,10 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 	default:
 		out := f.Outcome(head, h.Attempt)
 		run.Status, run.Conclusion = "completed", out.Conclusion
-		f.Logs[run.ID] = out.Log
+		f.Jobs[run.ID] = out
+		if !out.NoSteps {
+			f.Logs[run.ID] = out.Log
+		}
 	}
 	return []ops.CheckRun{run}
 }
@@ -429,6 +437,25 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 			return
 		}
 		http.NotFound(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/actions/jobs/"):
+		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, base+"/actions/jobs/"), 10, 64)
+		job, ok := f.Jobs[id]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		steps := []map[string]any{{"name": "Run make", "status": "completed", "conclusion": job.Conclusion}}
+		if job.NoSteps {
+			steps = []map[string]any{}
+		}
+		out(map[string]any{"id": id, "status": "completed", "conclusion": job.Conclusion, "steps": steps})
+	case strings.HasPrefix(r.URL.Path, base+"/check-runs/") && strings.HasSuffix(r.URL.Path, "/annotations"):
+		id, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, base+"/check-runs/"), "/annotations"), 10, 64)
+		list := []map[string]any{}
+		if a := f.Jobs[id].Annotation; a != "" {
+			list = append(list, map[string]any{"annotation_level": "failure", "message": a})
+		}
+		out(list)
 	case strings.HasPrefix(r.URL.Path, "/blob-logs/"):
 		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/blob-logs/"), 10, 64)
 		if text, ok := f.Logs[id]; ok {
@@ -504,7 +531,7 @@ func (f *FakeGitHub) ListPulls(w http.ResponseWriter, out func(any)) {
 func NewFakeGitHub(t *testing.T, headOf func(string) string) (*FakeGitHub, string) {
 	t.Helper()
 	f := &FakeGitHub{HeadOf: headOf, BaseConclusion: "success", MergeResult: "m3rged",
-		Heads: map[string]*CiHead{}, Logs: map[int64]string{}, Others: map[int]*ops.PR{}}
+		Heads: map[string]*CiHead{}, Logs: map[int64]string{}, Jobs: map[int64]CiOutcome{}, Others: map[int]*ops.PR{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv.URL

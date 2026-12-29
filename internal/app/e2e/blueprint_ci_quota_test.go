@@ -1,0 +1,162 @@
+package e2e
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/andrewrong/foreman/internal/app"
+	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/harness/api"
+	"github.com/andrewrong/foreman/internal/notify/ask"
+	"github.com/andrewrong/foreman/internal/spec/model"
+)
+
+// quotaAnnotation is CONSTRUCTED from GitHub's documented wording; no real
+// sample of a job refused for billing reasons was available (D-684).
+const quotaAnnotation = "The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings"
+
+func ciTick(t *testing.T, a *app.App, clk *clock.Fake, by time.Duration) {
+	t.Helper()
+	clk.Advance(by)
+	if _, err := a.Sched.Tick(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	a.Sched.WaitSessions()
+}
+
+func count(t *testing.T, a *app.App, q string) (n int) {
+	t.Helper()
+	Query(t, a, q, &n)
+	return n
+}
+
+// test:blueprint-ci-quota-waits-and-resumes (D-684): the hosted jobs end as
+// failure without a step and the annotation names billing. No coder, no repair
+// round, no hand-off however long it lasts; one notice for two requirements;
+// the failed jobs are rerun at most once per interval and the requirement
+// merges once they run again.
+func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	_, a, clk, gh := FlowWorldGh(t, q)
+	green := false
+	gh.Set(func() {
+		gh.Now = clk.Now
+		gh.Plan = func(string, int) CiOutcome {
+			if green {
+				return CiOutcome{Conclusion: "success"}
+			}
+			return CiOutcome{Conclusion: "failure", NoSteps: true, Annotation: quotaAnnotation}
+		}
+	})
+	SubmitUnflowed(t, a)
+	second := model.Requirement{ID: "R-m2", Kind: model.KindFeature, Source: model.SourceOwner, Priority: model.P2, SpecVersion: 1,
+		Branch: "foreman/R-m2", Hold: model.HoldNone, Status: model.StatusSubmitted, Size: model.SizeS,
+		Spec: model.Spec{Title: "add Sum again", Goal: "Sum adds two ints", Change: []string{"sum.go"},
+			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
+				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}}}}
+	if err := a.Engine.SubmitRequirement(context.Background(), a.Stores.Work, second, nil); err != nil {
+		t.Fatal(err)
+	}
+	const waiting = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'waiting' AND json_extract(bp, '$.reason') = 'ci_quota'`
+	for i := 0; i < 600 && count(t, a, waiting) < 2; i++ {
+		ciTick(t, a, clk, 5*time.Second)
+	}
+	if n := count(t, a, waiting); n != 2 {
+		var bp string
+		Query(t, a, `SELECT group_concat(id || ' ' || bp, char(10)) FROM requirements`, &bp)
+		t.Fatalf("%d requirements wait for the CI quota, want 2:\n%s", n, bp)
+	}
+
+	const coders = `SELECT COUNT(*) FROM runs WHERE role = 'coder'`
+	const handedOff = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'handed_off'`
+	const rounds = `SELECT COALESCE(SUM(json_extract(bp, '$.repair_rounds')), 0) FROM requirements`
+	// cycle is one look: the wait ends, CI is read, maybe rerun, read again.
+	cycle := func(wait time.Duration) {
+		ciTick(t, a, clk, wait)
+		for range 6 {
+			ciTick(t, a, clk, 61*time.Second)
+		}
+	}
+	for range 20 { // far past the 4 hour hand-off of a red default branch
+		cycle(16 * time.Minute)
+	}
+	if n := count(t, a, handedOff); n != 0 {
+		t.Fatalf("%d requirements handed off while the quota is empty", n)
+	}
+	if n, r := count(t, a, coders), count(t, a, rounds); n != 2 || r != 0 {
+		t.Errorf("coder runs %d repair rounds %d, want 2 and 0", n, r)
+	}
+	// 15m between the first reruns of a run, then 16h: GitHub allows 50 reruns.
+	if n := gh.Reruns(); n < 2 || n > 10 {
+		t.Errorf("%d reruns in 20 looks, want a few", n)
+	}
+	notices, err := ask.Store{DB: a.Stores.Work}.Notices(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var told []string
+	for _, n := range notices {
+		if strings.Contains(n.Msg, "GitHub") {
+			told = append(told, n.Msg)
+		}
+	}
+	if len(told) != 1 {
+		t.Fatalf("owner notices %q, want one for the whole project", told)
+	}
+	for _, want := range []string{"免费额度", "每月重置后", "自动继续"} {
+		if !strings.Contains(told[0], want) {
+			t.Errorf("notice lacks %q:\n%s", want, told[0])
+		}
+	}
+
+	gh.Set(func() { green = true })
+	const done = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'done'`
+	for i := 0; i < 6 && count(t, a, done) == 0; i++ {
+		cycle(17 * time.Hour)
+	}
+	if count(t, a, done) == 0 {
+		var bp string
+		Query(t, a, `SELECT group_concat(id || ' ' || bp, char(10)) FROM requirements`, &bp)
+		t.Fatalf("nothing merged after the jobs run again:\n%s", bp)
+	}
+	if n := count(t, a, coders); n != 2 {
+		t.Errorf("coder runs %d after recovery, want 2", n)
+	}
+}
+
+// test:blueprint-ci-quota-only-with-annotation (D-684 4): a job without steps
+// but without a billing annotation, and a job that ran its steps, are ordinary
+// failures: the coder gets a repair round and nothing is said about quota.
+func TestBlueprintCiQuotaOnlyWithAnnotation(t *testing.T) {
+	t.Parallel()
+	for name, out := range map[string]CiOutcome{
+		"no steps, other annotation": {Conclusion: "failure", NoSteps: true, Annotation: "Process completed with exit code 1."},
+		"no steps, no annotation":    {Conclusion: "failure", NoSteps: true},
+		"steps ran, billing text":    {Conclusion: "failure", Annotation: quotaAnnotation, Log: "--- FAIL: TestSum\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			q := NewScriptQueue(t)
+			q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
+			q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+			_, a, clk, gh := FlowWorldGh(t, q)
+			gh.Set(func() { gh.Plan = func(string, int) CiOutcome { return out } })
+			SubmitUnflowed(t, a)
+			for i := 0; i < 600 && BpField(t, a, "$.repair_rounds") != "1"; i++ {
+				ciTick(t, a, clk, 5*time.Second)
+			}
+			if n := BpField(t, a, "$.repair_rounds"); n != "1" {
+				t.Fatalf("repair rounds %q, want 1 (state %s reason %s)", n, BpField(t, a, "$.state"), BpField(t, a, "$.reason"))
+			}
+			if n := count(t, a, `SELECT COUNT(*) FROM notify_queue WHERE kind = 'outcome_ci_quota'`); n != 0 {
+				t.Errorf("%d quota notices for an ordinary failure", n)
+			}
+		})
+	}
+}

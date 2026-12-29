@@ -94,7 +94,7 @@ type Waiver struct {
 // Machine is the whole persisted state of one blueprint requirement.
 type Machine struct {
 	State           string             `json:"state"`
-	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access | base_red
+	Reason          string             `json:"reason,omitempty"`       // waiting: deps | quota | infra | access | base_red | ci_quota
 	ResumeStage     string             `json:"resume_stage,omitempty"` // waiting and hold_cost: where to go back to
 	NextSession     string             `json:"next_session,omitempty"` // initial | continue | repair | part
 	Hold            string             `json:"hold,omitempty"`         // cost | review | env | turns | guardrail
@@ -163,6 +163,7 @@ type Event struct {
 	ResetsIn     time.Duration // waiting(quota): time to the quota reset
 	Branch       string        // draft_valid: the requirement's branch
 	BaseRed      bool          // ci_fail: every failing check is also red on the default branch (D-449)
+	CIQuota      bool          // ci_fail: GitHub started no failing job, the Actions quota is used up (D-684)
 	Mechanical   bool          // check_fail: the finding carries an exact instruction the coder can follow (D-454 4)
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)

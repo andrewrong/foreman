@@ -84,6 +84,7 @@ tests:
 - {"name":"test:base-fix-context-carries-log","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:base-merged-into-step-head","covers":["D-154"]}
 - {"name":"test:base-red-notice-once","covers":["forge:FG-7"]}
+- {"name":"test:base-red-quota-is-not-red","covers":["D-684"]}
 - {"name":"test:base-rerun-enospc-opens-no-repair","covers":["D-622"]}
 - {"name":"test:base-rerun-keeps-build-tags","covers":["D-355"]}
 - {"name":"test:baseline-failure-opens-no-repair","covers":["D-676","D-682"]}
@@ -120,6 +121,8 @@ tests:
 - {"name":"test:blueprint-ci-never-started-count-resets-with-the-verdict","covers":["D-362"]}
 - {"name":"test:blueprint-ci-never-started-hands-off","covers":["D-362"]}
 - {"name":"test:blueprint-ci-never-started-waits-once-then-hands-off","covers":["D-362"]}
+- {"name":"test:blueprint-ci-quota-only-with-annotation","covers":["D-684"]}
+- {"name":"test:blueprint-ci-quota-waits-and-resumes","covers":["D-684"]}
 - {"name":"test:blueprint-ci-repair-moves-pr-head","covers":["D-293"]}
 - {"name":"test:blueprint-cleanup-after-merged-and-deadline-persisted","covers":["D-231"]}
 - {"name":"test:blueprint-coder-context-carries-acceptance","covers":["D-288"]}
@@ -367,6 +370,7 @@ tests:
 - {"name":"test:ci-log-several-failures-keep-headers","covers":["D-645"]}
 - {"name":"test:ci-log-step-output-bounded","covers":["D-653"]}
 - {"name":"test:ci-log-step-output-reaches-coder","covers":["D-653"]}
+- {"name":"test:ci-quota-notice-once-per-project","covers":["D-684"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
 - {"name":"test:ci-shard-isolates-heavy-packages","covers":["D-520"]}
 - {"name":"test:ci-shard-one-heavy-package-each","covers":["D-627"]}
@@ -1873,6 +1877,7 @@ tests:
 - {"name":"test:status-no-record-not-in-progress","covers":["D-369"]}
 - {"name":"test:status-quota-json","covers":["D-515"]}
 - {"name":"test:status-render-blueprint-phase-labels","covers":["D-253"]}
+- {"name":"test:status-render-ci-quota","covers":["D-684"]}
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-render-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-render-shows-checkouts","covers":["D-565"]}

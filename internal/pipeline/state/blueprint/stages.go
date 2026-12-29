@@ -68,6 +68,7 @@ func exceptionRows() []Row {
 		r("B15", "waiting", "access_granted", G{"reason": "access"}, Queued, "set:next_session=continue"),
 		r("B16", "waiting", "access_denied", G{"reason": "access"}, Queued, "inject_denial", "set:next_session=continue"),
 		r("B116", "waiting", "deadline_passed", G{"reason": "base_red"}, "resume_stage"),
+		r("B119", "waiting", "deadline_passed", G{"reason": "ci_quota"}, "resume_stage"),
 		r("B17", "waiting", "deadline_passed", G{"reason": "access"}, HandedOff, "notify_handoff"),
 		r("B25", "coding", "max_turns", G{"turns": "below_ceiling"}, Queued, "add_turns", "set:next_session=continue"),
 		r("B26", "coding", "max_turns", G{"turns": "at_ceiling"}, HoldTurns, "add_turns", "req_hold:owner:turns", "record_resume_stage", "create_owner_ask"),
@@ -99,6 +100,9 @@ func exceptionRows() []Row {
 		r("B108", "ci_wait merging", "ci_fail", G{"source": "own", "rounds": "at_cap", "repeat": "new", "counter": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B114", "ci_wait merging", "ci_fail", G{"source": "base", "counter": "below"}, Waiting, "reset:ci_extensions", "inc:base_red_waits", "set:reason=base_red", "set:resume_stage=ci_wait"),
 		r("B115", "ci_wait merging", "ci_fail", G{"source": "base", "counter": "at_cap"}, HandedOff, "notify_handoff"),
+		// D-684: the Actions quota is used up. No counter: nothing hands off, the quota returns
+		// with the monthly reset at the latest.
+		r("B118", "ci_wait merging", "ci_fail", G{"source": "quota"}, Waiting, "reset:ci_extensions", "set:reason=ci_quota", "set:resume_stage=ci_wait", "notify_ci_quota"),
 		r("B64", "ci_wait", "ci_progress", G{"counter": "below"}, CIWait, "extend_deadline", "inc:ci_extensions"),
 		r("B65", "ci_wait", "ci_progress", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		// D-362 1: the deadline passed and GitHub lists no check run for the head: one more

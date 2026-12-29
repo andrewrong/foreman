@@ -281,7 +281,7 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 			RerunAt: job.RerunAt, ReworkedAt: job.ReworkedAt, Now: job.Now,
 			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo, CIJobs: job.CIJobs})
 	i.logTiming(job.ReqID, res)
-	if i.CIObs != nil && res.Event != nil {
+	if i.CIObs != nil && res.Event != nil && !res.Event.CIQuota { // D-684: no CI result
 		i.CIObs(ctx, job.ReqID, *res.Event)
 	}
 	return sched.IntegrateResult{PR: res.PR, Head: res.Head, Event: res.Event, Pushed: res.Pushed, Polled: res.Polled}, err
