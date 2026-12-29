@@ -399,6 +399,7 @@ tests:
 - {"name":"test:cleaner-removes-only-in-sessions","covers":["D-179"]}
 - {"name":"test:cleaner-removes-requirement-venvs","covers":["D-592"]}
 - {"name":"test:cleanup-end-reaps-session-descendants","covers":["D-442"]}
+- {"name":"test:cleanup-keeps-window-private-docs","covers":["D-686"]}
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:client-post","covers":["D-506"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
@@ -2216,6 +2217,9 @@ tests:
 - {"name":"test:window-path-untouched-without-mise","covers":["D-567"]}
 - {"name":"test:window-path-uses-mise-shims","covers":["D-567"]}
 - {"name":"test:window-private-caches","covers":["D-374","D-547"]}
+- {"name":"test:window-private-closed-to-runs","covers":["D-686"]}
+- {"name":"test:window-private-docs","covers":["D-686"]}
+- {"name":"test:window-private-docs-real-sandbox","covers":["D-686"]}
 - {"name":"test:window-process-alive","covers":["D-517"]}
 - {"name":"test:window-profile-headless-shell","covers":["D-524"]}
 - {"name":"test:window-profile-real-sandbox","covers":["D-373","D-374","D-421","D-434"]}

@@ -7,8 +7,8 @@ You are the {kind} window "{id}" of project "{project}". The working directory i
 
 {state} is your memory across restarts. Read it first. Rewrite it when something
 is decided, handed over or left open, and keep it short. When it grows long, move
-old history to {archive}/state-YYYYMMDD.md (the only other place you can write).
-
+old history to {archive}/state-YYYYMMDD.md.
+{private}
 ## Window types
 
 - main (development window, only one): plans, writes and ships code. It is the

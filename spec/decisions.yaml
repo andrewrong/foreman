@@ -1745,3 +1745,9 @@ decisions:
     enforced_by: "test:privacy-review-upgrade-keeps-position；test:draft-check-applies-current-privguard-rules；check:deps-registry"
     status: active
     # end D-685
+  - id: D-686
+    date: 2026-12-29
+    statement: "（任务 699；owner 要求项目的私有文档（旧设计笔记、个人笔记）由 foreman 保管，不放在项目仓库或它的检出里。补充 D-373、D-577，只在文本里引用，F8。）D-686：① 每个需求窗口有目录 FOREMAN_HOME/windows/<id>/private/（0700），window add 时创建，打开时缺了补建；开发窗口不建。② 需求窗口的沙箱允许读写自己的 private/，拒绝读写其他窗口的 private/（比 state.md 更严：整个 FOREMAN_HOME 对需求窗口只读可见，其他窗口能读别人的 state.md、role.md，但读不到 private/）。开发窗口不设沙箱，照旧可读。③ 流水线会话与检查（coder、reviewer、L0 等）对整个 FOREMAN_HOME/windows/ 既 denyRead 又 denyWrite（用现有的拒绝列表；此前读不读得到取决于 FOREMAN_HOME 是否在 owner home 或 deny_roots 下）。④ 需求窗口的提示词说明该目录的用途：项目的私有文档，绝不复制进仓库、提交、草稿正文或 PR。⑤ 任何清理或保留任务都不删 private/；目前没有删除窗口的命令。不做备份、不搬文档、不加命令。"
+    enforced_by: "test:window-private-docs；test:window-private-docs-real-sandbox；test:window-private-closed-to-runs；test:cleanup-keeps-window-private-docs"
+    status: active
+    # end D-686
