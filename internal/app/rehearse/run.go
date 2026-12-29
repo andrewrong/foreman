@@ -47,10 +47,8 @@ type Inputs struct {
 	// services (for the unique-port check).
 	Services []*services.Service
 	All      map[string]*services.Service
-	// CIState reads the CI state of the base head; CIFindings are the OB-20
-	// findings of the workflow files.
-	CIState    func(ctx context.Context) (string, error)
-	CIFindings []string
+	// CIState reads the CI state of the base head.
+	CIState func(ctx context.Context) (string, error)
 }
 
 // Run runs every stage in a scratch checkout and removes it. It only reads
@@ -82,7 +80,7 @@ func Run(ctx context.Context, in Inputs) Report {
 	if in.CIState != nil {
 		state, serr = in.CIState(ctx)
 	}
-	add(CIStage(state, serr, in.CIFindings))
+	add(CIStage(state, serr))
 	for _, s := range in.Services {
 		add(ScratchBuild(ctx, acc, in.Sources, in.Branch, s))
 		add(StaticChecks(dir, s, in.All)...)

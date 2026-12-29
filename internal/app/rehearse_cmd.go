@@ -70,9 +70,6 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		in := rehearse.Inputs{Project: name, Sources: []string{p.Mirror.Dir}, Branch: branch, Terms: terms, BaseSHA: sha,
 			Acc: rehearse.DefaultAcc(), Override: p.override}
 		in.Prepare = func(context.Context) rehearse.Step { return a.prepareStep(name) }
-		if f, ok := a.Onboard.Item(name, "OB-20"); ok && f.Status != onboard.ObPass {
-			in.CIFindings = []string{f.Detail}
-		}
 		if p.rehearsalL0 != nil { // D-464: L0 under the sandbox and access table of the self-check
 			in.SandboxL0 = func(ctx context.Context) (stagecheck.Health, error) { return p.rehearsalL0(ctx, sha) }
 		}

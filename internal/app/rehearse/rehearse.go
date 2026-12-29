@@ -96,18 +96,15 @@ func (r Report) Text() string {
 	return b.String()
 }
 
-// CIStage judges the base head's CI state (green, pending, failed, none) and
-// the OB-20 findings. A forge error is foreman's, a not-green project is the
-// project's.
-func CIStage(state string, err error, findings []string) Step {
+// CIStage judges the base head's CI state (green, pending, failed, none). A
+// forge error is foreman's, a not-green project is the project's.
+func CIStage(state string, err error) Step {
 	st := Step{Stage: StageCI, Name: "默认分支 CI 与 workflow 配置"}
 	switch {
 	case err != nil:
 		st.Detail, st.Class = "无法读取 CI 状态："+err.Error(), ClassForeman
 	case state != "green":
 		st.Detail, st.Class = "默认分支最新提交的 CI 状态是 "+state+"，需要 green", ClassProject
-	case len(findings) > 0:
-		st.Detail, st.Class = strings.Join(findings, "\n"), ClassProject
 	default:
 		st.OK = true
 	}

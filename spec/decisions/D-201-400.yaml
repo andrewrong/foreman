@@ -837,12 +837,6 @@ decisions:
     enforced_by: "test:kept-run-dir-empty-cache-refilled"
     status: active
     # end D-351
-  - id: D-352
-    date: 2026-12-09
-    statement: "（任务 374；owner 2026-12-09 批准；事因：pairfob 的 ci.yml 用 go-version: '1.26.10'，而 go.mod 要求 go1.26.11，每次运行都另下一份工具链、日志报 Cache is not found）D-352 新增接入检查 OB-20，只报告不阻断（与 D-133 的其它“只报告”项一致），不改其它条目。① 范围：项目实际工作的分支（D-145）上 .github/workflows 每个文件每个 job 里 uses 为 actions/setup-go 的步骤；go.mod 取同一分支根目录的 go.mod，toolchain 行优先，没有则取 go 行；没有 go.mod 时不做版本对照。② 警告一：go-version 是字面版本（1.26 或 1.26.11 形式，表达式、stable 等不算字面）且与 go.mod 要求不同；只写到次版本的字面值（1.26）在 go.mod 要求属于该次版本时视为一致。消息点名文件、job、步骤序号、字面值与 go.mod 要求，并给改法 go-version-file: go.mod。③ 警告二：with.cache 显式为 false（缺省视为正常，setup-go 自 v4 起默认缓存）；消息给改法“删除这一行”。④ 通过：用 go-version-file、表达式、与 go.mod 一致的字面值、没有 setup-go 步骤（不适用）。⑤ 任何结果都不使项目不被服务；workflow 或 go.mod 读取失败只警告“未检查”；某个 workflow 文件解析失败不在此报告（OB-19 报告）。⑥ go.mod 用 golang.org/x/mod/modfile 解析（modules.yaml deps 登记，D-077），workflow 用 go.yaml.in/yaml/v3，标量按原文取值（1.20 不被当成浮点数）。⑦ 未覆盖：矩阵里的 go-version 列表与 go-version-file 指向非 go.mod 的文件不检查；子目录的 go.mod 不检查；真实仓库没有演练，用 pairfob 形状的 workflow 与 go.mod 走 Check。"
-    enforced_by: "test:onboarding-go-setup-advice"
-    status: active
-    # end D-352
   - id: D-353
     date: 2026-12-09
     statement: "（任务 375；事因：pairfob 接入 OB-13 报 go 未通过 bash scripts/embed-pwa.sh、typescript 未通过 go version 的 environment: operation not permitted）D-353 修订 D-343 ① 与 D-350 ①③（均只在文本里引用，F8），不改其余。① 沙箱命令环境固定 GOTOOLCHAIN=local（保留名，凭据与工具环境不可覆盖）：go.mod 要求比 mise 更新的 go 时，go 不再尝试把工具链下载进只读的 GOMODCACHE（EPERM），而是直接给出明确报错。② 某语言的 OB-13 基线运行（BaseLang）只跑该语言的检查与项目级命令，其余语言的根只做 prepare（L0Spec.OnlyLang，Others 由 daemon 的 profile 列表给出）；此前 go 基线不安装 pwa、workers 根的依赖，embed-pwa.sh 里的 vite 报 command not found（exit 127）。③ L0 的所有 prepare 步骤排在任何根的检查命令之前（稳定排序），不再按语言字母序夹在其间。④ L0 命令失败的 LogTail 首行带退出码（command: … (exit N)），OB-13 的未通过说明在命令后附输出末 20 行。未覆盖：真实 srt 沙箱与真实 pairfob 的整条接入没有重跑；GOTOOLCHAIN=local 下 go.mod 要求更高版本时 go 的报错需项目自己用 mise 声明足够新的 go。"

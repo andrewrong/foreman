@@ -1684,11 +1684,14 @@ decisions:
   - id: D-681
     date: 2026-12-29
     amends: D-425
+    supersedes: D-352
     retires_tests:
       - "test:rehearsal-config-hash-approved-images"
+      - "test:onboarding-go-setup-advice"
     statement: |-
       （任务 692；owner 2026-12-29 要求接入流程做减法：净删除，稳定性不降。D-323、D-324、D-636 等只在文本里引用，F8。）D-681：
       ① 通过的演练记录不再因项目配置变化过期（推翻 D-425 的配置哈希判定与 D-636 为哈希所做的 omitempty 要求）。没有记录或记录为失败仍是 S7 fail。原因：判定按整个项目配置的哈希，改任何一项配置或发版给配置结构加字段都会让全部项目的演练失效，整改期过后即拒收需求；改了 L0 或 access 的问题由按当前配置重跑的项目体检发现并暂停派发。表 onboarding_rehearsal 的 config_hash 列保留、写空串，不做迁移。
-    enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first"
+      ② 删除 OB-20（setup-go 建议，D-352 整条作废）：它是只报告的建议，却让演练的 CI 步骤失败。CI 步骤只看基线头的 CI 状态。
+    enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearsal-ignores-setup-go-settings"
     status: active
     # end D-681

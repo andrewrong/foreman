@@ -33,7 +33,7 @@ func TestRehearsalReportConclusionFirst(t *testing.T) {
 
 func TestRehearsalCiStage(t *testing.T) {
 	for state, want := range map[string]bool{"green": true, "pending": false, "failed": false, "none": false} {
-		st := CIStage(state, nil, nil)
+		st := CIStage(state, nil)
 		if st.OK != want || st.Stage != StageCI {
 			t.Errorf("%s: %+v", state, st)
 		}
@@ -41,10 +41,7 @@ func TestRehearsalCiStage(t *testing.T) {
 			t.Errorf("%s: detail must name the state: %q", state, st.Detail)
 		}
 	}
-	if st := CIStage("green", nil, []string{"setup-go missing go-version-file"}); st.OK || !strings.Contains(st.Detail, "setup-go") {
-		t.Errorf("OB-20 finding must fail: %+v", st)
-	}
-	if st := CIStage("", errTest, nil); st.OK || st.Class != ClassForeman {
+	if st := CIStage("", errTest); st.OK || st.Class != ClassForeman {
 		t.Errorf("a forge error is foreman side: %+v", st)
 	}
 }

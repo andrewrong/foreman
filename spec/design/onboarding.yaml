@@ -41,13 +41,16 @@ steps:
       - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
       - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由 OB-13 在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
-      - { id: OB-20, check: "默认分支（只跟踪项目为 tracked_branch）.github/workflows 里的 actions/setup-go 步骤：go-version 写成与 go.mod 的 toolchain（无则 go）要求不一致的字面版本，或显式 cache: false，都只警告（D-352）；消息点名 workflow 文件、job、步骤序号与改法（go-version-file: go.mod、删除 cache: false）；用 go-version-file、表达式、与 go.mod 一致的版本、没有 setup-go 都通过；任何情况不阻断，读取 workflow 或 go.mod 失败也只警告", actor: "owner 改 workflow" }
 
   - step: 5
     name: 入口与通知
     checks:
       - { id: OB-16, check: "Telegram 可达；项目出现在 /new 的项目列表与每日简报中", actor: foremand, tracking: true }
       - { id: OB-17, std: S5, check: "服务部署声明（keeper）存在时：服务名、健康检查与部署方式已声明；没有服务的项目跳过", actor: owner }
+
+# 已删除的检查项（D-681）：旧决定、旧记录与旧留言仍引用这些 id，这里只保留 id。
+retired_checks:
+  - { id: OB-20, was: "actions/setup-go 设置建议（D-352）" }
 
 result:
   - "全部通过：项目状态 onboarded，开始被服务"
@@ -115,7 +118,7 @@ standard:
     - id: S7
       name: 接入演练
       level: required
-      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果，另在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（项目的 L0 在项目沙箱内运行：与体检、coder 的 L0 同一个 launcher 与同一份 [access] 设置（local_bind、sysv_ipc、r1_declared），基线失败即 fail；仅因沙箱失败（如 bind: operation not permitted）时失败原因点名可能缺的 access 设置，D-464；无法取得沙箱运行器时回退为干净检出里经 mise 运行 L0 命令 + [[ci]] 的 l0 行，每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none；且 OB-20 无问题，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
+      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果，另在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（项目的 L0 在项目沙箱内运行：与体检、coder 的 L0 同一个 launcher 与同一份 [access] 设置（local_bind、sysv_ipc、r1_declared），基线失败即 fail；仅因沙箱失败（如 bind: operation not permitted）时失败原因点名可能缺的 access 设置，D-464；无法取得沙箱运行器时回退为干净检出里经 mise 运行 L0 命令 + [[ci]] 的 l0 行，每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
       verdict: "没有演练记录、最近一次演练任一步 fail为 fail；基线提交变化与项目配置变化都不使通过的记录失效（D-681）；全部通过为 pass。每个失败步骤标 stage 与归类（foreman 缺陷 / 项目需改）"
       fix_hint: "每个失败步骤的原因与归类；归类为项目需改的写明改哪个文件或配置"
       surfaces: "foreman onboard、foreman onboard rehearse、foreman status 的项目行"
