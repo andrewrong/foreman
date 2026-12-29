@@ -15,7 +15,6 @@ steps:
     checks:
       - { id: OB-1, check: "config/projects/<项目>.toml 通过 schema 校验（repo_path、github_repo、default_branch、l0 等必填项，D-100、CF-01）", actor: 开发会话写配置, tracking: true }
       - { id: OB-2, std: S6, check: "GitHub token 对该仓库可读、可推非默认分支、可开 PR（经 forge 探测，不改任何东西）", actor: foremand, tracking: true }
-      - { id: OB-3, std: S3, check: "默认分支保护状态已读取并记录（OP-12）；protection: unavailable 不阻断，但写入 status 并通知 owner（D-045）", actor: foremand }
 
   - step: 2
     name: 隐私（D-127）
@@ -49,6 +48,8 @@ steps:
 # 已删除的检查项（D-681）：旧决定、旧记录与旧留言仍引用这些 id，这里只保留 id。
 retired_checks:
   - { id: OB-20, was: "actions/setup-go 设置建议（D-352）" }
+  - { id: OB-3, was: "读取默认分支保护：foreman 是唯一合并者并核对 PR 的 CI" }
+  - { id: S5, was: "服务声明有 name 与 log_path（D-324）" }
   - { id: S2, was: "沙箱测试卫生：把体检失败输出归类成接入项（D-323 ②）；foreman l0 try 仍按 H1..H3 归类" }
   - { id: OB-12, was: "缓存预热与包管理器：包管理器由 S1 判定（同一事实），预热失败由 cache-warm 启动检查与日志报告" }
   - { id: OB-13, was: "接入时的基线 L0：项目体检跑同样的命令" }
@@ -59,10 +60,10 @@ result:
   - "已接入项目在每日复查中出现未通过项：停止派发新会话（进行中的会话不打断），通知 owner"
 
 # ---- 项目准入标准（D-323，owner 2026-12-06）----
-# foreman 自己定义准入标准，项目必须符合。S1、S3、S4 与 S7 为 required（S2 已删除，D-681），S5、S6 只警告。每项的结论为 pass、warn、fail 三级；
+# foreman 自己定义准入标准，项目必须符合。S1、S3、S4 与 S7 为 required（S2 已删除，D-681），S6 只警告。每项的结论为 pass、warn、fail 三级；
 # 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-15、OB-16 不属于标准，行为不变，仍未检查。
 # 被标准吸收而语义变化的 OB：
-# OB-14 与 OB-19 与 OB-3（并入 S3，OB-14、OB-3 由“未检查”变为被检查）、OB-17（S5）、OB-2 与 OB-11（S6）。
+# OB-14 与 OB-19（并入 S3，OB-14 由“未检查”变为被检查）、OB-11（S6）。
 # 没有 OB 编号被废弃；OB-19 的“已通过过接入的项目只警告”规则由下面的整改期取代（有截止日期而非永久警告）。
 standard:
   items:
@@ -75,13 +76,13 @@ standard:
       surfaces: "foreman onboard、项目体检（foreman status 的项目行）、foreman config check；config check 与体检只做静态读取，不跑预热（闭合 D-322 已知缺口）"
       actor: "缺 lockfile：开发会话（需求）；换包管理器、补 mise.toml、改配置：owner"
     - id: S3
-      name: CI 与 [[ci]] 对应、必需检查
+      name: CI 与 [[ci]] 对应、PR 触发
       level: required
-      check: "默认分支 .github/workflows 里每个 job 在 [[ci]] 里有对应行并有 l0、same_as 或带原因的 waive（OB-19 原样）；仓库有在 PR 上触发的 CI（OB-14）；默认分支保护已读取并设置了必需状态检查（OB-3：required_status_checks 非空）"
-      verdict: "[[ci]] 有缺口、没有 PR 触发的 CI、必需检查集合为空均为 fail；分支保护读不到（protection: unavailable，token 无权读）时必需检查一项一律为 warn，绝不为 fail，并通知 owner（D-045 不变，owner 2026-12-06 Q5）；私有仓库的分支保护读不到（套餐 403 “Upgrade to GitHub Pro”，D-327；或 token 权限 403 而 GET /repos/{o}/{r} 显示 private，D-328）时该项不适用：不警告、不通知、无 owner 动作，由 foreman 合并前核对 CI 代替；workflow 读取或解析失败为 warn"
-      fix_hint: "OB-19 的可粘贴 [[ci]] 候选（D-192）；必需检查缺失时列出建议的 job 名；来自 workflow 文件，不自动试跑"
+      check: "默认分支 .github/workflows 里每个 job 在 [[ci]] 里有对应行并有 l0、same_as 或带原因的 waive（OB-19 原样）；仓库有在 PR 上触发的 CI（OB-14）"
+      verdict: "[[ci]] 有缺口、没有 PR 触发的 CI 为 fail；workflow 读取或解析失败为 warn（读取失败同时由 OB-7 判 fail）。分支保护与必需状态检查不读（D-681）：foreman 是唯一合并者，合并前核对 PR 的 CI"
+      fix_hint: "OB-19 的可粘贴 [[ci]] 候选（D-192）；来自 workflow 文件，不自动试跑"
       surfaces: "foreman onboard、项目体检、foreman config check（[[ci]] 与 workflow 的对应只读本地与镜像文件）"
-      actor: "owner 补 [[ci]] 与仓库设置；workflow 缺 job 或缺 PR 触发：开发会话"
+      actor: "owner 补 [[ci]]；workflow 缺 job 或缺 PR 触发：开发会话"
     - id: S4
       name: 主干基线健康
       level: required
@@ -90,22 +91,14 @@ standard:
       fix_hint: "失败的包与测试名"
       surfaces: "foreman onboard、项目体检、foreman status"
       actor: "owner 或开发会话（D-676：不自动开需求）"
-    - id: S5
-      name: 部署方式与线上版本可查
-      level: warn
-      check: "有服务的项目：service 声明了服务名与 log_path（D-324：目前只查这两项，部署方式、健康检查与线上版本声明待服务配置接入检查目标后补）；没有服务的项目跳过"
-      verdict: "缺任何一项为 warn，不阻断"
-      fix_hint: "缺哪一项的固定提示"
-      surfaces: "foreman onboard、foreman config check"
-      actor: "owner"
     - id: S6
-      name: 项目规则与凭据
+      name: 会话身份
       level: warn
-      check: "仓库根有 AGENTS.md 或 CLAUDE.md；分支规则已知（默认分支与保护状态，OB-3 的读取结果）；GitHub token 读、推非默认分支、开 PR 探测通过（OB-2）；会话 git 身份为 noreply（OB-11）"
-      verdict: "缺任何一项为 warn，不阻断（私有仓库的分支规则读不到时不适用，不算缺，D-327、D-328）；OB-2 与 OB-11 原有的阻断语义不变；凭据只做 token 探测，不新增配置键（owner 2026-12-06 Q4）"
-      fix_hint: "缺哪一项的固定提示"
-      surfaces: "foreman onboard、foreman config check"
-      actor: "owner（凭据与配置）；AGENTS.md：开发会话"
+      check: "会话 git 身份为 noreply（OB-11）"
+      verdict: "不是为 warn，不阻断（D-681）"
+      fix_hint: "换成 GitHub noreply 地址"
+      surfaces: "foreman onboard"
+      actor: "owner"
 
     - id: S7
       name: 接入演练
@@ -122,7 +115,7 @@ standard:
     key: "admission.rectify_until（projects/<p>.toml，YYYY-MM-DD，默认不设）"
     rules:
       - "“已接入”的判定：global.db 表 onboarding_ci 里有该项目的行（markOnboarded 在项目第一次达到 onboarded 时写入，OB-19 已用）；没有行即新项目"
-      - "新项目（onboarding_ci 无行）：忽略 admission.rectify_until；S1、S3、S4 任一为 fail 即状态 onboarding，不开收件、不接新需求；S5、S6 只警告"
+      - "新项目（onboarding_ci 无行）：忽略 admission.rectify_until；S1、S3、S4 任一为 fail 即状态 onboarding，不开收件、不接新需求；S6 只警告"
       - "已接入项目（D-323 生效时已是 onboarded 的 optdesk、pi-agent-lab、github-runner、foreman-sandbox，以及之后所有达到过 onboarded 的项目）：required 项 fail 在 rectify_until 当天（含）之前只警告，项目继续接收需求；status 与每日简报显示整改期至哪天与未通过的 S 编号"
       - "过了 rectify_until 仍有 required 项 fail：只拒绝新需求（收件），进行中的需求与会话照常继续直到完成，项目通过后恢复（owner 2026-12-06 Q1）"
       - "已接入项目未设 admission.rectify_until：截止日默认为“该项目第一次运行准入检查的日期 + 30 天”。首次检查日期记在 global.db 表 admission_since(project, since)，只写一次，由 internal/clock 取日期，不读真实时钟；设了 rectify_until 则以它为准（owner 2026-12-06 Q2）"

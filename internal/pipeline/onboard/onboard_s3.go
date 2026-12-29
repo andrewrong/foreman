@@ -1,15 +1,13 @@
 package onboard
 
-// Admission standard S3 (CI the project can be gated on), S5 (services
-// declared well enough to be watched) and S6 (rules, credentials, identity),
-// D-323 and D-324. S3 is required; S5 and S6 only warn. Every item also names
-// what is wrong as findings; the ones only the owner's side can fix are noted to
-// the development window.
+// Admission standard S3 (CI the project can be gated on) and S6 (session git
+// identity), D-323 and D-681. S3 is required; S6 only warns. Every item also
+// names what is wrong as findings; the ones only the owner's side can fix are
+// noted to the development window.
 
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -19,17 +17,8 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// ErrProtectionNA is what ObTarget.Protection returns when the repository's
-// GitHub plan has no branch protection at all (a private repository on a Free
-// account). The item is then not applicable: no warning, no owner action,
-// since foreman is the only merger and checks PR CI before merging (D-327).
-var ErrProtectionNA = errors.New("branch protection is not available on the repository's plan")
-
-// protectionNAText is the status text of a not-applicable branch protection.
-const protectionNAText = "分支保护不适用：私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
-
-// cached makes the target read its workflows, CI gaps and branch protection
-// at most once per check: OB-7, OB-19, S3 and S6 share them.
+// cached makes the target read its workflows and CI gaps
+// at most once per check: OB-7, OB-19 and S3 share them.
 func cached(t ObTarget) ObTarget {
 	if w := t.Workflows; w != nil {
 		var files map[string]string
@@ -54,19 +43,6 @@ func cached(t ObTarget) ObTarget {
 				detail, n, err = g(ctx)
 			}
 			return detail, n, err
-		}
-	}
-	if p := t.Protection; p != nil {
-		var known bool
-		var cs []string
-		var err error
-		var done bool
-		t.Protection = func(ctx context.Context) (bool, []string, error) {
-			if !done {
-				done = true
-				known, cs, err = p(ctx)
-			}
-			return known, cs, err
 		}
 	}
 	return t
@@ -107,24 +83,21 @@ func mentionsPR(on any) bool {
 	return false
 }
 
-// s3Result is S3: the CI the project has can gate a merge. A target with
-// neither CIGaps nor Protection leaves it out.
+// s3Result is S3: the CI the project has can gate a merge. A target without
+// CIGaps leaves it out.
 func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
-	if t.CIGaps == nil && t.Protection == nil {
+	if t.CIGaps == nil {
 		return ObResult{}, false
 	}
-	r := ObResult{ID: "S3", Status: ObPass, Actor: "owner（[[ci]]、分支保护）；开发会话（workflow）"}
+	r := ObResult{ID: "S3", Status: ObPass, Actor: "owner（[[ci]]）；开发会话（workflow）"}
 	var fails, warns []string
-	var notes string
-	if t.CIGaps != nil {
-		detail, gaps, err := t.CIGaps(ctx)
-		switch {
-		case err != nil:
-			warns = append(warns, "无法读取或解析 CI workflow 文件，CI 覆盖未检查："+trunc(err.Error(), 200))
-		case gaps > 0:
-			fails = append(fails, "CI 覆盖有缺口（OB-19）："+detail)
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "CI 覆盖有缺口：" + detail, Hint: "在项目配置的 [[ci]] 补 l0、same_as 或带期限的 waive", Owner: true})
-		}
+	detail, gaps, err := t.CIGaps(ctx)
+	switch {
+	case err != nil:
+		warns = append(warns, "无法读取或解析 CI workflow 文件，CI 覆盖未检查："+trunc(err.Error(), 200))
+	case gaps > 0:
+		fails = append(fails, "CI 覆盖有缺口（OB-19）："+detail)
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "CI 覆盖有缺口：" + detail, Hint: "在项目配置的 [[ci]] 补 l0、same_as 或带期限的 waive", Owner: true})
 	}
 	if t.Workflows != nil {
 		switch files, err := t.Workflows(ctx); {
@@ -135,109 +108,27 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "没有在 pull_request 上触发的 CI workflow", Hint: "让 CI workflow 在 pull_request 上运行"})
 		}
 	}
-	if t.Protection != nil {
-		known, contexts, err := t.Protection(ctx)
-		switch {
-		case errors.Is(err, ErrProtectionNA):
-			notes = "；" + protectionNAText
-		case err != nil:
-			warns = append(warns, "读取分支保护失败（只警告）："+trunc(err.Error(), 200))
-			r.Findings = append(r.Findings, protectionUnreadable("读取失败："+trunc(err.Error(), 120)))
-		case !known:
-			warns = append(warns, "读不到默认分支的分支保护（token 无权限或未开启保护），必需状态检查未检查（只警告）")
-			r.Findings = append(r.Findings, protectionUnreadable("token 读不到，或默认分支没有保护"))
-		case len(contexts) == 0:
-			fails = append(fails, "默认分支保护没有必需状态检查（OB-3）")
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "默认分支保护没有必需状态检查", Hint: "在仓库设置的分支保护里勾选必需状态检查", Owner: true})
-		}
-	}
 	switch {
 	case len(fails) > 0:
 		r.Status = ObFail
 	case len(warns) > 0:
 		r.Status = ObWarn
 	default:
-		r.Detail = "CI 可作为合并闸门：覆盖无缺口、有 PR 触发、有必需状态检查"
-		if notes != "" {
-			r.Detail = "CI 可作为合并闸门：覆盖无缺口、有 PR 触发" + notes
-		}
+		r.Detail = "CI 可作为合并闸门：覆盖无缺口、有 PR 触发"
 		return r, true
 	}
-	r.Detail = "CI 闸门不满足：" + strings.Join(append(fails, warns...), "；") + notes
+	r.Detail = "CI 闸门不满足：" + strings.Join(append(fails, warns...), "；")
 	return r, true
 }
 
-func protectionUnreadable(why string) model.AdmissionFinding {
-	return model.AdmissionFinding{Std: "S3", Reason: "读不到默认分支保护（" + why + "）", Hint: "给 token 读分支保护的权限，或在仓库设置里开启分支保护", Owner: true}
-}
-
-// s5Result is S5: every declared service names itself and its log file, the
-// two things foreman can check without running anything (D-324).
-func s5Result(t ObTarget) ObResult {
-	r := ObResult{ID: "S5", Status: ObPass, Actor: "owner 补服务声明"}
-	if len(t.Services) == 0 {
-		r.Detail = "服务声明：没有声明服务，无需检查"
-		return r
-	}
-	var bad []string
-	for i, s := range t.Services {
-		var miss []string
-		if s.Name == "" {
-			miss = append(miss, "name")
-		}
-		if s.LogPath == "" {
-			miss = append(miss, "log_path")
-		}
-		if len(miss) > 0 {
-			bad = append(bad, fmt.Sprintf("第 %d 个服务缺 %s", i+1, strings.Join(miss, "、")))
-		}
-	}
-	if len(bad) == 0 {
-		r.Detail = fmt.Sprintf("服务声明：%d 个服务都有 name 和 log_path", len(t.Services))
-		return r
-	}
-	r.Status = ObWarn
-	r.Detail = "服务声明不完整（只警告）：" + strings.Join(bad, "；")
-	r.Findings = []model.AdmissionFinding{{Std: "S5", Reason: strings.Join(bad, "；"), Hint: "在项目配置的 [[services]] 补 name 与 log_path", Owner: true}}
-	return r
-}
-
-// s6Result is S6: rules for sessions (AGENTS.md or CLAUDE.md), a token that
-// reads the repository, a noreply session identity and known branch rules.
-func s6Result(ctx context.Context, t ObTarget, f LangFacts) ObResult {
-	r := ObResult{ID: "S6", Status: ObPass, Actor: "开发会话（AGENTS.md）；owner（token、身份、分支规则）"}
-	var bad []string
-	add := func(why, hint string, owner bool) {
-		bad = append(bad, why)
-		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S6", Reason: why, Hint: hint, Owner: owner})
-	}
-	if !f.HasRules {
-		add("仓库根目录没有 AGENTS.md 或 CLAUDE.md", "写 AGENTS.md：构建与测试命令、代码约定、不许碰的路径", false)
-	}
-	if t.TokenProbe != nil {
-		if err := t.TokenProbe(ctx); err != nil {
-			add("token 读不到仓库："+trunc(err.Error(), 120), "检查项目 token 的仓库读权限", true)
-		}
-	}
+// s6Result is S6: a noreply session git identity; "" skips it.
+func s6Result(t ObTarget) ObResult {
+	r := ObResult{ID: "S6", Status: ObPass, Actor: "owner（身份）", Detail: "会话 git 身份是 noreply 地址"}
 	if t.SessionEmail != "" && !strings.Contains(t.SessionEmail, "noreply") {
-		add("会话 git 身份不是 noreply 地址", "把会话的 git 邮箱换成 GitHub noreply 地址", true)
+		why, hint := "会话 git 身份不是 noreply 地址", "把会话的 git 邮箱换成 GitHub noreply 地址"
+		r.Status, r.Detail = ObWarn, why+"（只警告）"
+		r.Findings = []model.AdmissionFinding{{Std: "S6", Reason: why, Hint: hint, Owner: true}}
 	}
-	protNA := false
-	if t.Protection != nil {
-		known, _, err := t.Protection(ctx)
-		if protNA = errors.Is(err, ErrProtectionNA); !protNA && (err != nil || !known) {
-			add("默认分支的分支规则未知（读不到分支保护）", "给 token 读分支保护的权限", true)
-		}
-	}
-	if len(bad) == 0 {
-		r.Detail = "会话规则、凭据与身份：AGENTS.md 或 CLAUDE.md 在，token 可读，身份为 noreply，分支规则已知"
-		if protNA {
-			r.Detail = "会话规则、凭据与身份：AGENTS.md 或 CLAUDE.md 在，token 可读，身份为 noreply；" + protectionNAText
-		}
-		return r
-	}
-	r.Status = ObWarn
-	r.Detail = "会话规则、凭据与身份不满足（只警告）：" + strings.Join(bad, "；")
 	return r
 }
 

@@ -83,26 +83,12 @@ type ObTarget struct {
 	// unset): the last day an onboarded project only warns about a failed
 	// admission standard item (D-323 3).
 	RectifyUntil string
-	// Protection reads the default branch protection (OP-12, D-323 S3): known
-	// is false when GitHub does not let the token read it; contexts are the
-	// required status checks. Nil leaves that part of S3 and S6 unchecked.
-	Protection func(ctx context.Context) (known bool, contexts []string, err error)
-	// Services are the project's declared services (S5); none skips S5.
-	Services []ServiceInfo
-	// TokenProbe reads the repository with the project's token (S6, OB-2);
-	// nil skips it.
-	TokenProbe func(ctx context.Context) error
-	// SessionEmail is the git identity of sessions (S6, OB-11); "" skips it.
+	// SessionEmail is the git identity of sessions (S6); "" skips it.
 	SessionEmail string
 	// NotifyMain receives the message for the development window about the items
 	// only configuration can settle (D-414; the owner is not pushed); nil leaves
 	// no note. The other items are only in the report and in status (D-681).
 	NotifyMain func(ctx context.Context, text string)
-}
-
-// ServiceInfo is one declared service as S5 reads it.
-type ServiceInfo struct {
-	Name, LogPath string
 }
 
 type obState struct {

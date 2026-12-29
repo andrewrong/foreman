@@ -42,14 +42,13 @@ tests:
 - {"name":"test:acceptance-vacuous-selector-is-mechanical","covers":["D-454","D-644"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
 - {"name":"test:add-dependency-in-srt","covers":["D-178"]}
-- {"name":"test:admission-branch-protection-not-applicable","covers":["D-327"]}
-- {"name":"test:admission-branch-protection-plan-unavailable-reaches-status","covers":["D-327","D-328"]}
 - {"name":"test:admission-gap-goes-to-main-window-once","covers":["D-414"]}
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
 - {"name":"test:admission-owner-findings-told-once-across-restart","covers":["D-414"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
-- {"name":"test:admission-s3-required-checks-unreadable-warns","covers":["D-324"]}
-- {"name":"test:admission-s5-s6-warn-only-owner-items","covers":["D-324"]}
+- {"name":"test:admission-s3-ci-gate","covers":["D-681"]}
+- {"name":"test:admission-s6-noreply-only","covers":["D-681"]}
+- {"name":"test:admission-s6-warns-non-noreply-identity","covers":["D-681"]}
 - {"name":"test:admission-s7-existing-project-rectify","covers":["D-425"]}
 - {"name":"test:admission-s7-new-project-gated","covers":["D-425"]}
 - {"name":"test:admission-s7-record-validity","covers":["D-425","D-681"]}
@@ -256,7 +255,6 @@ tests:
 - {"name":"test:blueprint-waiver-reaches-the-machine","covers":["D-230"]}
 - {"name":"test:blueprint-waiver-without-reason-rejected","covers":["D-223"]}
 - {"name":"test:bpexec-signature-includes-reason","covers":["D-454"]}
-- {"name":"test:branch-protection-plan-unavailable-is-not-applicable","covers":["D-327","D-328"]}
 - {"name":"test:breaker-holds-finished-check","covers":["D-533"]}
 - {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
 - {"name":"test:brief-marks-proven-samples","covers":["D-666"]}
@@ -744,7 +742,7 @@ tests:
 - {"name":"test:forge-ci-conclusion-classes","covers":["D-196"]}
 - {"name":"test:forge-client-no-meter","covers":["D-468"]}
 - {"name":"test:forge-conditional-get","covers":["forge:FG-3"]}
-- {"name":"test:forge-error-mapping","covers":["D-075","D-327","forge:FG-5"]}
+- {"name":"test:forge-error-mapping","covers":["D-075","forge:FG-5"]}
 - {"name":"test:forge-graphql-cost","covers":["forge:FG-8"]}
 - {"name":"test:forge-list-pagination","covers":["D-196"]}
 - {"name":"test:forge-live-smoke","covers":["D-075"]}
@@ -1233,6 +1231,7 @@ tests:
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
 - {"name":"test:onboard-runs-rehearsal-first","covers":["D-425","D-681"]}
 - {"name":"test:onboard-shows-no-hygiene-item","covers":["D-681"]}
+- {"name":"test:onboard-token-problem-fails-ob7","covers":["D-681"]}
 - {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633","D-681"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-cancelled-check-keeps-state","covers":["D-643"]}
@@ -1515,7 +1514,6 @@ tests:
 - {"name":"test:release-assemble-completes-payload","covers":["D-525"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
 - {"name":"test:repair-round-fresh-session","covers":["D-301"]}
-- {"name":"test:repo-visibility-read","covers":["D-328"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-and-remove-keep-both","covers":["D-188"]}
 - {"name":"test:req-after-concurrent-add-keeps-graph-acyclic","covers":["D-188"]}

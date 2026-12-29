@@ -1684,7 +1684,7 @@ decisions:
   - id: D-681
     date: 2026-12-29
     amends: [D-425, D-546, D-201, D-353]
-    supersedes: D-352
+    supersedes: [D-352, D-327, D-328]
     retires_tests:
       - "test:rehearsal-config-hash-approved-images"
       - "test:onboarding-go-setup-advice"
@@ -1699,6 +1699,12 @@ decisions:
       - "test:onboarding-go-base-is-of-the-checked-head"
       - "test:base-lang-failure-carries-exit-and-output"
       - "test:base-lang-prepares-other-language-roots"
+      - "test:admission-branch-protection-not-applicable"
+      - "test:admission-branch-protection-plan-unavailable-reaches-status"
+      - "test:branch-protection-plan-unavailable-is-not-applicable"
+      - "test:repo-visibility-read"
+      - "test:admission-s3-required-checks-unreadable-warns"
+      - "test:admission-s5-s6-warn-only-owner-items"
     statement: |-
       （任务 692；owner 2026-12-29 要求接入流程做减法：净删除，稳定性不降。D-323、D-324、D-636 等只在文本里引用，F8。）D-681：
       ① 通过的演练记录不再因项目配置变化过期（推翻 D-425 的配置哈希判定与 D-636 为哈希所做的 omitempty 要求）。没有记录或记录为失败仍是 S7 fail。原因：判定按整个项目配置的哈希，改任何一项配置或发版给配置结构加字段都会让全部项目的演练失效，整改期过后即拒收需求；改了 L0 或 access 的问题由按当前配置重跑的项目体检发现并暂停派发。表 onboarding_rehearsal 的 config_hash 列保留、写空串，不做迁移。
@@ -1706,6 +1712,7 @@ decisions:
       ③ 接入检查不再自动创建整改需求（推翻 D-323 ④、D-324 ④）：产出低（共 7 个，2 个合并），不符合项在 foreman onboard 报告与 foreman status 里可见，仍按 D-414 给开发窗口留言；已建的整改需求与 meta admission/<项目> 记录照常加载，不迁移。
       ④ 删除准入项 S2（推翻 D-323 ① ② 中的 S2 与 D-546 ① ③ 的派生复查与去重）：它把同一份体检记录再归类一次；体检自己在环境类失败时暂停派发（D-320）并经开工前自检通知（D-384），两者不变。随之删除 Health.OnRecord、Onboarding 的 Invalidate/NoteHygiene、config check 的 S2 行。foreman l0 try 仍按 H1..H3 归类。D-546 ② ④ 不变。
       ⑤ 删除 OB-12、OB-13 与演练里只读它们的步骤，OB-9 只保留“声明了但装不上”（推翻 D-201 中 OB-13 的部分、D-353 中单语言基线运行的部分；沙箱命令环境与 prepare 顺序不变）。三项对派发唯一起阻断作用的是 OB-12 的包管理器判定，与 S1 是同一事实；其余只报告：基线 L0 由项目体检跑，预热失败由 cache-warm 报告，缺少工具声明由 S1 报告。注意：体检结论出来前代码闸门是开的，这一点删除前后相同。随之删除 BaseLang、HealthRequest.OnlyLang、Health.RecordAt 与预热失败清单文件。
-    enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearsal-ignores-setup-go-settings；test:onboard-unreadable-repo-files-no-rectification；test:onboard-shows-no-hygiene-item；test:onboard-admission-s1-and-toolchain-gate"
+      ⑥ 删除准入项 S5、S6 中除 noreply 身份警告外的部分（AGENTS.md、token 探测、分支规则），以及 S3 读默认分支保护与必需状态检查（OB-3；D-327、D-328 整条作废，D-324 的相应部分只在文本里引用，F8）。接入留言大多是做不到的“读不到分支保护”；foreman 是唯一合并者并在合并前核对 PR 的 CI；token 读不了仓库时 OB-7 读 workflow 失败并拒绝服务。保留：新项目没有 PR 触发的 CI 不服务。随之删除 OP-12、OP-17。
+    enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearsal-ignores-setup-go-settings；test:onboard-unreadable-repo-files-no-rectification；test:onboard-shows-no-hygiene-item；test:onboard-admission-s1-and-toolchain-gate；test:admission-s3-ci-gate；test:admission-s6-warns-non-noreply-identity；test:admission-s6-noreply-only；test:onboard-token-problem-fails-ob7"
     status: active
     # end D-681

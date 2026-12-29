@@ -89,13 +89,13 @@ func AdmissionResults(f LangFacts) []ObResult {
 	return []ObResult{s1Result(f)}
 }
 
-// admissionItems is S1..S3, S5 and S6 of one check (S4 is the health check's).
+// admissionItems is S1, S3 and S6 of one check (S4 is the health check's).
 func admissionItems(ctx context.Context, t ObTarget, f LangFacts) []ObResult {
 	ars := AdmissionResults(f)
 	if r, ok := s3Result(ctx, t); ok {
 		ars = append(ars, r)
 	}
-	return append(ars, s5Result(t), s6Result(ctx, t, f))
+	return append(ars, s6Result(t))
 }
 
 func s1Result(f LangFacts) ObResult {

@@ -23,7 +23,6 @@ type LangFacts struct {
 	Det      model.Detection
 	Profiles []model.Profile
 	HasMise  bool            // the repository root has a mise.toml
-	HasRules bool            // the repository root has an AGENTS.md or CLAUDE.md (S6)
 	Mise     map[string]bool // tools mise.toml declares
 	// Pnpm is true when the repository uses pnpm: a pnpm-lock.yaml, or a
 	// package.json whose packageManager is pnpm (S1).
@@ -165,7 +164,6 @@ func (p LangProbe) Facts(ctx context.Context) (LangFacts, error) {
 	f.Bun = p.usesBun(ctx, sha, files, f.Det)
 	f.BadPM = p.unsupportedPM(ctx, sha, files, f.Det)
 	f.NoLock = p.missingLocks(ctx, sha, files, f.Det)
-	f.HasRules = hasFile(files, "AGENTS.md") || hasFile(files, "CLAUDE.md")
 	if f.HasMise = hasFile(files, "mise.toml"); f.HasMise {
 		body, err := p.Tree.Blob(ctx, sha, "mise.toml")
 		switch {
