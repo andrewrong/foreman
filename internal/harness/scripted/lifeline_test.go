@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -40,8 +41,30 @@ func runHost(dir string) int {
 	if cmd.Start() != nil {
 		return 1
 	}
+	fmt.Println(cmd.Process.Pid) // for the test's killAtTestEnd
 	_, _ = io.Copy(io.Discard, os.Stdin)
 	return 0
+}
+
+// killAtTestEnd kills the session led by pid when the test ends, however it
+// ends: a guard waits for the end of its stdin, which t.Cleanup closes and the
+// kernel closes when the test process dies (a -timeout panic runs no cleanup).
+// Without it a failing run leaves the child holding its CPU slot.
+func killAtTestEnd(t *testing.T, pid int) {
+	t.Helper()
+	guard := exec.Command("/bin/sh", "-c", `read _; kill -KILL "-$1" 2>/dev/null`, "sh", strconv.Itoa(pid))
+	in, err := guard.StdinPipe()
+	if err == nil {
+		err = guard.Start()
+	}
+	if err != nil {
+		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		in.Close()
+		_ = guard.Wait() // its status is the kill's: 1 when the child is gone already
+	})
 }
 
 // TestScriptedChildEndsWithItsTestProcess: a test process that is killed while
@@ -71,9 +94,18 @@ func TestScriptedChildEndsWithItsTestProcess(t *testing.T) {
 	if _, err := host.StdinPipe(); err != nil {
 		t.Fatal(err)
 	}
+	out, err := host.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := host.Start(); err != nil {
 		t.Fatal(err)
 	}
+	var child int
+	if _, err := fmt.Fscan(out, &child); err != nil {
+		t.Fatal(err)
+	}
+	killAtTestEnd(t, child)
 	held.Close()                                // host and child keep the lock
 	w, err := os.OpenFile(fifo, os.O_WRONLY, 0) // returns once the child is at Block
 	if err != nil {
