@@ -31,7 +31,7 @@ func s1For(t *testing.T, files map[string]string, mise ...string) ObResult {
 	}
 	p.ParseMise = func(string) map[string]bool { return declared }
 	p.Profiles[0].RequireAlso = []string{"tsconfig.json"}
-	f, err := p.Facts(context.Background(), false)
+	f, err := p.Facts(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func s1For(t *testing.T, files map[string]string, mise ...string) ObResult {
 	return ObResult{}
 }
 
-// test:onboarding-accepts-bun (D-349, S1, OB-9): bun.lock or bun.lockb is the
+// test:onboarding-accepts-bun (D-349, S1): bun.lock or bun.lockb is the
 // lockfile of a typescript root and bun is a supported package manager when
 // mise.toml declares bun; without the declaration S1 fails naming bun; a root
 // with no lockfile at all still fails and names bun.lock among the accepted

@@ -49,12 +49,6 @@ func TestLangWarmFillsCacheAndRunClonesIt(t *testing.T) {
 	if len(res.LangFailed) != 1 || !strings.HasPrefix(res.LangFailed[0], "python .: ") {
 		t.Errorf("failed languages %q", res.LangFailed)
 	}
-	if notes := WarmNotes(master); !strings.HasPrefix(notes["python"], "python .: ") || notes["typescript"] != "" {
-		t.Errorf("recorded failures %q", notes)
-	}
-	if !WarmCacheHas(master, "") || !WarmCacheHas(master, "fake-store") || WarmCacheHas(master, "npm") {
-		t.Error("WarmCacheHas disagrees with what was warmed")
-	}
 	got, err := os.ReadFile(filepath.Join(master, "warm", "fake-store", "installed"))
 	if err != nil || strings.TrimSpace(string(got)) != "install in web" {
 		t.Fatalf("language cache holds %q, %v", got, err)

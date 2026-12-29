@@ -20,7 +20,7 @@ const (
 func expectedOps() []string {
 	return []string{
 		"OP-01", "OP-02", "OP-03", "OP-04", "OP-05", "OP-06", "OP-07",
-		"OP-08", "OP-09", "OP-10", "OP-11", "OP-12", "OP-13", "OP-14", "FG-8",
+		"OP-08", "OP-09", "OP-10", "OP-11", "OP-13", "OP-14", "FG-8",
 	}
 }
 
@@ -85,14 +85,9 @@ func TestForgeLiveSmoke(t *testing.T) {
 }
 
 func (f *liveFlow) repoBasics() {
-	o, r := f.o, f.repo
+	o := f.o
 	f.must("OP-11", "RateLimit", func() error { return o.RateLimit(f.ctx) })
 	f.must("FIX", "default branch", func() error { return f.defaultBranch(f.ctx) })
-	f.must("OP-12", "BranchProtectionGet", func() error {
-		p, err := o.BranchProtectionGet(f.ctx, call(), r, f.base)
-		f.t.Logf("      protection available=%v", p.Available)
-		return err
-	})
 }
 
 // openPRs creates two branches from the same tip: A is the subject, B is

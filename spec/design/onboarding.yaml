@@ -1,6 +1,6 @@
 # 项目接入流程（D-133）。一个项目只有在下面全部检查通过后才被服务：调度器不为它派任何会话、不推送、不开 PR。
 # 检查由 foremand 执行（启动时、项目配置变化时、每天一次），结果写入 global.db，foreman status 与 Telegram 按项目列出未通过项。
-# D-323：S1..S6 是 foreman 的项目准入标准，见文末 standard；check 上的 std 字段指出它属于哪一项。
+# D-323：S1..S7（S2、S5 已删除，D-681）是 foreman 的项目准入标准，见文末 standard；check 上的 std 字段指出它属于哪一项。
 # 现有项目（optdesk、foreman-sandbox）同样适用；tracking_only 项目只检查标注了 tracking 的项。
 schema: foreman.onboarding/1
 
@@ -14,8 +14,7 @@ steps:
     name: 声明
     checks:
       - { id: OB-1, check: "config/projects/<项目>.toml 通过 schema 校验（repo_path、github_repo、default_branch、l0 等必填项，D-100、CF-01）", actor: 开发会话写配置, tracking: true }
-      - { id: OB-2, std: S6, check: "GitHub token 对该仓库可读、可推非默认分支、可开 PR（经 forge 探测，不改任何东西）", actor: foremand, tracking: true }
-      - { id: OB-3, std: S3, check: "默认分支保护状态已读取并记录（OP-12）；protection: unavailable 不阻断，但写入 status 并通知 owner（D-045）", actor: foremand }
+      - { id: OB-2, check: "GitHub token 对该仓库可读、可推非默认分支、可开 PR（经 forge 探测，不改任何东西）", actor: foremand, tracking: true }
 
   - step: 2
     name: 隐私（D-127）
@@ -29,25 +28,31 @@ steps:
   - step: 3
     name: 工具链与环境
     checks:
-      - { id: OB-9, std: S1, check: "仓库根目录有 mise.toml，OB-18 识别出的每种语言所需工具都已声明并能解析到已安装版本（D-085）；仓库用 pnpm（pnpm-lock.yaml 或 packageManager 为 pnpm）时 mise.toml 也须声明 pnpm（D-149）", actor: owner 合入 mise.toml }
-      - { id: OB-10, std: S2, check: "会话沙箱探测通过：按该项目的访问策略与各语言 profile 声明的路径逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
+      - { id: OB-9, std: S1, check: "mise.toml 声明的工具都能解析到已安装版本（D-085）；缺少声明由 S1 报告，只有这里能在运行任何命令前看出声明了但装不上（D-681）", actor: owner 合入 mise.toml 或安装所声明的版本 }
+      - { id: OB-10, check: "会话沙箱探测通过：按该项目的访问策略与各语言 profile 声明的路径逐格验证（access.yaml，crew sandbox probe 同类）", actor: foremand }
       - { id: OB-11, std: S6, check: "会话 git 身份为项目声明的 noreply 地址（P7）", actor: foremand }
-      - { id: OB-12, std: S1, check: "镜像已建立，每种语言的依赖缓存按其 profile 预热（如 Go 模块、npm/pnpm store、uv 缓存）；识别出 typescript 的项目其 lockfile 与 packageManager 必须是 npm、pnpm、yarn、bun 之一，否则不通过（D-322、D-349）", actor: foremand }
 
   - step: 4
     name: 基线
     checks:
-      - { id: OB-13, std: S4, check: "默认分支头上每种语言的 L0（命令来自项目配置或 profile）在沙箱内、预算内通过（项目体检 D-104 同一做法）；受影响范围判定按语言 profile，profile 没有判定方法的语言跑该语言的全量 L0；S7 演练的基线步骤另在沙箱内用项目 [access] 设置重跑 L0，OB-13 仍取体检记录，不以演练结果代替，D-464", actor: foremand }
-      - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
+      - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI（基线头的 CI 结果由演练的 CI 步骤看，S7）", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
-      - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由 OB-13 在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
-      - { id: OB-20, check: "默认分支（只跟踪项目为 tracked_branch）.github/workflows 里的 actions/setup-go 步骤：go-version 写成与 go.mod 的 toolchain（无则 go）要求不一致的字面版本，或显式 cache: false，都只警告（D-352）；消息点名 workflow 文件、job、步骤序号与改法（go-version-file: go.mod、删除 cache: false）；用 go-version-file、表达式、与 go.mod 一致的版本、没有 setup-go 都通过；任何情况不阻断，读取 workflow 或 go.mod 失败也只警告", actor: "owner 改 workflow" }
+      - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由项目体检在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
 
   - step: 5
     name: 入口与通知
     checks:
       - { id: OB-16, check: "Telegram 可达；项目出现在 /new 的项目列表与每日简报中", actor: foremand, tracking: true }
-      - { id: OB-17, std: S5, check: "服务部署声明（keeper）存在时：服务名、健康检查与部署方式已声明；没有服务的项目跳过", actor: owner }
+      - { id: OB-17, check: "服务部署声明（keeper）存在时：服务名、健康检查与部署方式已声明；没有服务的项目跳过", actor: owner }
+
+# 已删除的检查项（D-681）：旧决定、旧记录与旧留言仍引用这些 id，这里只保留 id。
+retired_checks:
+  - { id: OB-20, was: "actions/setup-go 设置建议（D-352）" }
+  - { id: OB-3, was: "读取默认分支保护：foreman 是唯一合并者并核对 PR 的 CI" }
+  - { id: S5, was: "服务声明有 name 与 log_path（D-324）" }
+  - { id: S2, was: "沙箱测试卫生：把体检失败输出归类成接入项（D-323 ②）；foreman l0 try 仍按 H1..H3 归类" }
+  - { id: OB-12, was: "缓存预热与包管理器：包管理器由 S1 判定（同一事实），预热失败由 cache-warm 启动检查与日志报告" }
+  - { id: OB-13, was: "接入时的基线 L0：项目体检跑同样的命令" }
 
 result:
   - "全部通过：项目状态 onboarded，开始被服务"
@@ -55,68 +60,50 @@ result:
   - "已接入项目在每日复查中出现未通过项：停止派发新会话（进行中的会话不打断），通知 owner"
 
 # ---- 项目准入标准（D-323，owner 2026-12-06）----
-# foreman 自己定义准入标准，项目必须符合。S1..S4 与 S7 为 required，S5、S6 只警告。每项的结论为 pass、warn、fail 三级；
-# 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-15、OB-16 不属于标准，行为不变，仍未检查。
-# 被标准吸收而语义变化的 OB：OB-12（S1，不再只在接入时检查，体检与 config check 也读）、OB-13（S4，加周期执行）、
-# OB-14 与 OB-19 与 OB-3（并入 S3，OB-14、OB-3 由“未检查”变为被检查）、OB-10（S2 的静态半边，动态半边为新增）、OB-17（S5）、OB-2 与 OB-11（S6）。
-# 没有 OB 编号被废弃；OB-19 的“已通过过接入的项目只警告”规则由下面的整改期取代（有截止日期而非永久警告）。
+# foreman 自己定义准入标准，项目必须符合。S1、S3 与 S7 为 required，S6 只警告（S2、S5 已删除，D-681）；S4 由项目体检执行，不是接入检查项。每项的结论为 pass、warn、fail 三级；
+# 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-2、OB-10、OB-15、OB-16、OB-17 接入检查里仍未检查（报告末尾照实列出）。
+# 被标准吸收而语义变化的 OB：OB-14 与 OB-19（并入 S3）、OB-11（S6）。
+# OB-19 的“已通过过接入的项目只警告”规则由下面的整改期取代（有截止日期而非永久警告）；已删除的编号见 retired_checks。
 standard:
   items:
     - id: S1
       name: 离线构建与测试
       level: required
-      check: "静态读取，不运行：每种已识别语言（OB-18）有 lockfile（go.sum、package-lock.json 或 pnpm-lock.yaml 或 yarn.lock 或 bun.lock、uv.lock 等）；包管理器与工具链在支持集合内（Go、npm、pnpm、yarn、bun、uv；deno 不支持，D-322、D-349）；依赖能由 profile 的 prepare 步骤在预热缓存后离线安装（OB-12 预热通过）；mise.toml 声明了所需工具（OB-9）"
-      verdict: "缺 lockfile、不支持的包管理器或工具链、预热失败、mise.toml 缺工具均为 fail"
+      check: "静态读取，不运行：每种已识别语言（OB-18）有 lockfile（go.sum、package-lock.json 或 pnpm-lock.yaml 或 yarn.lock 或 bun.lock、uv.lock 等）；包管理器与工具链在支持集合内（Go、npm、pnpm、yarn、bun、uv；deno 不支持，D-322、D-349）；mise.toml 声明了所需工具。依赖能否离线安装静态读取看不出来，不由本项判定：缓存预热失败由启动检查 cache-warm 与 daemon 日志报告（D-681），安装本身由 S7 演练第 1 步跑"
+      verdict: "缺 lockfile、不支持的包管理器或工具链、mise.toml 缺工具均为 fail"
       fix_hint: "每个失败原因一条固定提示（代码常量表：缺哪个 lockfile、哪个文件说明用了 deno、packageManager 的值、缺哪个 mise 工具）"
       surfaces: "foreman onboard、项目体检（foreman status 的项目行）、foreman config check；config check 与体检只做静态读取，不跑预热（闭合 D-322 已知缺口）"
       actor: "缺 lockfile：开发会话（需求）；换包管理器、补 mise.toml、改配置：owner"
-    - id: S2
-      name: 沙箱测试卫生
-      level: required
-      check: "动态判定，不 grep 源码：测试只写 TMPDIR、不写 /tmp 与其它沙箱外路径、不连外网、不用固定端口、外部服务内嵌或声明为仅 CI（build tag 或 [[ci]] 的 waive）。方法是读基线 L0（OB-13，接入时与每次体检）在真实沙箱里的失败输出，按单个失败测试套用特征表（复用 D-320 的环境类判定与解析：--- FAIL: 行到下一个顶层 --- FAIL: 之前），把失败归入子类：H1 沙箱外写入（operation not permitted、read-only file system、unix 套接字路径落在 /tmp 或过长）、H2 网络（D-320 的网络特征：unable to connect to、connection refused、no such host、i/o timeout、dial tcp、tls handshake、proxyconnect）、H3 固定端口（address already in use、监听时 bind: permission denied）"
-      verdict: "L0 有环境类失败且全部命中某子类为 fail（含子类、受影响的包与测试名）；L0 通过为 pass；L0 因非环境原因失败或尚未运行为 unknown（不算 pass，由 S4 报告）；混合失败按 D-320 ③：环境类测试判 S2，真实失败归 S4"
-      fix_hint: "特征表每个子类一条固定提示（H1：改用 t.TempDir 与 TMPDIR，内嵌 Postgres 的 socket 目录也放 TMPDIR；H2：内嵌依赖或加 CI-only tag 并在 [[ci]] 声明；H3：用端口 0 让系统分配），报告附首个命中的测试名与原始日志行；提示来自特征表，不由模型生成"
-      surfaces: "foreman onboard、项目体检（沿用 D-320 的环境类处理，另把结论写入准入结果）、foreman config check（只读最近一次体检结果，不运行 L0；没有结果显示 unknown）"
-      actor: "开发会话（需求）"
-      note: "不新增 L0 运行：S2 与 S4 共用同一次基线 L0 的结果。D-320 的环境类处理（infra、不建修复需求、暂停新 code 会话）不变；准入只是把同一事实归类并给出整改提示"
     - id: S3
-      name: CI 与 [[ci]] 对应、必需检查
+      name: CI 与 [[ci]] 对应、PR 触发
       level: required
-      check: "默认分支 .github/workflows 里每个 job 在 [[ci]] 里有对应行并有 l0、same_as 或带原因的 waive（OB-19 原样）；仓库有在 PR 上触发的 CI（OB-14）；默认分支保护已读取并设置了必需状态检查（OB-3：required_status_checks 非空）"
-      verdict: "[[ci]] 有缺口、没有 PR 触发的 CI、必需检查集合为空均为 fail；分支保护读不到（protection: unavailable，token 无权读）时必需检查一项一律为 warn，绝不为 fail，并通知 owner（D-045 不变，owner 2026-12-06 Q5）；私有仓库的分支保护读不到（套餐 403 “Upgrade to GitHub Pro”，D-327；或 token 权限 403 而 GET /repos/{o}/{r} 显示 private，D-328）时该项不适用：不警告、不通知、无 owner 动作，由 foreman 合并前核对 CI 代替；workflow 读取或解析失败为 warn"
-      fix_hint: "OB-19 的可粘贴 [[ci]] 候选（D-192）；必需检查缺失时列出建议的 job 名；来自 workflow 文件，不自动试跑"
+      check: "默认分支 .github/workflows 里每个 job 在 [[ci]] 里有对应行并有 l0、same_as 或带原因的 waive（OB-19 原样）；仓库有在 PR 上触发的 CI（OB-14）"
+      verdict: "[[ci]] 有缺口、没有 PR 触发的 CI 为 fail；workflow 读取或解析失败为 warn（读取失败同时由 OB-7 判 fail）。分支保护与必需状态检查不读（D-681）：foreman 是唯一合并者，合并前核对 PR 的 CI"
+      fix_hint: "OB-19 的可粘贴 [[ci]] 候选（D-192）；来自 workflow 文件，不自动试跑"
       surfaces: "foreman onboard、项目体检、foreman config check（[[ci]] 与 workflow 的对应只读本地与镜像文件）"
-      actor: "owner 补 [[ci]] 与仓库设置；workflow 缺 job 或缺 PR 触发：开发会话"
+      actor: "owner 补 [[ci]]；workflow 缺 job 或缺 PR 触发：开发会话"
     - id: S4
       name: 主干基线健康
-      level: required
-      check: "默认分支头的基线 L0 通过（OB-13，D-104）；接入时必须绿，之后每次体检重查并把结论写入准入结果；环境类失败归 S2，其余失败归 S4"
-      verdict: "非环境类失败为 fail（D-676：不建修复需求，foreman status 列出失败测试；也不建整改需求）；通过为 pass"
+      level: health
+      check: "默认分支头的基线 L0（项目体检，D-104），接入检查本身不跑、也没有 S4 项（D-681 ⑦）；新项目另由 S7 演练在服务前跑一次同样的 L0"
+      verdict: "环境类失败按 D-320 暂停派发；其余失败不暂停，foreman status 列出失败测试（D-676：不建修复需求）"
       fix_hint: "失败的包与测试名"
-      surfaces: "foreman onboard、项目体检、foreman status"
+      surfaces: "项目体检、foreman status"
       actor: "owner 或开发会话（D-676：不自动开需求）"
-    - id: S5
-      name: 部署方式与线上版本可查
-      level: warn
-      check: "有服务的项目：service 声明了服务名与 log_path（D-324：目前只查这两项，部署方式、健康检查与线上版本声明待服务配置接入检查目标后补）；没有服务的项目跳过"
-      verdict: "缺任何一项为 warn，不阻断"
-      fix_hint: "缺哪一项的固定提示"
-      surfaces: "foreman onboard、foreman config check"
-      actor: "owner"
     - id: S6
-      name: 项目规则与凭据
+      name: 会话身份
       level: warn
-      check: "仓库根有 AGENTS.md 或 CLAUDE.md；分支规则已知（默认分支与保护状态，OB-3 的读取结果）；GitHub token 读、推非默认分支、开 PR 探测通过（OB-2）；会话 git 身份为 noreply（OB-11）"
-      verdict: "缺任何一项为 warn，不阻断（私有仓库的分支规则读不到时不适用，不算缺，D-327、D-328）；OB-2 与 OB-11 原有的阻断语义不变；凭据只做 token 探测，不新增配置键（owner 2026-12-06 Q4）"
-      fix_hint: "缺哪一项的固定提示"
-      surfaces: "foreman onboard、foreman config check"
-      actor: "owner（凭据与配置）；AGENTS.md：开发会话"
+      check: "会话 git 身份为 noreply（OB-11）"
+      verdict: "不是为 warn，不阻断（D-681）"
+      fix_hint: "换成 GitHub noreply 地址"
+      surfaces: "foreman onboard"
+      actor: "owner"
 
     - id: S7
       name: 接入演练
       level: required
-      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备与 L0（取 OB-12、OB-13 的同一次结果，另在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（项目的 L0 在项目沙箱内运行：与体检、coder 的 L0 同一个 launcher 与同一份 [access] 设置（local_bind、sysv_ipc、r1_declared），基线失败即 fail；仅因沙箱失败（如 bind: operation not permitted）时失败原因点名可能缺的 access 设置，D-464；无法取得沙箱运行器时回退为干净检出里经 mise 运行 L0 命令 + [[ci]] 的 l0 行，每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none；且 OB-20 无问题，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
-      verdict: "没有演练记录、最近一次演练任一步 fail、或通过的记录之后项目配置已变更（哈希不同）为 fail；基线提交变化不使记录失效；全部通过为 pass。每个失败步骤标 stage 与归类（foreman 缺陷 / 项目需改）"
+      check: "对基线分支真正跑一遍 foreman 之后会跑的阶段（D-425）：1 环境准备（在干净检出里经 mise 跑 PrepareSteps 的依赖安装，与 draft check 同一路径）；2 基线 dry-run（项目的 L0 在项目沙箱内运行：与体检、coder 的 L0 同一个 launcher 与同一份 [access] 设置（local_bind、sysv_ipc、r1_declared），基线失败即 fail；仅因沙箱失败（如 bind: operation not permitted）时失败原因点名可能缺的 access 设置，D-464；无法取得沙箱运行器时回退为干净检出里经 mise 运行 L0 命令 + [[ci]] 的 l0 行，每个 argv 逐元素做 shell 引号转义再交给 /bin/sh -c，D-463）；3 整棵树 privguard（遵守 allow.yaml；P1/P2 非词表命中与 P3 forbidden-file、binary、too-large 即 fail）；4 CI（基线头上项目实际有的每个 workflow（按 workflow 文件、无则按名字归并）各取最新一次运行，全部成功才为 green，不看 workflow 叫什么名字；基线头没有任何 workflow 运行为 none，D-463）；5 keeper 服务（有服务时在临时目录跑配置的 build 线，静态核对 artifacts 存在、image 名、health 回环且端口唯一；不部署、不做活体健康检查）。命令 foreman onboard rehearse <项目>，只读，结果记 global.db 表 onboarding_rehearsal"
+      verdict: "没有演练记录、最近一次演练任一步 fail为 fail；基线提交变化与项目配置变化都不使通过的记录失效（D-681）；全部通过为 pass。每个失败步骤标 stage 与归类（foreman 缺陷 / 项目需改）"
       fix_hint: "每个失败步骤的原因与归类；归类为项目需改的写明改哪个文件或配置"
       surfaces: "foreman onboard、foreman onboard rehearse、foreman status 的项目行"
       actor: "项目需改：owner 或开发会话；foreman 缺陷：foreman 开发"
@@ -127,15 +114,13 @@ standard:
     key: "admission.rectify_until（projects/<p>.toml，YYYY-MM-DD，默认不设）"
     rules:
       - "“已接入”的判定：global.db 表 onboarding_ci 里有该项目的行（markOnboarded 在项目第一次达到 onboarded 时写入，OB-19 已用）；没有行即新项目"
-      - "新项目（onboarding_ci 无行）：忽略 admission.rectify_until；S1..S4 任一为 fail 即状态 onboarding，不开收件、不接新需求；S5、S6 只警告"
+      - "新项目（onboarding_ci 无行）：忽略 admission.rectify_until；S1、S3、S7 任一为 fail 即状态 onboarding，不开收件、不接新需求；S6 只警告"
       - "已接入项目（D-323 生效时已是 onboarded 的 optdesk、pi-agent-lab、github-runner、foreman-sandbox，以及之后所有达到过 onboarded 的项目）：required 项 fail 在 rectify_until 当天（含）之前只警告，项目继续接收需求；status 与每日简报显示整改期至哪天与未通过的 S 编号"
       - "过了 rectify_until 仍有 required 项 fail：只拒绝新需求（收件），进行中的需求与会话照常继续直到完成，项目通过后恢复（owner 2026-12-06 Q1）"
       - "已接入项目未设 admission.rectify_until：截止日默认为“该项目第一次运行准入检查的日期 + 30 天”。首次检查日期记在 global.db 表 admission_since(project, since)，只写一次，由 internal/clock 取日期，不读真实时钟；设了 rectify_until 则以它为准（owner 2026-12-06 Q2）"
-      - "复查节奏沿用现有：失败项目每 5 分钟、通过项目每 24 小时重查；S4 与 S2 的结论来自体检，随体检刷新"
-  auto_requirement:
-    - "触发：项目有 S1..S6 任一项不符合且该项 actor 含开发会话或 AI 流水线（S4 除外）时，每个项目最多自动创建一个整改需求，覆盖本次所有这类不符合项：一次失败事件一个需求，goal 与验收项按 S 编号分组列出每条原因与固定整改提示（goal 500 字上限，放不下以“... and N more”代替，完整清单在验收项）"
-    - "上限：独立计数（meta admission/<项目>）：同一项目同一时刻最多一个未关闭（未合并、未放弃）的整改需求；开着时新出现的不符合项只记录不再建；关闭后下一次失败事件再建一个。S4 的失败只在 foreman status 报告（D-676），不进整改需求"
-    - "owner 项：actor 只有 owner 的不符合项（配置、凭据、仓库设置、换包管理器的决定、部署声明）不生成需求，在 foreman status 与 Telegram 里单列给 owner（条目、原因、固定提示）"
-    - "新项目：未达标期间不开收件，整改需求由 foreman 经内部路径创建（收件关闭不挡内部提交），合并后重新检查"
+      - "复查节奏沿用现有：失败项目每 5 分钟、通过项目每 24 小时重查；体检结论见 foreman status"
+  findings:
+    - "不自动建整改需求（D-681）：不符合项只在 foreman onboard 报告与 foreman status 里；需要时由开发窗口投需求。旧版本建过的整改需求照常存在与执行，meta admission/<项目> 记录闲置"
+    - "owner 项（配置、凭据、仓库设置、换包管理器的决定、部署声明）在 foreman status 里单列，并给开发窗口留一次 main_notes（D-414），不推送 owner"
   l0_try:
     - "foreman l0 try <项目> -- <命令...>（D-324）：在该项目的检查沙箱里对默认分支头跑这一条候选命令一次，打印退出码、全部失败的包与测试、H1..H3 分类与提示；只读，不写配置、体检记录、熔断器、需求"

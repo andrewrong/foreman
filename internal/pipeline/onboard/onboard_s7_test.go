@@ -2,12 +2,12 @@ package onboard
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 func s7Of(t *testing.T, res []ObResult) ObResult {
@@ -29,7 +29,7 @@ func TestAdmissionS7NewProjectGated(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC))
 	o := admissionDB(t, clk)
-	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""}), model.Hygiene{}), "fresh")
+	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""})), "fresh")
 	tgt.Rehearse = true
 	res, err := o.Check(ctx, tgt)
 	if err != nil {
@@ -41,14 +41,14 @@ func TestAdmissionS7NewProjectGated(t *testing.T) {
 	if o.Served("fresh") {
 		t.Fatal("a new project without a rehearsal stays in onboarding")
 	}
-	if err := o.RecordRehearsal(ctx, "fresh", false, "项目 fresh 的接入演练未通过：1/3 步失败。\n- [失败] CI", "b1", "h1"); err != nil {
+	if err := o.RecordRehearsal(ctx, "fresh", false, "项目 fresh 的接入演练未通过：1/3 步失败。\n- [失败] CI", "b1"); err != nil {
 		t.Fatal(err)
 	}
 	res, _ = o.Check(ctx, tgt)
 	if r := s7Of(t, res); r.Status != ObFail || !strings.Contains(r.Detail, "1/3 步失败") || o.Served("fresh") {
 		t.Fatalf("failed record: %+v served=%v", r, o.Served("fresh"))
 	}
-	if err := o.RecordRehearsal(ctx, "fresh", true, "ok", "b1", "h1"); err != nil {
+	if err := o.RecordRehearsal(ctx, "fresh", true, "ok", "b1"); err != nil {
 		t.Fatal(err)
 	}
 	res, _ = o.Check(ctx, tgt)
@@ -78,7 +78,7 @@ func TestAdmissionS7ExistingProjectRectify(t *testing.T) {
 	if err := o.markOnboarded(ctx, "old", t0.Add(-48*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""}), model.Hygiene{}), "old")
+	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""})), "old")
 	tgt.Rehearse = true
 	res, err := o.Check(ctx, tgt)
 	if err != nil {
@@ -100,7 +100,7 @@ func TestAdmissionS7ExistingProjectRectify(t *testing.T) {
 	if !o.Served("old") {
 		t.Fatal("running work stays served; only intake is refused")
 	}
-	if err := o.RecordRehearsal(ctx, "old", true, "ok", "b1", "h1"); err != nil {
+	if err := o.RecordRehearsal(ctx, "old", true, "ok", "b1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := o.Check(ctx, tgt); err != nil {
@@ -111,27 +111,25 @@ func TestAdmissionS7ExistingProjectRectify(t *testing.T) {
 	}
 }
 
-// test:admission-s7-record-validity (D-425): a passing record survives base
-// head changes but not a change of the project's configuration: S7 then asks
-// for a new run, naming the reason.
+// test:admission-s7-record-validity (D-425, D-681): a passing record stays
+// valid when the base head or the project's configuration changes, including
+// a record an older foreman stored with a configuration hash; a failed record
+// and no record still fail.
 func TestAdmissionS7RecordValidity(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC))
 	o := admissionDB(t, clk)
-	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""}), model.Hygiene{}), "v")
+	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""})), "v")
 	tgt.Rehearse = true
-	cur := "h1"
-	tgt.ConfigHash = func() string { return cur }
-	if err := o.RecordRehearsal(ctx, "v", true, "ok", "base-old", "h1"); err != nil {
+	if err := o.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO onboarding_rehearsal(project, passed, at, detail, base_sha, config_hash)
+			VALUES ('v', 1, '2026-12-27T12:37:00Z', 'ok', 'base-old', 'hash-of-another-config')`)
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
 	res, _ := o.Check(ctx, tgt)
-	if r := s7Of(t, res); r.Status != ObPass {
-		t.Fatalf("same config, any base head: %+v", r)
-	}
-	cur = "h2"
-	res, _ = o.Check(ctx, tgt)
-	if r := s7Of(t, res); r.Status == ObPass || !strings.Contains(r.Detail, "配置已变更") || !strings.Contains(r.Detail, "foreman onboard rehearse v") {
-		t.Fatalf("changed config must make the record stale: %+v", r)
+	if r := s7Of(t, res); r.Status != ObPass || !o.Served("v") {
+		t.Fatalf("an old passed record must still pass: %+v", r)
 	}
 }

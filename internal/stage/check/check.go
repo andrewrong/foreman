@@ -198,9 +198,6 @@ type l0Job struct {
 	// before it starts, and what the warm cache already provides is pruned from
 	// the directory when it ends, however it ends.
 	Persistent bool
-	// OnlyLang, with All, runs the whole-project commands of this language only;
-	// the other languages' roots are prepared (BaseLang).
-	OnlyLang string
 	// PrepareOnly keeps only the profile prepare steps of the plan and drops
 	// the L0 commands and the project-wide steps; Extra then runs after them.
 	// Acceptance uses it so its command runs in a workspace prepared exactly as
@@ -460,8 +457,9 @@ func envEvent(j l0Job, shown []string, out, sig string) model.Event {
 
 // failedCommand turns the failure of an L0 command into its event (D-105): an
 // environment-class log is infra; failing go tests are compared with the base
-// when the stage has a Route, which can excuse the command (excused is true
-// and the event is empty: the stage goes on with the next command).
+// when the stage has a Route and the command runs nothing but go test
+// (D-683), which can excuse the command (excused is true and the event is
+// empty: the stage goes on with the next command).
 func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, own string) (ev model.Event, excused bool) {
 	fails := ParseGoFailures(out)
 	// A sandbox refusal in the log taints the whole command, unless the failing
@@ -482,7 +480,7 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, 
 	if j.Failures != nil {
 		*j.Failures = fails
 	}
-	if j.Route != nil && fails != nil {
+	if j.Route != nil && fails != nil && goTestOnly(shown) {
 		if rt := j.Route(ctx, shown, fails, out); rt.Handled {
 			if len(rt.New) == 0 {
 				return model.Event{}, true

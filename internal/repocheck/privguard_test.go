@@ -124,6 +124,7 @@ func TestPrivguardRuleDocStrict(t *testing.T) {
 		"spec/design/privguard.yaml",
 		".pre-commit-config.yaml",
 		"tools/hooks/prepush-scan.sh",
+		"AGENTS.md",
 	} {
 		content, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(doc)))
 		if err != nil {

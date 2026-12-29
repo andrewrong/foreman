@@ -25,8 +25,6 @@ const (
 	swapLockName   = ".lock"
 	goCacheName    = "gocache"
 	goModCacheName = "gomodcache"
-	// langFailedName lists the language warm-ups that failed (warm/<name>).
-	langFailedName = "lang-failed"
 	// warmFormatName holds warmFormat, the revision of what a warm-up produces
 	// (D-159): a warm cache of another revision is rebuilt for the same commit.
 	warmFormatName = "format"

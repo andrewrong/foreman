@@ -21,7 +21,6 @@ import (
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/resource/ledger"
-	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
@@ -263,59 +262,65 @@ func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
 	}
 }
 
-// test:admission-branch-protection-plan-unavailable-reaches-status (D-327,
-// D-328): a private repository whose branch protection cannot be read (the plan
-// 403, or the permission 403 a fine-grained token gets before the plan is even
-// checked) makes `foreman onboard` and `foreman status` say "not applicable"
-// instead of asking the owner for a permission; a public repository, or one
-// whose visibility cannot be read, keeps the owner action.
-func TestAdmissionBranchProtectionPlanUnavailableReachesStatus(t *testing.T) {
-	const na = "私有仓库在当前 GitHub 套餐下没有分支保护，由 foreman 合并前核对 CI 代替"
-	const planBody = `{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature."}`
-	const permBody = `{"message":"Resource not accessible by personal access token"}`
-	for _, c := range []struct {
-		name, body string
-		repoStatus int
-		repoBody   string
-		wantNA     bool
-	}{
-		{"private-plan", planBody, 200, `{"id":1,"private":true}`, true},
-		{"private-permission", permBody, 200, `{"id":1,"private":true}`, true},
-		{"public-permission", permBody, 200, `{"id":1,"private":false}`, false},
-		{"unknown-permission", permBody, 403, permBody, false},
-	} {
-		hub := newWorkflowHub(t)
-		hub.set("secrets.yml", scanWorkflow)
-		hub.protStatus, hub.protBody = http.StatusForbidden, c.body
-		hub.repoStatus, hub.repoBody = c.repoStatus, c.repoBody
-		profiles, err := schema.LoadEmbedded() // the admission items S3 and S6 run once a language profile is loaded
-		if err != nil {
-			t.Fatal(err)
-		}
-		cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
-		cfg.Profiles = profiles
-		a := composeApp(t, cfg)
-		report, err := a.OnboardCommand(context.Background(), "p")
-		if err != nil {
-			t.Fatal(err)
-		}
-		status := strings.Join(a.OnboardLines(), "\n")
-		if got := strings.Contains(report, na); got != c.wantNA {
-			t.Errorf("%s: report has the not-applicable text = %v:\n%s", c.name, got, report)
-		}
-		if got := strings.Contains(status, "分支规则未知") || strings.Contains(status, "读不到默认分支"); got == c.wantNA {
-			t.Errorf("%s: status mentions the protection = %v, want %v:\n%s", c.name, got, !c.wantNA, status)
+// test:admission-s6-noreply-only (D-681): of the former S5 and S6 only the
+// non-noreply session identity is reported; the branch protection is never read
+// and no report or status line speaks of it, of services or of AGENTS.md.
+func TestAdmissionS6NoreplyOnly(t *testing.T) {
+	hub := newWorkflowHub(t)
+	hub.set("secrets.yml", scanWorkflow)
+	hub.protStatus, hub.protBody = http.StatusForbidden, `{"message":"Resource not accessible by personal access token"}`
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
+	cfg.Profiles = profiles
+	cfg.SessionGit.Email = "me@example.com"
+	a := composeApp(t, cfg)
+	report, err := a.OnboardCommand(context.Background(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What the report says is not checked: nothing that is retired (OB-3) or
+	// that S3 (OB-14) and S6 (OB-11) do check.
+	_, unchecked, ok := strings.Cut(report, "尚未检查（只报告，不阻断）：")
+	unchecked, _, _ = strings.Cut(unchecked, "\n")
+	if !ok || !strings.Contains(unchecked, "OB-17") || slices.ContainsFunc(strings.Split(unchecked, ", "), func(id string) bool {
+		return id == "OB-3" || id == "OB-11" || id == "OB-14"
+	}) {
+		t.Errorf("not-checked list %q", unchecked)
+	}
+	all := report + strings.Join(a.OnboardLines(), "\n")
+	if !strings.Contains(all, "S6") || !strings.Contains(all, "noreply") {
+		t.Errorf("want the S6 noreply warning:\n%s", all)
+	}
+	for _, gone := range []string{"S5", "分支保护", "分支规则", "AGENTS.md", "必需状态检查"} {
+		if strings.Contains(all, gone) {
+			t.Errorf("%q is still reported:\n%s", gone, all)
 		}
 	}
 }
 
-// The base run of a language belongs to the project being checked, not to the
-// daemon config's first project: two projects must not share a run directory.
-func TestOnboardBaselineUsesTheCheckedProject(t *testing.T) {
-	p := &Project{ProjectID: "second"}
-	req := baseRequest(Config{Home: "/h", Project: "first"}, p, "abc", model.Profile{Lang: "python"}, nil)
-	if req.Project != "second" || req.Home != "/h" || req.Profile.Lang != "python" {
-		t.Errorf("base request %+v", req)
+// test:onboard-token-problem-fails-ob7 (D-681): a token GitHub refuses is
+// reported by OB-7, which stops the project; no other item is needed for it.
+func TestOnboardTokenProblemFailsOb7(t *testing.T) {
+	hub := newWorkflowHub(t) // everything outside the repository answers as usual
+	refused := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/repos/") {
+			hub.srv.Config.Handler.ServeHTTP(w, r)
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = io.WriteString(w, `{"message":"Resource not accessible by personal access token"}`)
+	}))
+	t.Cleanup(refused.Close)
+	a := composeApp(t, scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), refused.URL))
+	report := a.Onboard.Report("p")
+	if !strings.Contains(report, "OB-7  未通过") || !strings.Contains(report, "读取 .github/workflows 失败") {
+		t.Errorf("OB-7 does not report the refused token:\n%s", report)
+	}
+	if a.Onboard.Served("p") {
+		t.Error("a project whose token is refused must not be served")
 	}
 }
 
@@ -329,10 +334,15 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 	}
 	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
 	cfg.Profiles = profiles
+	live := schema.Project{DefaultBranch: "main"}
+	cfg.CILive = func(string) schema.Project { return live }
 	a := composeApp(t, cfg)
 	a.rehearseIn = func(_ context.Context, project string) (rehearse.Inputs, error) {
-		return rehearse.Inputs{Project: project, Sources: []string{cfg.Remote}, Branch: "main", Acc: rehearse.DefaultAcc(), L0: []string{"true"},
-			CIState: func(context.Context) (string, error) { return "green", nil }}, nil
+		in := rehearse.Inputs{Project: project, Sources: []string{cfg.Remote}, Branch: "main", Acc: rehearse.DefaultAcc(),
+			CIState: func(context.Context) (string, error) { return "green", nil }}
+		in.FromProject(live)
+		in.L0 = []string{"true"}
+		return in, nil
 	}
 	report, err := a.OnboardCommand(context.Background(), "p")
 	if i, j := strings.Index(report, "接入演练通过"), strings.Index(report, "接入检查"); err != nil || i < 0 || j < i {
@@ -340,5 +350,36 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 	}
 	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != onboard.ObPass {
 		t.Errorf("S7 after a passing rehearsal: %+v %v", r, ok)
+	}
+	live.L0 = [][]string{{"make", "test"}} // D-681: a config change does not expire the passed record
+	a.CheckOnboarding(context.Background())
+	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != onboard.ObPass {
+		t.Errorf("S7 after the project config changed: %+v %v", r, ok)
+	}
+	if status := strings.Join(a.OnboardLines(), "\n"); strings.Contains(status, "S7") {
+		t.Errorf("status still warns about S7:\n%s", status)
+	}
+}
+
+// test:onboard-shows-no-hygiene-item (D-681): the health record is the health
+// check's alone: neither `foreman onboard`, `foreman status` nor `foreman
+// config check` has an S2 item for it.
+func TestOnboardShowsNoHygieneItem(t *testing.T) {
+	hub := newWorkflowHub(t)
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
+	cfg.Profiles = profiles
+	a := composeApp(t, cfg)
+	report, err := a.OnboardCommand(context.Background(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := AdmissionLines(context.Background(), cfg.Home, &schema.Effective{Projects: map[string]schema.Project{"p": {}}})
+	all := report + strings.Join(a.OnboardLines(), "\n") + strings.Join(lines, "\n")
+	if !strings.Contains(all, "S1") || strings.Contains(all, "S2") {
+		t.Errorf("want S1 and no S2:\n%s", all)
 	}
 }

@@ -13,7 +13,7 @@ import (
 
 // FromProject sets what the rehearsal takes from the project's configuration.
 func (in *Inputs) FromProject(p schema.Project) {
-	in.ConfigHash, in.L0, in.Approved = ConfigHash(p), L0Lines(p.L0, p.CI), stages.ApprovedImages(p)
+	in.L0, in.Approved = L0Lines(p.L0, p.CI), stages.ApprovedImages(p)
 }
 
 // Inputs is everything one rehearsal needs; the caller (internal/app) fills it
@@ -27,16 +27,13 @@ type Inputs struct {
 	Terms   []string
 	// Approved are the project's approved images (D-636).
 	Approved []privguard.ApprovedImage
-	// BaseSHA and ConfigHash identify what was rehearsed; the caller records
-	// them with the result (D-425).
-	BaseSHA, ConfigHash string
+	// BaseSHA identifies what was rehearsed; the caller records it with the
+	// result (D-425).
+	BaseSHA string
 	// Acc is the tool environment shared with draft check; nil fields take the
 	// real implementation. Override are the project's profile overrides.
 	Acc      Acc
 	Override map[string]model.ProfileOverride
-	// Prepare is the optional extra check of stage 1 (the onboarding check
-	// the pipeline uses), run besides the install steps.
-	Prepare func(ctx context.Context) Step
 	// L0 are the shell lines of stage 2: the L0 commands and [[ci]] l0 rows.
 	L0 []string
 	// SandboxL0, when set, replaces L0 for stage 2: it runs the project's L0
@@ -47,10 +44,8 @@ type Inputs struct {
 	// services (for the unique-port check).
 	Services []*services.Service
 	All      map[string]*services.Service
-	// CIState reads the CI state of the base head; CIFindings are the OB-20
-	// findings of the workflow files.
-	CIState    func(ctx context.Context) (string, error)
-	CIFindings []string
+	// CIState reads the CI state of the base head.
+	CIState func(ctx context.Context) (string, error)
 }
 
 // Run runs every stage in a scratch checkout and removes it. It only reads
@@ -68,9 +63,6 @@ func Run(ctx context.Context, in Inputs) Report {
 	}
 	defer cleanup()
 	add(prepareStage(ctx, acc, dir, in))
-	if in.Prepare != nil {
-		add(in.Prepare(ctx))
-	}
 	if in.SandboxL0 != nil {
 		add(SandboxDryRun(ctx, in.SandboxL0))
 	} else {
@@ -82,7 +74,7 @@ func Run(ctx context.Context, in Inputs) Report {
 	if in.CIState != nil {
 		state, serr = in.CIState(ctx)
 	}
-	add(CIStage(state, serr, in.CIFindings))
+	add(CIStage(state, serr))
 	for _, s := range in.Services {
 		add(ScratchBuild(ctx, acc, in.Sources, in.Branch, s))
 		add(StaticChecks(dir, s, in.All)...)

@@ -85,7 +85,7 @@ type Project struct {
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
 	warmFailed   atomic.Value                                               // string
 	warmFn       func(context.Context, Config, string) recover.Check        // test seam: replaces warm
-	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the OB-13 base runs
+	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the cache warm-up
 	override     map[string]model.ProfileOverride                           // [profile.<lang>] of the project (D-135)
 	rectifyUntil string                                                     // admission.rectify_until (D-323)
 	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
@@ -160,7 +160,6 @@ func (a *App) projectMirror(project string) *session.Mirror {
 }
 
 func (a *App) wire(ctx context.Context, cfg Config) error {
-	a.wireRectify(cfg.Clock, cfg.Logf)
 	a.buildCIKit(cfg)
 	a.Meters = meter.NewStore()
 	a.wireQuota(ctx, cfg)
@@ -346,17 +345,16 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.OnEnv = onEnv
 	p.health.Toolchain = p.toolchainAt
+	broken := &failure.BrokenBase{Global: a.Stores.Global, Clock: cfg.Clock, Home: cfg.Home, Project: cfg.Project, Logf: cfg.Logf,
+		Main: func(ctx context.Context, text string) error { return a.addMainNote(ctx, cfg.Clock, text) }} // D-682
+	p.health.Broken = broken
 	pre := failure.Preflight{Work: a.Stores.Work, Clock: cfg.Clock, Project: cfg.Project}
 	p.health.OnFail = func(ctx context.Context, rec failure.HealthRecord) {
 		if err := pre.Report(ctx, rec); err != nil {
 			failure.LogfOr(cfg.Logf)("preflight %s: report: %v", cfg.Project, err)
 		}
 	}
-	p.health.OnRecord = func(ctx context.Context, rec failure.HealthRecord) { // D-546: S2 follows the verdict at once
-		a.Onboard.NoteHygiene(cfg.Project, rec.Hygiene())
-		a.startOnboardRecheck(ctx)
-	}
-	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, OnEnv: onEnv}
+	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, OnEnv: onEnv, Broken: broken}
 	a.Ops.OnBaseRed(cfg.Repo, failure.BaseRedHook(a.Ops, cfg.Repo, cfg.Project, func() *lifecycle.Drafts {
 		if a.Sched == nil {
 			return nil

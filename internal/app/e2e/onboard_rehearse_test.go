@@ -23,7 +23,7 @@ import (
 // test:onboard-rehearse-command-end-to-end (D-425): the rehearsal request
 // reaches the daemon over its socket, runs over a real git repository, comes
 // back as the Chinese conclusion-first report and leaves the record that
-// admission item S7 reads (with the base sha and the config hash, D-425).
+// admission item S7 reads (with the base sha, D-425).
 func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
 	t.Parallel()
 	home, err := os.MkdirTemp(testkit.ShortRoot(), "fmt")
@@ -56,7 +56,7 @@ func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
 	l0 := "false"
 	inputs := func(_ context.Context, project string) (rehearse.Inputs, error) {
 		return rehearse.Inputs{
-			Project: project, Sources: []string{repo}, Branch: "main", BaseSHA: "abc123", ConfigHash: "cfg-1",
+			Project: project, Sources: []string{repo}, Branch: "main", BaseSHA: "abc123",
 			Acc: rehearse.DefaultAcc(), L0: []string{l0},
 			CIState: func(context.Context) (string, error) { return "green", nil },
 		}, nil
@@ -71,9 +71,9 @@ func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
 	go func() { defer close(done); _ = server.Serve(ctx, ln, src.Handler()) }()
 	defer func() { cancel(); <-done }()
 
-	recorded := func() (passed int, detail, sha, cfg string) {
+	recorded := func() (passed int, detail, sha string) {
 		_ = stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT passed, detail, base_sha, config_hash FROM onboarding_rehearsal WHERE project = 'demo'`).Scan(&passed, &detail, &sha, &cfg)
+			return tx.QueryRow(`SELECT passed, detail, base_sha FROM onboarding_rehearsal WHERE project = 'demo'`).Scan(&passed, &detail, &sha)
 		})
 		return
 	}
@@ -87,7 +87,7 @@ func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
 	if !strings.Contains(first, "未通过") || !strings.Contains(out, rehearse.StageDryRun) {
 		t.Errorf("failing rehearsal must lead with the conclusion and name the stage: %q", out)
 	}
-	if p, d, _, _ := recorded(); p != 0 || !strings.Contains(d, "未通过") {
+	if p, d, _ := recorded(); p != 0 || !strings.Contains(d, "未通过") {
 		t.Errorf("failed rehearsal recorded as passed=%d %q", p, d)
 	}
 
@@ -100,7 +100,7 @@ func TestOnboardRehearseCommandEndToEnd(t *testing.T) {
 	if !strings.Contains(first, "通过") || strings.Contains(first, "未通过") {
 		t.Errorf("passing rehearsal conclusion: %q", out)
 	}
-	if p, _, sha, cfg := recorded(); p != 1 || sha != "abc123" || cfg != "cfg-1" {
-		t.Errorf("passing rehearsal record: passed=%d sha=%q cfg=%q", p, sha, cfg)
+	if p, _, sha := recorded(); p != 1 || sha != "abc123" {
+		t.Errorf("passing rehearsal record: passed=%d sha=%q", p, sha)
 	}
 }

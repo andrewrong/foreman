@@ -52,10 +52,6 @@ type ObResult struct {
 	// Findings are the admission items behind a not-met S item (D-323 4); not
 	// persisted.
 	Findings []model.AdmissionFinding `json:"-"`
-	// Reported is true when the cause of a not-met item was already told to the
-	// main window by another note, so no second note is made for it (D-546); not
-	// persisted.
-	Reported bool `json:"-"`
 }
 
 // ObTarget is one project to check. The functions are injected by the
@@ -72,62 +68,38 @@ type ObTarget struct {
 	// Scan scans the default branch of the project with the given terms
 	// (OB-8); nil fails the check.
 	Scan func(ctx context.Context, terms []string) (privguard.Baseline, error)
-	// Langs gathers the facts of the language checks OB-9, OB-12, OB-13 and
-	// OB-18 (D-135); base asks for the base L0 of every language too. Nil
+	// Langs gathers the facts of the language checks OB-9 and OB-18 (D-135).
+	// Nil
 	// leaves those items unchecked.
-	Langs func(ctx context.Context, base bool) (LangFacts, error)
+	Langs func(ctx context.Context) (LangFacts, error)
 	// CIGaps compares the project's [[ci]] with the CI workflow files of the
 	// default branch (OB-19, D-192): the text to show and how many gaps there
 	// are. Nil leaves OB-19 out.
 	CIGaps func(ctx context.Context) (detail string, gaps int, err error)
-	// GoMod reads the root go.mod of the branch the project works on ("" when
-	// it has none) for OB-20 (D-352); nil leaves OB-20 out.
-	GoMod func(ctx context.Context) (string, error)
 	// Rehearse turns on admission item S7, the latest onboarding rehearsal
 	// (D-425); false leaves S7 unchecked.
 	Rehearse bool
-	// ConfigHash is the hash of the project's configuration in force now; a
-	// passed rehearsal recorded with another hash is stale (D-425). Nil: no
-	// staleness check.
-	ConfigHash func() string
-	// Base is true for an explicit `foreman onboard`: the base L0 runs.
-	Base bool
 	// RectifyUntil is the project's admission.rectify_until (YYYY-MM-DD, "" =
 	// unset): the last day an onboarded project only warns about a failed
 	// admission standard item (D-323 3).
 	RectifyUntil string
-	// Protection reads the default branch protection (OP-12, D-323 S3): known
-	// is false when GitHub does not let the token read it; contexts are the
-	// required status checks. Nil leaves that part of S3 and S6 unchecked.
-	Protection func(ctx context.Context) (known bool, contexts []string, err error)
-	// Services are the project's declared services (S5); none skips S5.
-	Services []ServiceInfo
-	// TokenProbe reads the repository with the project's token (S6, OB-2);
-	// nil skips it.
-	TokenProbe func(ctx context.Context) error
-	// SessionEmail is the git identity of sessions (S6, OB-11); "" skips it.
+	// SessionEmail is the git identity of sessions (S6); "" skips it.
 	SessionEmail string
-	// Rectify receives the items a development session can fix (D-323 4);
-	// NotifyMain the message for the development window about those that need configuration or credentials (D-414; the owner is not pushed). Both optional.
-	Rectify    func(ctx context.Context, fs []model.AdmissionFinding)
+	// NotifyMain receives the message for the development window about the items
+	// only configuration can settle (D-414; the owner is not pushed); nil leaves
+	// no note. The other items are only in the report and in status (D-681).
 	NotifyMain func(ctx context.Context, text string)
-}
-
-// ServiceInfo is one declared service as S5 reads it.
-type ServiceInfo struct {
-	Name, LogPath string
 }
 
 type obState struct {
 	// refuse is why intake is closed once deadline has passed: the failed
 	// required admission item of an onboarded project (D-323 3); "" when none.
 	refuse, deadline string
-	findings         []model.AdmissionFinding // every admission finding of the check, owner ones too
+	findings         []model.AdmissionFinding // the admission findings the development window is told
 	results          []ObResult
 	baseline         *privguard.Baseline
 	at               time.Time
 	langs            *LangFacts // OB-18: what was detected (nil when not checked)
-	gen              uint64     // Invalidate count seen when the check started (D-546)
 }
 
 // Onboarding keeps the latest results of every project it checked.
@@ -140,12 +112,11 @@ type Onboarding struct {
 	mu    sync.Mutex // guards state and told
 	state map[string]*obState
 	told  map[string]string // project -> owner findings already notified
-	stale map[string]uint64 // project -> Invalidate count (D-546)
 }
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
 func notYetChecked() []string {
-	return []string{"OB-1", "OB-2", "OB-3", "OB-10", "OB-11", "OB-14", "OB-15", "OB-16", "OB-17"}
+	return []string{"OB-1", "OB-2", "OB-10", "OB-15", "OB-16", "OB-17"}
 }
 
 // Check runs OB-4..OB-8 for t, replaces the project's record and returns the
@@ -171,23 +142,17 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 		r8, base = baselineCheck(ctx, t)
 		res = append(res, r8)
 	}
-	o.mu.Lock()
-	gen := o.stale[t.Project]
-	o.mu.Unlock()
-	st := &obState{baseline: base, at: o.Clock.Now(), gen: gen}
+	st := &obState{baseline: base, at: o.Clock.Now()}
 	res = append(res, langItems(ctx, t, st)...)
 	if st.langs != nil && !t.Tracking {
 		ars := admissionItems(ctx, t, *st.langs)
 		if t.Rehearse {
-			ars = append(ars, o.s7Result(ctx, t.Project, t.cfgHash()))
+			ars = append(ars, o.s7Result(ctx, t.Project))
 		}
 		res = o.applyAdmission(ctx, t, st, res, ars)
 	}
 	if !t.Tracking && t.CIGaps != nil {
 		res = append(res, o.ciItem(ctx, t))
-	}
-	if t.Workflows != nil && t.GoMod != nil {
-		res = append(res, goSetupItem(ctx, t))
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -306,7 +271,7 @@ func langItems(ctx context.Context, t ObTarget, st *obState) []ObResult {
 	if t.Langs == nil {
 		return nil
 	}
-	f, err := t.Langs(ctx, t.Base)
+	f, err := t.Langs(ctx)
 	if err != nil {
 		return []ObResult{{ID: "OB-18", Status: ObWarn, Detail: "无法读取默认分支来识别语言：" + trunc(err.Error(), 200), Actor: "foremand 稍后重试"}}
 	}
@@ -362,40 +327,10 @@ func (o *Onboarding) Served(project string) bool {
 	return len(failed(st.results)) == 0
 }
 
-// Invalidate marks the project's check out of date, so the next pass checks it
-// at once: something its results are derived from (the health record) changed
-// (D-546). A check that started before the call does not clear the mark.
-func (o *Onboarding) Invalidate(project string) {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	if o.stale == nil {
-		o.stale = map[string]uint64{}
-	}
-	o.stale[project]++
-}
-
-// NoteHygiene is told what the latest health record says (D-546): it
-// invalidates the project only when that changes S2's outcome, so a record
-// that leaves S2 as it was (or a project without S2) costs no recheck (and no GitHub reads).
-func (o *Onboarding) NoteHygiene(project string, h model.Hygiene) {
-	now := s2Result(LangFacts{Hygiene: h})
-	was, ok := o.Item(project, "S2")
-	if !ok || (was.Status == now.Status && was.Reported == now.Reported && (now.Status != ObFail || was.Detail == now.Detail)) {
-		return // nothing derived from the record, or nothing that changed
-	}
-	o.Invalidate(project)
-}
-
 // Due reports whether the project should be checked again at now.
 func (o *Onboarding) Due(project string, now time.Time) bool {
 	st := o.get(project)
 	if st == nil {
-		return true
-	}
-	o.mu.Lock()
-	changed := o.stale[project] != st.gen
-	o.mu.Unlock()
-	if changed {
 		return true
 	}
 	if len(failed(st.results)) > 0 {
@@ -438,9 +373,7 @@ func (o *Onboarding) Lines() []string {
 			}
 		}
 		for _, f := range st.findings {
-			if f.Owner {
-				out = append(out, fmt.Sprintf("%s：%s 需 owner 处理：%s（%s）", n, f.Std, f.Reason, f.Hint))
-			}
+			out = append(out, fmt.Sprintf("%s：%s 需 owner 处理：%s（%s）", n, f.Std, f.Reason, f.Hint))
 		}
 	}
 	return out
@@ -459,7 +392,7 @@ func (o *Onboarding) Report(project string) string {
 	if len(failed(st.results)) > 0 {
 		verdict = "未通过，不服务（不派会话、不推送、不开 PR）"
 	}
-	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8 强制；语言项 OB-9、OB-12、OB-13、OB-18 只报告）：%s\n", project, verdict)
+	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8 强制；语言项 OB-9、OB-18 只报告）：%s\n", project, verdict)
 	label := map[string]string{ObPass: "通过", ObFail: "未通过", ObUnconfirmed: "通过（未经 owner 确认）", ObUnchecked: "尚未检查", ObWarn: "未通过（只报告，不阻断）"}
 	for _, r := range st.results {
 		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, label[r.Status], r.Detail)
@@ -494,8 +427,7 @@ func (o *Onboarding) Failures(project string) []ObResult {
 
 // Unsettled lists the projects whose latest check has an admission item that
 // really blocks dispatch: failed, which is what makes Served false. Unchecked
-// items block nothing and are not listed; neither is a failure whose cause the
-// health check already told the main window about (D-546, amending D-428). Each
+// items block nothing and are not listed (D-546, amending D-428). Each
 // project comes with those items and their reasons; the daemon routes a stall
 // from it at runtime.
 func (o *Onboarding) Unsettled() map[string]string {
@@ -505,7 +437,7 @@ func (o *Onboarding) Unsettled() map[string]string {
 	for project, st := range o.state {
 		var parts []string
 		for _, r := range st.results {
-			if strings.HasPrefix(r.ID, "S") && r.Status == ObFail && !r.Reported { // admission items
+			if strings.HasPrefix(r.ID, "S") && r.Status == ObFail { // admission items
 				parts = append(parts, r.ID+"（"+r.Status+"）："+r.Detail)
 			}
 		}
@@ -569,11 +501,4 @@ func (o *Onboarding) SavedRoots(ctx context.Context, project string) ([]model.Ro
 		return rows.Err()
 	})
 	return out, err
-}
-
-func (t ObTarget) cfgHash() string {
-	if t.ConfigHash == nil {
-		return ""
-	}
-	return t.ConfigHash()
 }

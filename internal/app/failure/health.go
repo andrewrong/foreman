@@ -74,6 +74,8 @@ type Health struct {
 	// Issues is the foreman issue log an environment failure is appended to
 	// (D-105 1); nil in tests that do not look at it.
 	Issues *IssueLog
+	// Broken leaves the window note of tests failing on the base (D-682).
+	Broken *BrokenBase
 	// OnEnv is told of an environment-class failure (D-110 1); nil in tests.
 	OnEnv func()
 	// Toolchain returns the hash of the toolchain files (mise.toml, lock files)
@@ -82,10 +84,6 @@ type Health struct {
 	// OnFail is told once per distinct environment failure (D-384): the first
 	// failing preflight, not each repeat of it after a restart or a new head.
 	OnFail func(ctx context.Context, rec HealthRecord)
-	// OnRecord is told after every recorded verdict, passed or failed, with the
-	// record already visible through Last: whatever is derived from the record
-	// is recomputed then, not on its own schedule (D-546). Nil in tests.
-	OnRecord func(ctx context.Context, rec HealthRecord)
 
 	mu      sync.Mutex
 	rec     *HealthRecord
@@ -272,10 +270,17 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	if rec.Env && h.OnFail != nil && (prev == nil || !prev.Env || failKey(*prev) != failKey(rec)) {
 		h.OnFail(ctx, rec)
 	}
-	if h.OnRecord != nil {
-		h.OnRecord(ctx, rec)
-	}
 	h.route(rec)
+	switch {
+	case rec.OK:
+		h.Broken.Passed(ctx)
+	case !rec.Env: // let through (Open): somebody has to be told (D-682)
+		fails := rec.Failing
+		if len(fails) == 0 {
+			fails = commandItem(rec.Command)
+		}
+		h.Broken.Failed(ctx, rec.Head, fails)
+	}
 	return rec, nil
 }
 
@@ -334,16 +339,6 @@ func (h *Health) Lines() []string {
 		}
 	}
 	return append(out, "  该项目暂停派发新的 code 会话，下次体检通过后恢复")
-}
-
-// RecordAt returns the last verdict only when it is of head sha under the
-// current settings; the record of an older head says nothing about sha (D-201).
-func (h *Health) RecordAt(sha string) (HealthRecord, bool) {
-	r := h.Last()
-	if r == nil || r.Head != sha || r.Config != h.Config {
-		return HealthRecord{}, false
-	}
-	return *r, true
 }
 
 // Last returns a copy of the last verdict; nil when the project was never checked.

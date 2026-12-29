@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +40,8 @@ func TestPrivacyReviewDailyLoop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The fixture's own L0 fails, which leaves its D-682 note: not a review note.
+	notes = slices.DeleteFunc(notes, func(n note.Note) bool { return strings.Contains(n.Text, "主干上有测试失败") })
 	if len(notes) != 1 || !strings.Contains(notes[0].Text, "alpha notes.md@1a2b3c4:12 account [0011aabb]") {
 		t.Fatalf("notes = %+v", notes)
 	}

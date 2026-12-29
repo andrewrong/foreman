@@ -3,8 +3,6 @@ package rehearse
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -144,14 +142,6 @@ func BaseBranch(p schema.Project) string {
 		}
 	}
 	return "main"
-}
-
-// ConfigHash identifies the configuration of a project that a rehearsal judged:
-// everything but the admission table, whose rectify date moves on its own.
-func ConfigHash(p schema.Project) string {
-	p.Admission = schema.Admission{}
-	b, _ := json.Marshal(p)
-	return fmt.Sprintf("%x", sha256.Sum256(b))
 }
 
 // HasMiseConfig reports whether the checkout declares its tools.

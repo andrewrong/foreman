@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // checkRows is the stored onboarding record of a project, one line per item.
@@ -59,9 +58,8 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 			clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 			o := admissionDB(t, clk)
 			good := map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"}
-			target := admissionTarget(t, admissionProbe(treeOf(good), model.Hygiene{Known: true, OK: true}), "p")
+			target := admissionTarget(t, admissionProbe(treeOf(good)), "p")
 			dispatched := 0
-			target.Rectify = func(context.Context, []model.AdmissionFinding) { dispatched++ }
 			target.NotifyMain = func(context.Context, string) { dispatched++ }
 			if _, err := o.Check(ctx, target); err != nil || !o.Served("p") {
 				t.Fatalf("first check: served %v, %v\n%s", o.Served("p"), err, o.Report("p"))
@@ -72,8 +70,7 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 
 			// The next check finds a tree without go.sum (a finding to dispatch) and
 			// loses its context while reading the workflows.
-			target.Langs = admissionProbe(treeOf(map[string]string{"go.mod": "module x\n\nrequire a.b/c v1.0.0\n", "a.go": "", "mise.toml": "x"}),
-				model.Hygiene{Known: true, OK: true}).Facts
+			target.Langs = admissionProbe(treeOf(map[string]string{"go.mod": "module x\n\nrequire a.b/c v1.0.0\n", "a.go": "", "mise.toml": "x"})).Facts
 			cctx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			if want == context.DeadlineExceeded {
@@ -105,7 +102,7 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 func TestOnboardingFailedCheckStillRecorded(t *testing.T) {
 	ctx := context.Background()
 	o := admissionDB(t, clock.NewFake(time.Unix(1_800_000_000, 0)))
-	target := admissionTarget(t, admissionProbe(treeOf(map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"}), model.Hygiene{Known: true, OK: true}), "p")
+	target := admissionTarget(t, admissionProbe(treeOf(map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"})), "p")
 	if _, err := o.Check(ctx, target); err != nil || !o.Served("p") {
 		t.Fatalf("first check: served %v, %v", o.Served("p"), err)
 	}
@@ -118,5 +115,37 @@ func TestOnboardingFailedCheckStillRecorded(t *testing.T) {
 	}
 	if rows := checkRows(t, o, "p"); !strings.Contains(rows, "OB-7 fail") {
 		t.Errorf("failure not stored:\n%s", rows)
+	}
+}
+
+// test:onboarding-removed-item-record-loads (D-681): the rows an older daemon
+// stored for items that are now removed neither fail nor show after a restart,
+// and the next check drops them.
+func TestOnboardingRemovedItemRecordLoads(t *testing.T) {
+	ctx := context.Background()
+	o := admissionDB(t, clock.NewFake(time.Unix(1_800_000_000, 0)))
+	removed := []string{"OB-12", "OB-13", "OB-20", "OB-3", "S2", "S5"}
+	if err := o.DB.Write(ctx, func(tx *sql.Tx) error {
+		for _, id := range removed {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO onboarding_checks(project, ob_id, status, detail, actor, checked_at) VALUES ('p', ?, 'fail', 'stored', 'owner', '2026-12-01T00:00:00Z')`, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	target := admissionTarget(t, admissionProbe(treeOf(map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"})), "p")
+	if _, err := o.Check(ctx, target); err != nil {
+		t.Fatal(err)
+	}
+	if !o.Served("p") || len(o.Unsettled()) != 0 {
+		t.Errorf("a removed item still blocks:\n%s", o.Report("p"))
+	}
+	shown := o.Report("p") + strings.Join(o.Lines(), "\n") + checkRows(t, o, "p")
+	for _, id := range removed {
+		if strings.Contains(shown, id+" ") || strings.Contains(shown, id+"（") {
+			t.Errorf("%s is still shown:\n%s", id, shown)
+		}
 	}
 }

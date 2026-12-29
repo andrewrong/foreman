@@ -2,7 +2,6 @@ package onboard
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -17,7 +16,7 @@ func TestAdmissionOwnerFindingsToldOnceAcrossRestart(t *testing.T) {
 	clk := clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC))
 	o := admissionDB(t, clk)
 	tgt := bTarget(t, cleanFiles(), "w")
-	tgt.TokenProbe = func(context.Context) error { return errors.New("403 forbidden") }
+	tgt.SessionEmail = "me@example.com"
 	var told []string
 	tgt.NotifyMain = func(_ context.Context, text string) { told = append(told, text) }
 	check(t, o, tgt)

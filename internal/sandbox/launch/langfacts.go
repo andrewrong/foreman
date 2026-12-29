@@ -173,33 +173,6 @@ func CheckMise(ctx context.Context, src ToolchainSource, tmpRoot, content string
 	return err
 }
 
-// WarmCacheHas reports whether the warm cache of master holds the directory
-// name; with name "" whether master was warmed at all.
-func WarmCacheHas(master, name string) bool {
-	if name == "" {
-		return WarmedCommit(master) != ""
-	}
-	_, err := os.Stat(filepath.Join(master, warmDirName, name))
-	return err == nil
-}
-
-// WarmNotes returns the language warm-ups that failed in the warm-up master
-// holds, by language ("<lang> <dir>: <reason>" lines joined).
-func WarmNotes(master string) map[string]string {
-	out := map[string]string{}
-	raw, err := os.ReadFile(filepath.Join(master, warmDirName, langFailedName))
-	if err != nil {
-		return out
-	}
-	for _, line := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
-		lang, _, _ := strings.Cut(line, " ")
-		if lang != "" {
-			out[lang] += line + " "
-		}
-	}
-	return out
-}
-
 func jsonDeclares(file, tool string) bool {
 	raw, err := os.ReadFile(file)
 	if err != nil {

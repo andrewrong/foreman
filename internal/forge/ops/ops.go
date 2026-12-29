@@ -89,16 +89,8 @@ func opPRBodyUpdate() spec {
 	return spec{id: "OP-16", essential: true, write: true}
 }
 
-func opRepoGet() spec {
-	return spec{id: "OP-17"}
-}
-
 func opPRClose() spec {
 	return spec{id: "OP-13", essential: true, write: true}
-}
-
-func opBranchProt() spec {
-	return spec{id: "OP-12"}
 }
 
 func opJobLogs() spec {

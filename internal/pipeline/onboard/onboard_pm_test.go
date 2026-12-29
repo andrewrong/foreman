@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-// test:onboarding-fails-unsupported-package-manager (D-322, D-349, OB-12): a
+// test:onboarding-fails-unsupported-package-manager (D-322, D-349, S1): a
 // typescript project whose lockfile or packageManager is not npm, pnpm, yarn or
 // bun (deno.lock, a deno packageManager) has a dependency prepare that cannot
-// install it; OB-12 reports a failure naming the manager and the file, not a
+// install it; S1 reports a failure naming the manager and the file, not a
 // silent skip. Supported managers pass.
 func TestOnboardingFailsUnsupportedPackageManager(t *testing.T) {
 	t.Parallel()
@@ -27,19 +27,19 @@ func TestOnboardingFailsUnsupportedPackageManager(t *testing.T) {
 		{"yarn", map[string]string{"package.json": `{"packageManager": "yarn@4.0.0"}`, "a.ts": "", "mise.toml": "x", "yarn.lock": ""}, ""},
 	} {
 		tree := &fakeTree{heads: map[string]string{"default": "d"}, files: map[string]map[string]string{"d": c.files}}
-		f, err := tsProbe(tree).Facts(context.Background(), false)
+		f, err := tsProbe(tree).Facts(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := byID(LangResults(f, false))["OB-12"]
+		r := byID(AdmissionResults(f))["S1"]
 		if c.want == "" {
-			if r.Status == ObFail {
-				t.Errorf("%s: OB-12 %+v, want no failure", c.name, r)
+			if strings.Contains(r.Detail, "不支持") {
+				t.Errorf("%s: S1 %+v, want no unsupported manager", c.name, r)
 			}
 			continue
 		}
 		if r.Status != ObFail || !strings.Contains(r.Detail, c.want) || !strings.Contains(r.Detail, "不支持") {
-			t.Errorf("%s: OB-12 %+v, want fail naming %q", c.name, r, c.want)
+			t.Errorf("%s: S1 %+v, want fail naming %q", c.name, r, c.want)
 		}
 	}
 }

@@ -6,9 +6,9 @@ import (
 	"strings"
 )
 
-// NotRun is said wherever a candidate command is shown (OB-13, D-192): the
+// NotRun is said wherever a candidate command is shown (D-192): the
 // candidates come from reading the workflow files only.
-const NotRun = "候选命令只是从 workflow 文件里读出来的，foreman 不会直接运行它们。你把它们贴进项目 toml 的 [[ci]] l0 之后，再执行 foreman onboard <项目>：接入检查 OB-13 会在沙箱里用同样的命令原样试跑（用真实的沙箱启动器），失败时报告里会写出失败的命令；之后每个步骤的 check L0 也会运行它们。"
+const NotRun = "候选命令只是从 workflow 文件里读出来的，foreman 不会直接运行它们。你把它们贴进项目 toml 的 [[ci]] l0 之后，执行 foreman onboard <项目> 确认缺口已补齐；项目体检会在沙箱里用同样的命令原样试跑（用真实的沙箱启动器），失败见 foreman status；之后每个步骤的 check L0 也会运行它们。"
 
 // Detail is the text of onboarding item OB-19 and of the daily reminder: every
 // gap, then a pasteable [[ci]] candidate for each gap that has one.
