@@ -82,14 +82,19 @@ type Project struct {
 	Mirror    *session.Mirror
 	Integ     *integrate.Dir
 	CacheDir  string // FOREMAN_HOME/cache/<project>, the warm cache master
+	// WarmSrc is the warm-up's own clone of the mirror (D-687): it runs beside the
+	// loop, so it must not fetch into or export from Integ, where the stages work.
+	WarmSrc *integrate.Dir
 	// warmFailed is the head whose warm-up failed; retried once the head moves (atomic: health reads it).
-	warmFailed   atomic.Value                                               // string
-	warmFn       func(context.Context, Config, string) recover.Check        // test seam: replaces warm
-	checkEnv     stagecheck.Env                                             // the L0 sandbox, for the cache warm-up
-	override     map[string]model.ProfileOverride                           // [profile.<lang>] of the project (D-135)
-	rectifyUntil string                                                     // admission.rectify_until (D-323)
-	try          func(context.Context, []string) (stagecheck.Health, error) // `foreman l0 try` (D-324); nil only in tests
-	rehearsalL0  func(context.Context, string) (stagecheck.Health, error)   // the health check's L0 for the onboarding rehearsal (D-464); nil only in tests
+	warmFailed   atomic.Value                                                 // string
+	warmRetryAt  atomic.Int64                                                 // unix nanoseconds: warmFailed is eligible again (time limit), 0 never
+	owner        *warmOwner                                                   // the daemon's hold on warm-ups (D-687); nil only in tests
+	warmFn       func(context.Context, Config, string) (recover.Check, error) // test seam: replaces warm
+	checkEnv     stagecheck.Env                                               // the L0 sandbox, for the cache warm-up
+	override     map[string]model.ProfileOverride                             // [profile.<lang>] of the project (D-135)
+	rectifyUntil string                                                       // admission.rectify_until (D-323)
+	try          func(context.Context, []string) (stagecheck.Health, error)   // `foreman l0 try` (D-324); nil only in tests
+	rehearsalL0  func(context.Context, string) (stagecheck.Health, error)     // the health check's L0 for the onboarding rehearsal (D-464); nil only in tests
 	// health is the D-104 health state; nil only in tests.
 	health *failure.Health
 	// toolSHA is the default-branch head the tool report was computed at (D-383).
@@ -257,6 +262,16 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	return nil
 }
 
+func integrationDir(home, project string) string {
+	return filepath.Join(home, "projects", project, "integrate")
+}
+
+// warmSrcDir is the warm-up's own integration directory (D-687), beside the
+// stages' one, so it goes with the project.
+func warmSrcDir(home, project string) string {
+	return filepath.Join(home, "projects", project, "warm-integrate")
+}
+
 // wireProject opens the mirror and the integration directory of one project
 // and builds its stages. cfg is the Config of that project (forProject).
 func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project, sched.Project, error) {
@@ -276,13 +291,17 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	if err := useTarget(ctx, p.Mirror, cfg.TargetBranch); err != nil {
 		return nil, sched.Project{}, err
 	}
-	integDir := filepath.Join(cfg.Home, "projects", cfg.Project, "integrate")
-	if _, serr := os.Stat(integDir); serr == nil {
-		p.Integ, err = integrate.Open(ctx, a.Git, p.Mirror, integDir, sh.foreman)
-	} else {
-		p.Integ, err = integrate.Init(ctx, a.Git, p.Mirror, integDir, sh.foreman)
+	integDir := integrationDir(cfg.Home, cfg.Project)
+	openDir := func(dir string) (*integrate.Dir, error) {
+		if _, serr := os.Stat(dir); serr == nil {
+			return integrate.Open(ctx, a.Git, p.Mirror, dir, sh.foreman)
+		}
+		return integrate.Init(ctx, a.Git, p.Mirror, dir, sh.foreman)
 	}
-	if err != nil {
+	if p.Integ, err = openDir(integDir); err != nil {
+		return nil, sched.Project{}, err
+	}
+	if p.WarmSrc, err = openDir(warmSrcDir(cfg.Home, cfg.Project)); err != nil {
 		return nil, sched.Project{}, err
 	}
 	// Every push is scanned first (D-126 1); without a guard Push sends nothing.
@@ -423,7 +442,14 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 	deny := []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "logs"), filepath.Join(cfg.Home, "runs-failed"), filepath.Join(cfg.Home, "config"), lifecycle.InboxDir(cfg.Home),
 		filepath.Join(cfg.Home, "projects", cfg.Project, "repo.git"), integDir}
 	for _, o := range cfg.peers {
-		deny = append(deny, filepath.Join(cfg.Home, "projects", o, "repo.git"), filepath.Join(cfg.Home, "projects", o, "integrate"))
+		deny = append(deny, filepath.Join(cfg.Home, "projects", o, "repo.git"), integrationDir(cfg.Home, o))
+	}
+	// A project skipped at start-up (D-306) may have no warm-up directory yet,
+	// and the policy refuses a path that does not exist.
+	for _, name := range append([]string{cfg.Project}, cfg.peers...) {
+		if _, err := os.Stat(warmSrcDir(cfg.Home, name)); err == nil {
+			deny = append(deny, warmSrcDir(cfg.Home, name))
+		}
 	}
 	windows := filepath.Join(cfg.Home, "windows")
 	deny = append(append(deny, windows), cfg.ProdSecretDirs...)

@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -32,18 +35,66 @@ func (a *Project) warmIfAdvanced(ctx context.Context, cfg Config) (recover.Check
 	if launch.WarmCurrent(a.CacheDir, sha) {
 		return recover.Check{Name: warmCheck, OK: true, Detail: "up to date at " + sha[:12]}, false
 	}
-	if a.warmFailed.Load() == sha {
+	if a.warmFailed.Load() == sha && !a.retryDue(sha, cfg.Clock) {
 		return warmBad("skipped: warming %s already failed", sha[:12]), false
 	}
+	// D-687: one warm-up or trim of a project at a time (they share the warm-up's
+	// directory and the cache), and nobody waits for it.
+	if !a.cache.busy.CompareAndSwap(false, true) {
+		return warmBad("skipped: another warm-up or trim of this project is running, try again later"), false
+	}
+	defer a.cache.busy.Store(false)
+	if launch.WarmCurrent(a.CacheDir, sha) { // the one that just ended warmed it
+		return recover.Check{Name: warmCheck, OK: true, Detail: "up to date at " + sha[:12]}, false
+	}
+	if !a.owner.enter() {
+		return warmBad("skipped: the daemon is closing"), false
+	}
+	defer a.owner.leave()
+	wctx, end := a.warmContext(ctx, cfg.Clock)
+	defer end()
 	warm := a.warm
 	if a.warmFn != nil {
 		warm = a.warmFn
 	}
-	c := warm(ctx, cfg, sha)
-	if !c.OK {
+	c, err := warm(wctx, cfg, sha)
+	switch {
+	case c.OK:
+		a.warmRetryAt.Store(0)
+	case errors.Is(err, launch.ErrWarming): // another warm-up holds the cache: the head stays eligible
+	case errors.Is(context.Cause(wctx), context.DeadlineExceeded):
+		c.Detail = fmt.Sprintf("warming %s passed its time limit of %s, retried after %s: %s", sha[:12], warmLimit, warmRetryAfter, c.Detail)
+		a.warmRetryAt.Store(cfg.Clock.Now().Add(warmRetryAfter).UnixNano())
+		a.warmFailed.Store(sha)
+	case wctx.Err() != nil: // shutdown says nothing about the head
+	default:
+		a.warmRetryAt.Store(0)
 		a.warmFailed.Store(sha) // not retried until the head moves
 	}
 	return c, true
+}
+
+// A warm-up past warmLimit is cancelled, counts as failed and is tried again
+// after warmRetryAfter (D-687; a cold one takes about five minutes).
+const (
+	warmLimit      = 30 * time.Minute
+	warmRetryAfter = time.Hour
+)
+
+// retryDue: the warm-up of sha ran past its time limit and the pause is over.
+func (a *Project) retryDue(sha string, clk clock.Clock) bool {
+	at := a.warmRetryAt.Load()
+	return at != 0 && a.warmFailed.Load() == sha && clk.Now().UnixNano() >= at
+}
+
+// warmContext bounds one warm-up by warmLimit and by the daemon's life.
+func (a *Project) warmContext(ctx context.Context, clk clock.Clock) (context.Context, func()) {
+	ctx, cancel := clock.WithTimeout(ctx, clk, warmLimit)
+	if a.owner == nil {
+		return ctx, cancel
+	}
+	stop := context.AfterFunc(a.owner.life, cancel)
+	return ctx, func() { stop(); cancel() }
 }
 
 // warmForRehearsal is the cache warm-up of the onboarding rehearsal (D-484):
@@ -60,24 +111,24 @@ func (a *Project) warmForRehearsal(ctx context.Context, cfg Config) error {
 	return nil
 }
 
-func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Check {
-	if err := a.Integ.SyncFromMirror(ctx); err != nil {
-		return warmBad("sync integration dir: %v", err)
+func (a *Project) warm(ctx context.Context, cfg Config, sha string) (recover.Check, error) {
+	if err := a.WarmSrc.SyncFromMirror(ctx); err != nil {
+		return warmBad("sync warm-up dir: %v", err), err
 	}
 	tmp, err := os.MkdirTemp(a.CacheDir, ".src-")
 	if err != nil {
-		return warmBad("%v", err)
+		return warmBad("%v", err), err
 	}
 	defer os.RemoveAll(tmp)
 	src := filepath.Join(tmp, "src")
-	if err := a.Integ.ExportCheckout(ctx, sha, src); err != nil {
-		return warmBad("checkout %s: %v", sha[:12], err)
+	if err := a.WarmSrc.ExportCheckout(ctx, sha, src); err != nil {
+		return warmBad("checkout %s: %v", sha[:12], err), err
 	}
 	path, in := cfg.Path, a.checkEnv.Policy
 	if cfg.Toolchain != nil {
 		tc, err := cfg.Toolchain.Toolchain(ctx, src) // D-085: the checkout's mise.toml
 		if err != nil {
-			return warmBad("%v", err)
+			return warmBad("%v", err), err
 		}
 		if len(tc.Path) > 0 {
 			path = strings.Join(tc.Path, ":") + ":" + path
@@ -93,11 +144,11 @@ func (a *Project) warm(ctx context.Context, cfg Config, sha string) recover.Chec
 	res, err := launch.WarmCache(ctx, launch.Warm{Master: a.CacheDir, Src: src, Commit: sha, Path: path, Environ: cfg.Environ, Langs: langs,
 		Sandbox: &launch.LangSandbox{Launcher: a.checkEnv.Launcher, Inputs: in}})
 	if err != nil {
-		return warmBad("%v", err)
+		return warmBad("%v", err), err
 	}
 	a.trimCache(cfg, nil)        // D-385: keep the cache under its cap after each warm
 	if len(res.LangFailed) > 0 { // the Go cache is warm; a language that failed starts empty
-		return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12] + "; language warm-up failed: " + strings.Join(res.LangFailed, "; ")}
+		return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12] + "; language warm-up failed: " + strings.Join(res.LangFailed, "; ")}, nil
 	}
-	return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12]}
+	return recover.Check{Name: warmCheck, OK: true, Detail: "warmed at " + sha[:12]}, nil
 }

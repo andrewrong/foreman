@@ -1757,3 +1757,9 @@ decisions:
     enforced_by: "test:window-private-docs；test:window-private-docs-real-sandbox；test:window-private-closed-to-runs；test:cleanup-keeps-window-private-docs"
     status: active
     # end D-686
+  - id: D-687
+    date: 2026-12-29
+    statement: "（任务 700。事因：2026-12-29 在线上实测，缓存预热在调度循环里同步执行，旧版本超过文件上限后重建空版本的冷预热使循环约 279 秒没有 tick，期间不派发、不合并、不部署，/health 503；预热没有时间上限。修订 D-315 的“预热在循环里同步进行”，并补充 D-178、D-385、D-659，只在文本里引用，F8。启动时的预热（D-241）不变，它仍暂停调度轮次。）D-687：① 每轮调度后的重暖（D-088、D-315）在循环旁的后台进行，同一时间只有一个，循环从不等它；上一个未结束时本轮不再启动，下一轮再看。关机与 Close 取消并等待所有预热，演练的预热在内。② 预热从自己的导出目录 projects/<p>/warm-integrate/ fetch 与导出（mirror 的 --shared clone，不含对象与工作树，沙箱 denyWrite，随项目目录一起删除），不再用阶段所在的 integrate/；预热编译所在路径不变（cache/<p>/.src-*/），缓存命中不受影响。③ 一个项目同一时间只有一个预热或修剪（预热可原地扩展 live 版本，未写入记录的 node_modules 单元会被修剪删掉）；发现被占用的一方立即离开、不排队：修剪一小时后再来，重暖下一轮再看，演练报错让 owner 稍后再试。因另一预热占用而拒绝（含缓存目录的文件锁）不算该 head 预热失败。④ 单次预热时限 30 分钟（冷预热实测约 5 分钟），到期只结束预热自己启动的进程组，记日志，按该 head 预热失败处理（体检照常到期），1 小时后可重试。取消关机所致的预热不记失败。⑤ commit 标记改在工具编译完成之后写（修订 D-659 的顺序）；被取消的预热（含语言预热，它平时失败不让整体失败）不写标记，下次重做；go 步骤在独立进程组里运行，取消时连编译子进程一起结束。未覆盖：真实 foremand 未实测；进程被 SIGKILL 时独立进程组里的 go 步骤会跑完才退出。"
+    enforced_by: "test:serve-ticks-and-dispatches-while-warm-blocks；test:serve-warm-time-limit-is-logged-and-retried；test:warm-busy-head-stays-eligible；test:running-warm-is-neither-trimmed-nor-waited-for；test:close-cancels-and-awaits-rehearsal-warm；test:cache-trim-waits-for-startup-warm；test:cache-warmed-from-own-dir-still-hits；test:cancelled-warm-kills-tool-children；test:cancelled-lang-warm-leaves-no-warmed-version；test:warm-version-held-by-two-runs-survives-swap"
+    status: active
+    # end D-687

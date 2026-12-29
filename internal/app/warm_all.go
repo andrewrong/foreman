@@ -56,10 +56,11 @@ func (a *App) Rewarm(ctx context.Context, cfg Config) (c recover.Check, ran bool
 // may have moved on its own (background refresh, D-190), and the health check
 // waits for the warm-up of the head. A project is warmed only when its head is
 // neither warmed nor already failed (readyHead), so a quiet daemon does not
-// compile, and a head that failed is not retried until it moves.
+// compile, and a head that failed is not retried until it moves, unless it
+// failed by the time limit and its pause is over (D-687).
 func (a *App) rewarmIdle(ctx context.Context, cfg Config) (c recover.Check, ran bool) {
 	return a.eachProject(func(p *Project) (recover.Check, bool) {
-		if _, ready, err := p.readyHead(ctx); err != nil || ready {
+		if sha, ready, err := p.readyHead(ctx); err != nil || ready && !p.retryDue(sha, cfg.Clock) {
 			return recover.Check{Name: warmCheck, OK: true}, false
 		}
 		return p.warmIfAdvanced(ctx, cfg)

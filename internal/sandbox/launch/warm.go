@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -181,17 +182,20 @@ func WarmCache(ctx context.Context, w Warm) (WarmResult, error) {
 	if err := buildUvTemplates(ctx, w, root, finalVersionDir(w.Master, root, stage), langFailed, &log); err != nil { // D-592
 		return WarmResult{}, err
 	}
-	for name, data := range map[string]string{warmFormatName: warmFormat, warmCommitName: w.Commit} {
-		if err := writeFileAtomic(filepath.Join(root, name), []byte(data)); err != nil {
-			return WarmResult{}, err
-		}
+	// A cancelled language warm-up only looks like a failed language (D-687).
+	if err := ctx.Err(); err != nil {
+		return WarmResult{Log: log.String()}, fmt.Errorf("launch: warm: %w", err)
+	}
+	if err := writeFileAtomic(filepath.Join(root, warmFormatName), []byte(warmFormat)); err != nil {
+		return WarmResult{}, err
 	}
 	err = publishWarm(ctx, w, env, root, stage, noMod == nil, &log)
 	return WarmResult{Warmed: err == nil, Log: log.String(), LangFailed: langFailed}, err
 }
 
-// publishWarm swaps a staged version in and then, for a go module, builds its
-// tools with the Go caches at the version's final path (D-659).
+// publishWarm swaps a staged version in, then, for a go module, builds its tools
+// with the Go caches at the version's final path (D-659), and only then marks
+// the commit warmed: a warm-up ended half way is done again (D-687).
 func publishWarm(ctx context.Context, w Warm, env []string, root, stage string, goMod bool, log *bytes.Buffer) error {
 	final := finalVersionDir(w.Master, root, stage)
 	if stage != "" {
@@ -199,11 +203,13 @@ func publishWarm(ctx context.Context, w Warm, env []string, root, stage string, 
 			return err
 		}
 	}
-	if !goMod {
-		return nil
+	if goMod {
+		env = append(env, "GOCACHE="+filepath.Join(final, goCacheName), "GOMODCACHE="+filepath.Join(final, goModCacheName))
+		if err := runWarmSteps(ctx, w, env, true, log); err != nil {
+			return err
+		}
 	}
-	env = append(env, "GOCACHE="+filepath.Join(final, goCacheName), "GOMODCACHE="+filepath.Join(final, goModCacheName))
-	return runWarmSteps(ctx, w, env, true, log)
+	return writeFileAtomic(filepath.Join(final, warmCommitName), []byte(w.Commit))
 }
 
 // scratchPrefix names the warm-up scratch directories of master in the tmp root.
@@ -234,7 +240,16 @@ func runWarmSteps(ctx context.Context, w Warm, env []string, tool bool, log *byt
 		fmt.Fprintf(log, "$ %s\n", strings.Join(slices.Concat(s.env, []string{"go"}, s.args), " "))
 		cmd := exec.CommandContext(ctx, goBin, s.args...)
 		cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = w.Src, slices.Concat(env, s.env), log, log
-		if err := cmd.Run(); err != nil {
+		// D-687: a cancelled warm-up ends the go command's own group, compilers
+		// included; WaitDelay is the backstop for one that left it.
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cmd.Cancel = func() error { return killGroup(cmd) }
+		cmd.WaitDelay = 5 * time.Second
+		err := cmd.Run()
+		if errors.Is(err, exec.ErrWaitDelay) { // go succeeded; only a lingering child held the output
+			err = nil
+		}
+		if err != nil {
 			if ctx.Err() != nil || s.fatal {
 				return fmt.Errorf("launch: warm: go %s: %w", s.args[0], err)
 			}
