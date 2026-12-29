@@ -116,7 +116,7 @@ type Onboarding struct {
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
 func notYetChecked() []string {
-	return []string{"OB-1", "OB-2", "OB-3", "OB-10", "OB-11", "OB-14", "OB-15", "OB-16", "OB-17"}
+	return []string{"OB-1", "OB-2", "OB-10", "OB-15", "OB-16", "OB-17"}
 }
 
 // Check runs OB-4..OB-8 for t, replaces the project's record and returns the

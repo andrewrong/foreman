@@ -14,7 +14,7 @@ steps:
     name: 声明
     checks:
       - { id: OB-1, check: "config/projects/<项目>.toml 通过 schema 校验（repo_path、github_repo、default_branch、l0 等必填项，D-100、CF-01）", actor: 开发会话写配置, tracking: true }
-      - { id: OB-2, std: S6, check: "GitHub token 对该仓库可读、可推非默认分支、可开 PR（经 forge 探测，不改任何东西）", actor: foremand, tracking: true }
+      - { id: OB-2, check: "GitHub token 对该仓库可读、可推非默认分支、可开 PR（经 forge 探测，不改任何东西）", actor: foremand, tracking: true }
 
   - step: 2
     name: 隐私（D-127）
@@ -35,7 +35,7 @@ steps:
   - step: 4
     name: 基线
     checks:
-      - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI，默认分支最近一次 CI 为通过", actor: foremand 读取 }
+      - { id: OB-14, std: S3, check: "仓库有在 PR 上触发的 CI（基线头的 CI 结果由演练的 CI 步骤看，S7）", actor: foremand 读取 }
       - { id: OB-15, check: "pr.body_must_match 的正则都能编译；PR 模板要求的行能由 pr_body_extra 或 pr.body_append 满足", actor: foremand }
       - { id: OB-19, std: S3, check: "默认分支 .github/workflows 里每个 CI job（及步骤）在项目配置的 [[ci]] 里都有对应行，且每行有 l0、same_as 或带原因的 waive（D-192）；没有任何 [[ci]] 即未覆盖。新项目有缺口则不通过，消息逐条列出缺口并给可直接粘贴的 [[ci]] 候选（候选只读自 workflow，不自动试跑；owner 贴进 [[ci]] 的 l0 后由项目体检在沙箱内试跑）；已通过过接入的项目有缺口只警告，每天提醒一次；workflow 读取或解析失败只警告", actor: "owner 补 [[ci]]" }
 
@@ -43,7 +43,7 @@ steps:
     name: 入口与通知
     checks:
       - { id: OB-16, check: "Telegram 可达；项目出现在 /new 的项目列表与每日简报中", actor: foremand, tracking: true }
-      - { id: OB-17, std: S5, check: "服务部署声明（keeper）存在时：服务名、健康检查与部署方式已声明；没有服务的项目跳过", actor: owner }
+      - { id: OB-17, check: "服务部署声明（keeper）存在时：服务名、健康检查与部署方式已声明；没有服务的项目跳过", actor: owner }
 
 # 已删除的检查项（D-681）：旧决定、旧记录与旧留言仍引用这些 id，这里只保留 id。
 retired_checks:
@@ -60,11 +60,10 @@ result:
   - "已接入项目在每日复查中出现未通过项：停止派发新会话（进行中的会话不打断），通知 owner"
 
 # ---- 项目准入标准（D-323，owner 2026-12-06）----
-# foreman 自己定义准入标准，项目必须符合。S1、S3、S4 与 S7 为 required（S2 已删除，D-681），S6 只警告。每项的结论为 pass、warn、fail 三级；
-# 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-15、OB-16 不属于标准，行为不变，仍未检查。
-# 被标准吸收而语义变化的 OB：
-# OB-14 与 OB-19（并入 S3，OB-14 由“未检查”变为被检查）、OB-11（S6）。
-# 没有 OB 编号被废弃；OB-19 的“已通过过接入的项目只警告”规则由下面的整改期取代（有截止日期而非永久警告）。
+# foreman 自己定义准入标准，项目必须符合。S1、S3 与 S7 为 required，S6 只警告（S2、S5 已删除，D-681）；S4 由项目体检执行，不是接入检查项。每项的结论为 pass、warn、fail 三级；
+# 同一项在 OB 清单里有对应检查（std 字段），不另起一份平行清单；OB-1、OB-2、OB-10、OB-15、OB-16、OB-17 接入检查里仍未检查（报告末尾照实列出）。
+# 被标准吸收而语义变化的 OB：OB-14 与 OB-19（并入 S3）、OB-11（S6）。
+# OB-19 的“已通过过接入的项目只警告”规则由下面的整改期取代（有截止日期而非永久警告）；已删除的编号见 retired_checks。
 standard:
   items:
     - id: S1
@@ -85,11 +84,11 @@ standard:
       actor: "owner 补 [[ci]]；workflow 缺 job 或缺 PR 触发：开发会话"
     - id: S4
       name: 主干基线健康
-      level: required
-      check: "默认分支头的基线 L0 通过（项目体检，D-104）；接入时必须绿，之后每次体检重查并把结论写入准入结果；环境类失败按 D-320 暂停派发，其余失败归 S4"
-      verdict: "非环境类失败为 fail（D-676：不建修复需求，foreman status 列出失败测试）；通过为 pass"
+      level: health
+      check: "默认分支头的基线 L0（项目体检，D-104），接入检查本身不跑、也没有 S4 项（D-681 ⑦）；新项目另由 S7 演练在服务前跑一次同样的 L0"
+      verdict: "环境类失败按 D-320 暂停派发；其余失败不暂停，foreman status 列出失败测试（D-676：不建修复需求）"
       fix_hint: "失败的包与测试名"
-      surfaces: "foreman onboard、项目体检、foreman status"
+      surfaces: "项目体检、foreman status"
       actor: "owner 或开发会话（D-676：不自动开需求）"
     - id: S6
       name: 会话身份
@@ -115,11 +114,11 @@ standard:
     key: "admission.rectify_until（projects/<p>.toml，YYYY-MM-DD，默认不设）"
     rules:
       - "“已接入”的判定：global.db 表 onboarding_ci 里有该项目的行（markOnboarded 在项目第一次达到 onboarded 时写入，OB-19 已用）；没有行即新项目"
-      - "新项目（onboarding_ci 无行）：忽略 admission.rectify_until；S1、S3、S4 任一为 fail 即状态 onboarding，不开收件、不接新需求；S6 只警告"
+      - "新项目（onboarding_ci 无行）：忽略 admission.rectify_until；S1、S3、S7 任一为 fail 即状态 onboarding，不开收件、不接新需求；S6 只警告"
       - "已接入项目（D-323 生效时已是 onboarded 的 optdesk、pi-agent-lab、github-runner、foreman-sandbox，以及之后所有达到过 onboarded 的项目）：required 项 fail 在 rectify_until 当天（含）之前只警告，项目继续接收需求；status 与每日简报显示整改期至哪天与未通过的 S 编号"
       - "过了 rectify_until 仍有 required 项 fail：只拒绝新需求（收件），进行中的需求与会话照常继续直到完成，项目通过后恢复（owner 2026-12-06 Q1）"
       - "已接入项目未设 admission.rectify_until：截止日默认为“该项目第一次运行准入检查的日期 + 30 天”。首次检查日期记在 global.db 表 admission_since(project, since)，只写一次，由 internal/clock 取日期，不读真实时钟；设了 rectify_until 则以它为准（owner 2026-12-06 Q2）"
-      - "复查节奏沿用现有：失败项目每 5 分钟、通过项目每 24 小时重查；S4 的结论来自体检"
+      - "复查节奏沿用现有：失败项目每 5 分钟、通过项目每 24 小时重查；体检结论见 foreman status"
   findings:
     - "不自动建整改需求（D-681）：不符合项只在 foreman onboard 报告与 foreman status 里；需要时由开发窗口投需求。旧版本建过的整改需求照常存在与执行，meta admission/<项目> 记录闲置"
     - "owner 项（配置、凭据、仓库设置、换包管理器的决定、部署声明）在 foreman status 里单列，并给开发窗口留一次 main_notes（D-414），不推送 owner"

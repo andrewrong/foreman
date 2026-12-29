@@ -281,6 +281,15 @@ func TestAdmissionS6NoreplyOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// What the report says is not checked: nothing that is retired (OB-3) or
+	// that S3 (OB-14) and S6 (OB-11) do check.
+	_, unchecked, ok := strings.Cut(report, "尚未检查（只报告，不阻断）：")
+	unchecked, _, _ = strings.Cut(unchecked, "\n")
+	if !ok || !strings.Contains(unchecked, "OB-17") || slices.ContainsFunc(strings.Split(unchecked, ", "), func(id string) bool {
+		return id == "OB-3" || id == "OB-11" || id == "OB-14"
+	}) {
+		t.Errorf("not-checked list %q", unchecked)
+	}
 	all := report + strings.Join(a.OnboardLines(), "\n")
 	if !strings.Contains(all, "S6") || !strings.Contains(all, "noreply") {
 		t.Errorf("want the S6 noreply warning:\n%s", all)
