@@ -116,6 +116,9 @@ func (b *Blueprint) applyTx(ctx context.Context, tx *sql.Tx, reqID string, ev bl
 			return out, err
 		}
 	}
+	if err := endQuotaOutage(ctx, tx, reqID, ev); err != nil {
+		return out, err
+	}
 	if ev.Name == "review_approve" {
 		if err := closeReviewFindings(ctx, tx, reqID); err != nil {
 			return out, err
@@ -171,6 +174,10 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return queueNotice(ctx, tx, "remind", reqID, reqID+" 的询问还在等你回答（已超过 4 小时）\n你要做的：回答 Telegram 里那条带按钮的询问（点一个按钮即可）", now)
 	case "create_owner_ask":
 		return insertBlueprintAsk(ctx, tx, reqID, out.Machine, ev.Detail, now, due)
+	case "force_ci_rerun":
+		return forceQuotaRerun(ctx, tx, reqID)
+	case "notify_ci_quota":
+		return queueQuotaNotice(ctx, tx, reqID, now)
 	case "add_findings:check":
 		return addCheckFinding(ctx, tx, reqID, ev)
 	case "add_findings":
@@ -491,7 +498,7 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Conflict: ev.Conflict, BaseRed: ev.BaseRed, Mechanical: ev.Mechanical}
+	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Conflict: ev.Conflict, BaseRed: ev.BaseRed, CIQuota: ev.CIQuota, Mechanical: ev.Mechanical}
 	for _, f := range ev.Findings {
 		b.Findings = append(b.Findings, blueprint.Finding{Severity: f.Severity, Path: f.Path, Line: f.Line, Problem: f.Problem, CloseWhen: f.CloseWhen})
 	}

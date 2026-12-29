@@ -9,7 +9,7 @@ func Bound(state string) string {
 	case Queued:
 		return "1h starvation alert, exit is dispatch"
 	case Waiting:
-		return "deps: prerequisites reach a terminal state; quota: resets_at+5m or 30m; infra: backoff; access: 10m; base_red: 15m, then back to ci_wait"
+		return "deps: prerequisites reach a terminal state; quota: resets_at+5m or 30m; infra: backoff; access: 10m; base_red and ci_quota: 15m, then back to ci_wait"
 	case Coding:
 		return "session max_turns and silence detection"
 	case Checking:
@@ -38,7 +38,7 @@ func BoundOf(m Machine, resetsIn time.Duration) time.Duration {
 			return Backoff(m.Counters["infra"])
 		case "access":
 			return 10 * time.Minute
-		case "base_red": // D-449
+		case "base_red", "ci_quota": // D-449, D-684
 			return 15 * time.Minute
 		case "quota":
 			if resetsIn > 0 {

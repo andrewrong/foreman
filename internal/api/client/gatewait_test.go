@@ -45,3 +45,15 @@ func TestStatusRenderStuckError(t *testing.T) {
 		t.Errorf("want %q once in:\n%s", want, got)
 	}
 }
+
+// test:status-render-ci-quota (D-684): status says in Chinese why a requirement waits.
+func TestStatusRenderCiQuota(t *testing.T) {
+	st := fixture()
+	st.Requirements = []server.Req{{ID: "R-x-1", Priority: "P1", Phase: "ci_wait", Title: "a", LastRun: tnow(), BPReason: "ci_quota", CIQuotaSince: time.Date(2026, 12, 29, 2, 16, 0, 0, time.UTC)}}
+	got := Render(st, time.UTC)
+	for _, want := range []string{"很可能是 Actions 免费额度用完或账单问题", "自 12-29 02:16 起", "foreman continue R-x-1"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+}

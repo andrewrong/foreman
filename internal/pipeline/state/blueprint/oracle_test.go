@@ -168,7 +168,7 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 			m.Counters[name] = Cap(name)
 		}
 	case "source":
-		ev.BaseRed = v == "base"
+		ev.BaseRed, ev.CIQuota = v == "base", v == "quota"
 	case "reason":
 		m.Reason = v
 	case "amount":

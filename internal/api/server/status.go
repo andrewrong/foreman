@@ -107,6 +107,8 @@ type Req struct {
 	StuckCount int    `json:"stuck_count,omitempty"`
 	// DroppedReason is why the owner or the pipeline dropped it.
 	DroppedReason string `json:"dropped_reason,omitempty"`
+	// CIQuotaSince is since when the CI quota wait of the project lasts (D-684).
+	CIQuotaSince time.Time `json:"ci_quota_since,omitzero"`
 	// NoteAt is when the run behind Note ended; LastEnded when the latest run
 	// of the requirement ended (the zero time when none did).
 	NoteAt    time.Time `json:"note_at"`
@@ -433,6 +435,11 @@ func loadReqsScope(ctx context.Context, tx *sql.Tx, scope reqScope, only string)
 		}
 		if cur := currentStep(steps); cur != nil {
 			x.req.Step, x.req.State, x.req.Stage, x.req.Reason = cur.ID, string(cur.State), string(cur.Stage), cur.Reason
+		}
+		if x.req.BPReason == "ci_quota" { // D-684
+			if x.req.CIQuotaSince, err = bpapply.QuotaWaitSince(ctx, tx, x.req.ID); err != nil {
+				return nil, err
+			}
 		}
 		if err := addPrereqs(ctx, tx, &x.req, waiters); err != nil {
 			return nil, err

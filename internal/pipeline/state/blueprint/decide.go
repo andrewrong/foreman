@@ -135,7 +135,10 @@ func guardValue(dim string, m Machine, ev Event) string {
 		return pick(m.Counters[name] >= Cap(name) || name == "infra" && sameInfra(m, ev) >= SameInfraLimit, "at_cap", "below")
 	case "fault":
 		return pick(resumable(m, ev), "resumable", "held")
-	case "source": // D-449
+	case "source": // D-449, D-684
+		if ev.CIQuota {
+			return "quota"
+		}
 		return pick(ev.BaseRed, "base", "own")
 	case "reason":
 		return m.Reason

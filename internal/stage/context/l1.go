@@ -43,6 +43,9 @@ type L1Request struct {
 	// RerunAt is when the rerun for Head was requested, Now the time of this
 	// reading. Zero values switch the D-646 judgements off.
 	ReworkedAt, RerunAt, Now time.Time
+	// QuotaRerunAt is when the jobs were last rerun because the Actions quota
+	// was used up (D-684).
+	QuotaRerunAt time.Time
 	// CIJobs are the CI jobs the requirement's verify=ci acceptance items name
 	// (D-296): after every check passed, each must have concluded success on Head.
 	CIJobs []string
@@ -160,6 +163,12 @@ func readFailure(ctx context.Context, env L1Env, r L1Request) (L1Result, error) 
 		return L1Result{State: L1Pending, Event: pendingEvent(r)}, nil
 	}
 	failed := failedRuns(r.Checks)
+	// Before the base_red judgement: an empty quota fails the default branch too.
+	if quota, err := quotaBlocked(ctx, env, r.Call, r.Head, failed); err != nil {
+		return L1Result{}, err
+	} else if quota {
+		return readQuota(ctx, env, r)
+	}
 	baseNames, err := baseFailures(ctx, env, r)
 	if err != nil {
 		return L1Result{}, err
@@ -334,6 +343,10 @@ func baseFailures(ctx context.Context, env L1Env, r L1Request) ([]string, error)
 	}
 	checks, err := env.Ops.ChecksForRef(ctx, r.Call, env.Repo, r.BaseRun.HeadSHA)
 	if err != nil {
+		return nil, err
+	}
+	// D-684: jobs GitHub refused to start prove nothing about the base.
+	if quota, err := quotaBlocked(ctx, env, r.Call, r.BaseRun.HeadSHA, failedRuns(checks)); err != nil || quota {
 		return nil, err
 	}
 	return failedChecks(checks), nil

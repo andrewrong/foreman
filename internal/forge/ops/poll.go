@@ -104,6 +104,11 @@ func (o *Ops) base(ctx context.Context, call Call, repo Repo, branch string, pag
 			st.Settled = false
 		}
 	}
+	// D-684: an empty Actions quota says nothing about the code: not red (no fix
+	// requirement, no notice, merge gate open) and not settled green either.
+	if st.Red != nil && o.quotaRed(ctx, call, repo, *st.Red) {
+		st.Red, st.Settled = nil, false
+	}
 	o.meters.IngestBaseHealth(repo.String(), st.Red == nil, o.clk.Now())
 	if st.Red != nil {
 		o.reportBaseRed(ctx, call, repo, *st.Red)

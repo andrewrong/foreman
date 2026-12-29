@@ -36,6 +36,12 @@ type CiOutcome struct {
 	// timed_out, startup_failure, neutral, skipped, action_required, stale, or one it adds later.
 	Conclusion string
 	Log        string // job log text served by OP-10
+	// NoSteps: the job executed no step and has no log (GitHub never started it);
+	// Annotation is the message of its check run annotation.
+	NoSteps    bool
+	Annotation string
+	// Labels are the job's runs-on labels; nil is ubuntu-latest.
+	Labels []string
 }
 
 // CiHead is the fake CI's memory of one head sha. phase: -1 the failed jobs
@@ -43,6 +49,8 @@ type CiOutcome struct {
 // queued again), 0 not started reading, 1 finished.
 type CiHead struct {
 	Attempt, Phase int
+	// Run is the id of the head's workflow run.
+	Run int64
 	// Fixed: a head whose runs are long finished (the default branch's): it reads
 	// complete at once and no rerun touches it.
 	Fixed bool
@@ -82,6 +90,12 @@ type FakeGitHub struct {
 	Now       func() time.Time
 	HideTimes bool
 	RerunLag  int
+	// NoChecks is a token without the Checks permission on a private repository
+	// (or a public one when Public): check runs and annotations answer 403, and
+	// the checks are read from the jobs.
+	NoChecks, Public bool
+	// RerunStatus, when set, is the HTTP status every rerun is refused with.
+	RerunStatus int
 	// NoRuns lists no check run and no workflow run for any head: the CI never started.
 	NoRuns bool
 	// limited answers the PR list with a primary rate limit (reset one hour
@@ -117,6 +131,7 @@ type FakeGitHub struct {
 	Others  map[int]*ops.PR // pull requests of other branches (#8, ...)
 	Heads   map[string]*CiHead
 	Logs    map[int64]string
+	Jobs    map[int64]CiOutcome // job id -> how its attempt ended
 	Created []CreatedPR
 	// DeletedBranches are the remote branches deleted (DELETE git/refs/heads/<branch>).
 	DeletedBranches []string
@@ -135,7 +150,7 @@ func (f *FakeGitHub) Outcome(head string, attempt int) CiOutcome {
 func (f *FakeGitHub) Head(sha string) *CiHead {
 	h := f.Heads[sha]
 	if h == nil {
-		h = &CiHead{}
+		h = &CiHead{Run: int64(41 + len(f.Heads))}
 		f.Heads[sha] = h
 	}
 	return h
@@ -153,8 +168,11 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 	}
 	if h.Fixed {
 		out := f.Outcome(head, 0)
-		run.Status, run.Conclusion = "completed", out.Conclusion
-		f.Logs[run.ID] = out.Log
+		run.ID, run.Status, run.Conclusion = 900, "completed", out.Conclusion
+		f.Jobs[run.ID] = out
+		if !out.NoSteps {
+			f.Logs[run.ID] = out.Log
+		}
 		return []ops.CheckRun{run}
 	}
 	switch h.Phase {
@@ -167,7 +185,10 @@ func (f *FakeGitHub) CheckRuns(head string) []ops.CheckRun {
 	default:
 		out := f.Outcome(head, h.Attempt)
 		run.Status, run.Conclusion = "completed", out.Conclusion
-		f.Logs[run.ID] = out.Log
+		f.Jobs[run.ID] = out
+		if !out.NoSteps {
+			f.Logs[run.ID] = out.Log
+		}
 	}
 	return []ops.CheckRun{run}
 }
@@ -265,6 +286,9 @@ func (f *FakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pr := f.prOf(num)
 	if pr == nil && num != 7 {
 		http.NotFound(w, r)
+		return
+	}
+	if f.answerNoChecks(w, r.Method, path) {
 		return
 	}
 	switch r.Method + " " + path {
@@ -429,6 +453,22 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 			return
 		}
 		http.NotFound(w, r)
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/actions/jobs/"):
+		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, base+"/actions/jobs/"), 10, 64)
+		if _, ok := f.Jobs[id]; !ok {
+			http.NotFound(w, r)
+			return
+		}
+		out(f.job(id))
+	case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, base+"/actions/runs/") && strings.HasSuffix(r.URL.Path, "/jobs"):
+		f.listJobs(r.URL.Path, base, out)
+	case strings.HasPrefix(r.URL.Path, base+"/check-runs/") && strings.HasSuffix(r.URL.Path, "/annotations"):
+		id, _ := strconv.ParseInt(strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, base+"/check-runs/"), "/annotations"), 10, 64)
+		list := []map[string]any{}
+		if a := f.Jobs[id].Annotation; a != "" {
+			list = append(list, map[string]any{"annotation_level": "failure", "message": a})
+		}
+		out(list)
 	case strings.HasPrefix(r.URL.Path, "/blob-logs/"):
 		id, _ := strconv.ParseInt(strings.TrimPrefix(r.URL.Path, "/blob-logs/"), 10, 64)
 		if text, ok := f.Logs[id]; ok {
@@ -437,6 +477,11 @@ func (f *FakeGitHub) ServeOther(w http.ResponseWriter, r *http.Request, base str
 		}
 		http.NotFound(w, r)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, base+"/actions/runs/") && strings.HasSuffix(r.URL.Path, "/rerun-failed-jobs"):
+		if f.RerunStatus != 0 {
+			w.WriteHeader(f.RerunStatus)
+			_, _ = w.Write([]byte(`{"message":"This workflow run cannot be retried"}`))
+			return
+		}
 		for _, h := range f.Heads {
 			if h.Phase == 1 && !h.Fixed { // the failed jobs start again; the old check run lingers
 				h.Attempt++
@@ -504,7 +549,7 @@ func (f *FakeGitHub) ListPulls(w http.ResponseWriter, out func(any)) {
 func NewFakeGitHub(t *testing.T, headOf func(string) string) (*FakeGitHub, string) {
 	t.Helper()
 	f := &FakeGitHub{HeadOf: headOf, BaseConclusion: "success", MergeResult: "m3rged",
-		Heads: map[string]*CiHead{}, Logs: map[int64]string{}, Others: map[int]*ops.PR{}}
+		Heads: map[string]*CiHead{}, Logs: map[int64]string{}, Jobs: map[int64]CiOutcome{}, Others: map[int]*ops.PR{}}
 	srv := httptest.NewServer(f)
 	t.Cleanup(srv.Close)
 	return f, srv.URL

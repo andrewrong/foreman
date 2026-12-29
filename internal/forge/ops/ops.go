@@ -57,6 +57,8 @@ type Ops struct {
 	// baseRed holds the per-repository BaseRedFunc; baseRedDone the
 	// "repo@sha" keys it already handled.
 	baseRed, baseRedDone sync.Map
+	// quotaSeen keeps quotaRed's answers (D-684).
+	quotaSeen sync.Map
 }
 
 // New returns Ops.

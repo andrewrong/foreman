@@ -190,7 +190,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, err
 	}
 	l1, err := ctxmd.ReadL1(ctx, ctxmd.L1Env{Ops: env.Ops, Repo: env.Repo}, ctxmd.L1Request{Head: head, PR: pr.Number, Call: call, Checks: detail.Checks, BaseRun: poll.BaseRun,
-		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, RerunAt: r.RerunAt[head], ReworkedAt: r.ReworkedAt, Now: r.Now, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
+		Reruns: r.Reruns[head], MarkRerun: r.MarkRerun, RerunAt: r.RerunAt[head], QuotaRerunAt: r.RerunAt[ctxmd.QuotaRerunKey(head)], ReworkedAt: r.ReworkedAt, Now: r.Now, DeadlinePassed: r.DeadlinePassed, CIJobs: r.CIJobs})
 	if err != nil {
 		return res, quotaOrError(err, r, &res)
 	}

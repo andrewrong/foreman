@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -14,10 +15,10 @@ import (
 // With the work of one project (or ids of no project) they stand alone as
 // they always did; with several (D-100) they come grouped under a heading per
 // project, in name order. The project of an item is the one in its id.
-func projectSections(b *strings.Builder, st server.Status) {
+func projectSections(b *strings.Builder, st server.Status, loc *time.Location) {
 	names := projectNames(st)
 	if len(names) <= 1 {
-		sections(b, st)
+		sections(b, st, loc)
 		return
 	}
 	for _, p := range names {
@@ -39,7 +40,7 @@ func projectSections(b *strings.Builder, st server.Status) {
 				sub.Waiting = append(sub.Waiting, w)
 			}
 		}
-		sections(b, sub)
+		sections(b, sub, loc)
 	}
 }
 
@@ -63,10 +64,10 @@ func projectNames(st server.Status) []string {
 	return out
 }
 
-func sections(b *strings.Builder, st server.Status) {
+func sections(b *strings.Builder, st server.Status, loc *time.Location) {
 	fmt.Fprintf(b, "\nrequirements (%d active)\n", len(st.Requirements))
 	for _, r := range st.Requirements {
-		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, validate.PhaseLabel(r.Phase), stepText(r))
+		fmt.Fprintf(b, "  %s  %s  %s  %s\n", r.ID, r.Priority, validate.PhaseLabel(r.Phase), stepText(r, loc))
 		fmt.Fprintf(b, "      %q  last run %s%s\n", r.Title, ago(st.Now, r.LastRun), lastModelText(r))
 		if len(r.WaitFor) > 0 {
 			fmt.Fprintf(b, "      等待 %s 合并\n", strings.Join(r.WaitFor, "、"))
