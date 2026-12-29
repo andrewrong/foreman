@@ -36,6 +36,7 @@ type rig struct {
 	started         []started // detached processes the command launched (D-419)
 	startErr        error
 	reportErr       error       // makes `herdr pane report-agent-session` fail
+	pane            fakePane    // what herdr holds for the window's pane (D-688)
 	gone            atomic.Bool // the window's process has ended (D-517)
 	promptErr       error       // makes `herdr agent prompt` fail
 	prod            []prompts.ProdCommand
@@ -140,7 +141,13 @@ func (r *rig) environment() Env {
 				case "agent prompt":
 					return nil, r.promptErr
 				case "pane report-agent-session":
-					return nil, r.reportErr
+					if r.reportErr != nil {
+						return nil, r.reportErr
+					}
+					r.pane.report(args)
+					return []byte(`{"result":{}}`), nil
+				case "pane get":
+					return r.pane.get()
 				case "tab create":
 					return []byte(`{"result":{"tab":{"tab_id":"w1:t9"},"root_pane":{"pane_id":"w1:p9"}}}`), nil
 				}
