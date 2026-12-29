@@ -87,9 +87,9 @@ func TestStatusRenderShowsDrain(t *testing.T) {
 		t.Fatalf("drain line without a drain:\n%s", got)
 	}
 	until := tnow().Add(time.Hour)
-	st.Drain = &server.DrainInfo{Draining: true, WaitingOn: []string{"coder run r1"}, Until: until}
+	st.Drain = &server.DrainInfo{Draining: true, WaitingOn: []string{"merge run r1"}, Until: until}
 	got := Render(st, time.UTC)
-	for _, want := range []string{"部署排空中", "coder run r1", until.Format("01-02 15:04")} {
+	for _, want := range []string{"部署排空中", "运行中的会话继续，切换后接管", "merge run r1", until.Format("01-02 15:04")} {
 		if !strings.Contains(got, want) {
 			t.Errorf("status lacks %q:\n%s", want, got)
 		}

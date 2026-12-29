@@ -236,6 +236,12 @@ func (a *Adapter) resultCheck(s api.RunSpec) (cmdline, hook, bin string) {
 		return "", "", ""
 	}
 	bin = a.cfg.Validator
+	// The session's own copy (stages.SessionBinDir): os.Executable goes through
+	// the release link, which a switch moves under a running session (D-680).
+	own := filepath.Join(s.RunDir, "bin", "foreman")
+	if fi, err := os.Stat(own); bin == "" && err == nil && fi.Mode().IsRegular() {
+		bin = own
+	}
 	if bin == "" {
 		exe, err := os.Executable()
 		if err != nil {

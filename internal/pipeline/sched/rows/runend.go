@@ -62,15 +62,10 @@ func InfraRecord(ev model.Event, outOfTurns bool) (kind, note string) {
 	return kind, InfraNote(ev, kind)
 }
 
-// DrainNote is the run note app writes before the drain kills a session; a run
-// that then ends on infra counts no failure (D-658).
-const DrainNote = InfraDrain + ": ended by the deploy/restart drain, resumes after the switch"
-
 // Infra kinds (D-277): what an infra run ended on, the first word of its note.
 const (
 	InfraQuota            = "quota"
 	InfraTranscriptLost   = "transcript_lost"
-	InfraDrain            = "drain" // the deploy/restart drain ended the session (D-658)
 	InfraMaxTurns         = "max_turns"
 	InfraL0Timeout        = "l0_timeout"
 	InfraToolchainMissing = "toolchain_missing"

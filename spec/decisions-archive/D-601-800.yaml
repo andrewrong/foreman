@@ -22,3 +22,10 @@ decisions:
     enforced_by: "test:red-green-replay-verdicts；test:red-green-replay-narrowed；test:red-green-reports-lint-failure-as-lint"
     status: superseded
     # end D-655
+  - id: D-658
+    date: 2026-12-28
+    amends: D-255
+    statement: "（任务 670；事因：部署排空到 10 分钟强杀会话时不写日志，事后只看到 infra/crash，且计入 infra 次数与连续相同故障；status 的排空文案像是会话能跑到排空到期。）D-658：① 强杀前先把该 Run 的 note 写成排空中断标记（复用现有列，不加表、不加状态），再记一行日志（run、需求、角色、已排空时长、原因 deploy/restart drain），再终止进程组；没有 pid 的进程内 Run 改回 pending 时同样记日志、不写标记。② 带标记的蓝图 Run 以 infra 类结果收尾（含 foremand 重启后才发现）时不给状态机发事件（同 D-277 transcript_lost 的路径）：不计 infra、不参与连续相同故障、不退避；Run 记 outcome=infra、note=drain: …，花费照记，需求状态与会话线不变，下一轮开新 Run 续接同一会话。有有效结果的 Run 照常处理；非排空强杀的崩溃行为不变。代价：被中断会话的回合数不计入回合上限。③ status 排空行改为说明运行中的会话最多再跑约 N 分钟（N 由 DrainGrace 经 DrainInfo.grace 传出），超时会被结束并在切换后自动续跑。④ 范围外：intake/planner 草稿会话与旧版非蓝图流程被强杀时只有日志与标记，回复和计数方式不变。"
+    enforced_by: "test:blueprint-drain-killed-session-resumes；test:drain-reverts-stuck-inprocess-run"
+    status: superseded
+    # end D-658

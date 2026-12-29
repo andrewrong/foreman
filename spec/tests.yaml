@@ -91,6 +91,9 @@ tests:
 - {"name":"test:blueprint-acceptance-piped-go-test-passes","covers":["D-453"]}
 - {"name":"test:blueprint-acceptance-vitest-no-match-reaches-coder","covers":["D-644"]}
 - {"name":"test:blueprint-access-answer-takes-effect","covers":["D-230"]}
+- {"name":"test:blueprint-adopted-session-cpu-watched","covers":["D-680"]}
+- {"name":"test:blueprint-adopted-session-keeps-deadline","covers":["D-680"]}
+- {"name":"test:blueprint-adopted-session-stops-on-cancel","covers":["D-680"]}
 - {"name":"test:blueprint-approved-image-reaches-done","covers":["D-636"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
@@ -142,7 +145,6 @@ tests:
 - {"name":"test:blueprint-crash-between-capture-and-commit","covers":["D-237"]}
 - {"name":"test:blueprint-design-reaches-sessions","covers":["D-524"]}
 - {"name":"test:blueprint-different-infra-errors-use-the-cap","covers":["D-368"]}
-- {"name":"test:blueprint-drain-killed-session-resumes","covers":["D-658"]}
 - {"name":"test:blueprint-entered-at-persists-state-changes","covers":["D-362"]}
 - {"name":"test:blueprint-entered-at-survives-cost-bookkeeping","covers":["D-362"]}
 - {"name":"test:blueprint-env-blocked-holds-owner","covers":["D-223"]}
@@ -228,6 +230,7 @@ tests:
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
 - {"name":"test:blueprint-same-infra-error-hands-off-early","covers":["D-368"]}
 - {"name":"test:blueprint-second-cost-breach-holds-and-asks","covers":["D-299"]}
+- {"name":"test:blueprint-session-survives-restart","covers":["D-680"]}
 - {"name":"test:blueprint-shared-signature-handoff-is-foreman-fault","covers":["D-382"]}
 - {"name":"test:blueprint-silent-session-is-ended","covers":["D-237"]}
 - {"name":"test:blueprint-single-session-to-merge","covers":["D-223","D-229"]}
@@ -651,9 +654,9 @@ tests:
 - {"name":"test:drain-collects-finished-check-e2e","covers":["D-533"]}
 - {"name":"test:drain-grace-restarts-with-drain","covers":["D-255"]}
 - {"name":"test:drain-ignores-run-without-process","covers":["D-255"]}
-- {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255","D-658"]}
+- {"name":"test:drain-leaves-live-session","covers":["D-680"]}
+- {"name":"test:drain-reverts-stuck-inprocess-run","covers":["D-255"]}
 - {"name":"test:drain-starts-no-new-check","covers":["D-533"]}
-- {"name":"test:drain-stops-live-session-after-grace","covers":["D-255"]}
 - {"name":"test:drop-refs-cancelled-keeps-unique","covers":["D-670"]}
 - {"name":"test:drop-refs-cancelled-pushed-pr","covers":["D-670"]}
 - {"name":"test:drop-refs-failure-retried","covers":["D-670"]}
@@ -781,6 +784,7 @@ tests:
 - {"name":"test:go-cache-prog-malformed-or-short-entry-is-miss","covers":["D-178"]}
 - {"name":"test:go-cache-prog-put-then-get-serves-overlay-and-base","covers":["D-178"]}
 - {"name":"test:go-cache-prog-rejects-body-that-is-not-its-output-hash","covers":["D-178"]}
+- {"name":"test:go-cache-prog-resolves-release-link","covers":["D-680"]}
 - {"name":"test:go-cache-trim-brings-cache-under-cap","covers":["D-606"]}
 - {"name":"test:go-cache-trim-clears-pressure-backlog-in-one-pass","covers":["D-629"]}
 - {"name":"test:go-cache-trim-runs-when-idle","covers":["D-629"]}
@@ -1555,6 +1559,7 @@ tests:
 - {"name":"test:result-check-file-messages","covers":["D-152"]}
 - {"name":"test:result-check-requires-l0","covers":["D-222"]}
 - {"name":"test:result-check-stop-hook-in-settings","covers":["D-152"]}
+- {"name":"test:result-check-uses-run-dir-binary","covers":["D-680"]}
 - {"name":"test:result-check-waiver-names-command","covers":["D-224"]}
 - {"name":"test:result-core-field-still-rejected","covers":["D-152"]}
 - {"name":"test:result-env-blocked-status-accepted","covers":["D-223"]}
@@ -1871,6 +1876,7 @@ tests:
 - {"name":"test:status-render-gate-wait","covers":["D-358"]}
 - {"name":"test:status-render-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-render-shows-checkouts","covers":["D-565"]}
+- {"name":"test:status-render-shows-drain","covers":["D-680"]}
 - {"name":"test:status-render-shows-tools-line","covers":["D-559"]}
 - {"name":"test:status-render-stuck-error","covers":["D-509"]}
 - {"name":"test:status-render-up","covers":["D-586"]}

@@ -94,29 +94,28 @@ func TestDrainRevertsStuckInprocessRun(t *testing.T) {
 	}
 }
 
-// test:drain-stops-live-session-after-grace (D-255): a session that is really
-// alive is waited for and named for the grace period; after it the process is
-// killed (its row is left for the crash path, which also keeps the harness
-// session for session_resume) and the drain is ready, so the switch happens.
-func TestDrainStopsLiveSessionAfterGrace(t *testing.T) {
+// test:drain-leaves-live-session (D-680): a session that is really alive is
+// neither waited for nor touched, at once and after the in-process grace.
+func TestDrainLeavesLiveSession(t *testing.T) {
 	r, hooks := drainedRig(t)
 	dir := t.TempDir()
 	pid, start, gone := liveSession(t, dir)
 	r.putRun("r7", "coder", "running", dir, pid, start)
-	if st := hooks.State(); st.Ready || len(st.WaitingOn) != 1 {
-		t.Fatalf("a live session must be waited for within the grace: %+v", st)
+	for _, wait := range []time.Duration{0, DrainGrace} {
+		r.clk.Advance(wait)
+		if st := hooks.State(); !st.Ready || len(st.WaitingOn) != 0 {
+			t.Fatalf("a live session held the drain after %s: %+v", wait, st)
+		}
 	}
-	r.clk.Advance(DrainGrace - 1)
-	if st := hooks.State(); st.Ready {
-		t.Fatalf("grace not over yet but ready: %+v", st)
+	select {
+	case <-gone:
+		t.Fatal("the drain killed the session")
+	default:
 	}
-	r.clk.Advance(1)
-	if st := hooks.State(); !st.Ready {
-		t.Fatalf("not ready after the grace: %+v", st)
-	}
-	<-gone // the session process really exited
-	if got := r.runStatus("r7"); got != "running" {
-		t.Fatalf("the killed Run's row must stay for the crash path, got %q", got)
+	var note string
+	mustScan(t, r.stores.Work, `SELECT COALESCE(note, '') FROM runs WHERE id = 'r7'`, nil, &note)
+	if got := r.runStatus("r7"); got != "running" || note != "" {
+		t.Fatalf("row %q note %q, want it untouched", got, note)
 	}
 }
 

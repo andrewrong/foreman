@@ -164,8 +164,8 @@ func TestForemanHealthNeedsRecentTick(t *testing.T) {
 }
 
 // test:scheduler-starts-nothing-while-draining (D-140): while keeper has the
-// daemon drained no new session starts, running ones are waited for and
-// listed, and resuming lets work start again.
+// daemon drained no new session starts, running in-process Runs are waited
+// for and listed, and resuming lets work start again.
 func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 	r := newHealthRig(t)
 	hooks := r.app.LifecycleHooks(r.clk)
@@ -182,9 +182,7 @@ func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 		t.Fatalf("a drained daemon with nothing running: %+v (a pending Run is not waited for)", st)
 	}
 
-	dir := t.TempDir()
-	pid, start, _ := liveSession(t, dir) // D-255: only a Run whose process exists is waited for
-	run := func(status string) { t.Helper(); r.putRun("r9", "coder", status, dir, pid, start) }
+	run := func(status string) { t.Helper(); r.putRun("r9", "check", status, t.TempDir(), 0, "") } // D-680: only in-process Runs are waited for
 	run("running")
 	if st := hooks.State(); st.Ready || len(st.WaitingOn) != 1 || !strings.Contains(st.WaitingOn[0], "r9") {
 		t.Fatalf("a running Run must be waited for and named: %+v", st)

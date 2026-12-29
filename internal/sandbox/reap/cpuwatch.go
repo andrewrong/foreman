@@ -2,6 +2,7 @@ package reap
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -52,6 +53,9 @@ type Watch struct {
 	Kill func(pid int)
 	// Note receives one line per kill (the trace of what happened).
 	Note func(string)
+	// UntilGone ends Run by itself once the session has no process left, for a
+	// session this daemon did not start and so cannot wait for (D-680).
+	UntilGone bool
 }
 
 // Run samples until stop is closed.
@@ -79,6 +83,9 @@ func (w Watch) Run(stop <-chan struct{}) {
 		if err != nil {
 			continue
 		}
+		if w.UntilGone && len(procs) == 0 {
+			return
+		}
 		now := w.Clock.Now()
 		seen := map[int]bool{}
 		for _, p := range procs {
@@ -99,11 +106,7 @@ func (w Watch) Run(stop <-chan struct{}) {
 				}
 			}
 		}
-		for pid := range since {
-			if !seen[pid] {
-				delete(since, pid)
-			}
-		}
+		maps.DeleteFunc(since, func(pid int, _ time.Time) bool { return !seen[pid] })
 	}
 }
 

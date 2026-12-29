@@ -100,6 +100,11 @@ func (l Launcher) progExe() string {
 	if exe == "" {
 		exe, _ = SelfExe() // "" on error
 	}
+	// The release itself, not the "current" link: a switch during the session
+	// must not change (or hide from the sandbox) the helper (D-680).
+	if real, err := filepath.EvalSymlinks(exe); err == nil {
+		exe = real
+	}
 	if fi, err := os.Stat(exe); err != nil || fi.IsDir() || fi.Mode()&0o111 == 0 || !filepath.IsAbs(exe) || strings.ContainsAny(exe, " \t\"'\\") {
 		slog.Warn("GOCACHEPROG helper unusable: the run starts with an empty GOCACHE", "exe", exe, "err", err)
 		return ""
