@@ -74,6 +74,8 @@ type Health struct {
 	// Issues is the foreman issue log an environment failure is appended to
 	// (D-105 1); nil in tests that do not look at it.
 	Issues *IssueLog
+	// Broken leaves the window note of tests failing on the base (D-682).
+	Broken *BrokenBase
 	// OnEnv is told of an environment-class failure (D-110 1); nil in tests.
 	OnEnv func()
 	// Toolchain returns the hash of the toolchain files (mise.toml, lock files)
@@ -269,6 +271,11 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		h.OnFail(ctx, rec)
 	}
 	h.route(rec)
+	if rec.OK {
+		h.Broken.Passed(ctx)
+	} else {
+		h.Broken.Failed(ctx, rec.Head, rec.Failing)
+	}
 	return rec, nil
 }
 

@@ -86,7 +86,7 @@ tests:
 - {"name":"test:base-red-notice-once","covers":["forge:FG-7"]}
 - {"name":"test:base-rerun-enospc-opens-no-repair","covers":["D-622"]}
 - {"name":"test:base-rerun-keeps-build-tags","covers":["D-355"]}
-- {"name":"test:baseline-failure-opens-no-repair","covers":["D-676"]}
+- {"name":"test:baseline-failure-opens-no-repair","covers":["D-676","D-682"]}
 - {"name":"test:blueprint-acceptance-missing-test-reaches-coder","covers":["D-272","D-302"]}
 - {"name":"test:blueprint-acceptance-piped-go-test-passes","covers":["D-453"]}
 - {"name":"test:blueprint-acceptance-vitest-no-match-reaches-coder","covers":["D-644"]}
@@ -258,6 +258,7 @@ tests:
 - {"name":"test:breaker-holds-finished-check","covers":["D-533"]}
 - {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
 - {"name":"test:brief-marks-proven-samples","covers":["D-666"]}
+- {"name":"test:broken-base-note-once","covers":["D-682"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:bun-install-from-ram-disk-cache-under-real-srt","covers":["D-550"]}
 - {"name":"test:bundle-approval-swaps-the-spec-to-the-next-part","covers":["D-598"]}
@@ -838,7 +839,7 @@ tests:
 - {"name":"test:health-restart-same-version-keeps-verdict","covers":["D-411"]}
 - {"name":"test:health-restart-unhealthy-forces","covers":["D-411"]}
 - {"name":"test:health-run-dir-made-before-warm-up-gets-the-warm-cache","covers":["D-485"]}
-- {"name":"test:health-test-failure-only-reported","covers":["D-676"]}
+- {"name":"test:health-test-failure-only-reported","covers":["D-676","D-682"]}
 - {"name":"test:health-tick-blocked-routine-does-not-skip-paused-project","covers":["D-552"]}
 - {"name":"test:health-tick-paused-project-waits-for-own-runs","covers":["D-552"]}
 - {"name":"test:health-tick-rechecks-paused-project-while-others-busy","covers":["D-552"]}

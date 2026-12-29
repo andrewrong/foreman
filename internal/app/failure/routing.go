@@ -1,6 +1,7 @@
 package failure
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
@@ -39,6 +40,8 @@ type Routing struct {
 	// Healthy says whether sha is a head the health check passed; nil: never.
 	Healthy func(sha string) bool
 	Issues  *IssueLog
+	// Broken leaves the window note of tests failing on the base (D-682).
+	Broken *BrokenBase
 	// OnEnv is told of every environment-class failure (D-110 1); nil in tests.
 	OnEnv func()
 }
@@ -54,9 +57,10 @@ func (r Routing) Issue(is stagecheck.Issue) {
 func (r Routing) BaseHealthy(sha string) bool { return r.Healthy != nil && r.Healthy(sha) }
 
 // MainFailed records tests a step is excused for because they fail on its
-// base too. Nothing is submitted for them (D-676): the entry is what `foreman
-// status` shows.
+// base too. Nothing is submitted for them (D-676): `foreman status` shows the
+// entry and the project's requirement window gets a note (D-682).
 func (r Routing) MainFailed(f stagecheck.MainFailure) {
+	r.Broken.Failed(context.Background(), f.Base, f.Failures)
 	_ = r.Issues.Add(IssueEntry{Project: r.Project, Where: f.Step, Class: ClassBaseline, Command: failingTests(f.Failures), Head: f.Base})
 }
 

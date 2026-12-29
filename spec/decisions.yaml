@@ -1717,3 +1717,9 @@ decisions:
     enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearsal-ignores-setup-go-settings；test:onboard-unreadable-repo-files-no-rectification；test:onboard-shows-no-hygiene-item；test:onboard-admission-s1-and-toolchain-gate；test:admission-s3-ci-gate；test:admission-s6-warns-non-noreply-identity；test:admission-s6-noreply-only；test:onboard-token-problem-fails-ob7"
     status: active
     # end D-681
+  - id: D-682
+    date: 2026-12-29
+    statement: "（任务 693；owner 问基线上就坏的测试谁来修。修订 D-676 ②，D-414 只在文本里引用；D-676 是 supersedes 条目，按 F8 不写 amends。）D-682：D-676 之后基线上就失败的测试只在 foreman status 里显示 24 小时，可能永远没人修。改为同时给该项目的需求窗口留一条信箱留言（D-414、D-421 的 LeaveForProject，foreman window list 按窗口计数；没有需求窗口则转主窗口留言），由窗口照常提修复需求，foreman 自己仍不建需求。两个来源：check 的基线重跑豁免与开工前自检里项目自己的测试失败。正文写项目、失败的包与测试（最多 10 个，其余计数）、基线提交、自何时起。同一项目里每个测试只告知一次（已告知的集合存 global.db 的 meta，键 basebroken/<项目>），出现没告知过的测试才再留一条；开工前自检通过后清空集合。信箱没有撤回机制，已留的留言保留。不发 Telegram，无新表、配置项或后台循环。"
+    enforced_by: "test:broken-base-note-once；test:baseline-failure-opens-no-repair；test:health-test-failure-only-reported"
+    status: active
+    # end D-682

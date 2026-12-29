@@ -345,13 +345,16 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.OnEnv = onEnv
 	p.health.Toolchain = p.toolchainAt
+	broken := &failure.BrokenBase{Global: a.Stores.Global, Clock: cfg.Clock, Home: cfg.Home, Project: cfg.Project, Logf: cfg.Logf,
+		Main: func(ctx context.Context, text string) error { return a.addMainNote(ctx, cfg.Clock, text) }} // D-682
+	p.health.Broken = broken
 	pre := failure.Preflight{Work: a.Stores.Work, Clock: cfg.Clock, Project: cfg.Project}
 	p.health.OnFail = func(ctx context.Context, rec failure.HealthRecord) {
 		if err := pre.Report(ctx, rec); err != nil {
 			failure.LogfOr(cfg.Logf)("preflight %s: report: %v", cfg.Project, err)
 		}
 	}
-	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, OnEnv: onEnv}
+	check.Routing = failure.Routing{Project: cfg.Project, Healthy: p.health.PassedAt, Issues: a.issues, OnEnv: onEnv, Broken: broken}
 	a.Ops.OnBaseRed(cfg.Repo, failure.BaseRedHook(a.Ops, cfg.Repo, cfg.Project, func() *lifecycle.Drafts {
 		if a.Sched == nil {
 			return nil
