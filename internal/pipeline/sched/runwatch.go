@@ -102,6 +102,7 @@ func (s *Scheduler) observeWindows(job SessionJob, final bool) {
 func (s *Scheduler) forgetSilent(runID string) {
 	s.mu.Lock()
 	delete(s.silentRecs, runID)
+	delete(s.watched, runID)
 	s.mu.Unlock()
 }
 

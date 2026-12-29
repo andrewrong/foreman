@@ -98,14 +98,11 @@ func Render(st server.Status, loc *time.Location) string {
 
 // drainText says why nothing is dispatched while keeper deploys (D-140).
 func drainText(d *server.DrainInfo, loc *time.Location) string {
-	state := "等运行中的会话结束后切换"
+	state := "等进程内的检查与合并结束后切换"
 	if d.Ready {
 		state = "已排空，即将切换"
 	}
-	text := fmt.Sprintf("\n部署排空中：不派发新会话，%s（运行中的会话继续", state)
-	if d.Grace > 0 {
-		text = fmt.Sprintf("\n部署排空中：不派发新会话，%s（运行中的会话最多再跑约 %d 分钟，超时会被结束并在切换后自动续跑", state, int(d.Grace.Minutes()))
-	}
+	text := fmt.Sprintf("\n部署排空中：不派发新会话，%s（运行中的会话继续，切换后接管", state)
 	if !d.Until.IsZero() {
 		text += fmt.Sprintf("；%s 前没有切换则恢复派发", d.Until.In(loc).Format("01-02 15:04"))
 	}

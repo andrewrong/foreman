@@ -130,12 +130,13 @@ type Scheduler struct {
 	bp       Ticker              // blueprint executor (D-229)
 	once     sync.Once           // index
 
-	mu     sync.Mutex
-	leases map[string]*gate.Lease // step id -> lease held while the step runs
-	tried  map[string]int         // requirement id -> rows.CleanUp's memory of its sweep (D-670)
-	procs  map[string]Proc        // run id -> session started by this process
-	checks map[string]*checkRun   // run id -> L0 run in flight in this process (checkrun.go); guarded by mu
-	polls  map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
+	mu      sync.Mutex
+	leases  map[string]*gate.Lease // step id -> lease held while the step runs
+	tried   map[string]int         // requirement id -> rows.CleanUp's memory of its sweep (D-670)
+	procs   map[string]Proc        // run id -> session started by this process
+	watched map[string]bool        // run id -> adopted session with its watchdog back
+	checks  map[string]*checkRun   // run id -> L0 run in flight in this process (checkrun.go); guarded by mu
+	polls   map[string]*pollRec    // step id -> GitHub poll throttle (pollthrottle.go)
 
 	based   map[string]bool // run id -> the default branch was brought into the session repo for it (syncbase.go); guarded by mu
 	adopted map[string]bool // run id -> the remote branch was adopted for it (adoptremote.go); guarded by mu
