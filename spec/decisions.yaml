@@ -1745,3 +1745,9 @@ decisions:
     enforced_by: "test:privacy-review-upgrade-keeps-position；test:draft-check-applies-current-privguard-rules；check:deps-registry"
     status: active
     # end D-685
+  - id: D-688
+    date: 2026-12-29
+    statement: "（任务 701；线上：手机端打开的是旧对话，herdr 一直保留面板上第一个会话 id。补充并改写 D-517 ③；因 D-517 本身是 amends 条目，按 F8 只在文本里引用、不写 amends。）D-688：① 根因（2026-12-29 用真实 herdr 0.9.5 在临时面板上实测）：面板已有 id 时，不带 --session-start-source 的报告被忽略；面板记过 seq 之后，不带 --seq 或 seq 不更高的报告被忽略；被忽略的报告同样返回成功。原报告两个参数都没带，且在调用成功前就记为已报告、失败不重试，follower 的警告没有 stderr 可写。② 每次报告都带 --session-start-source resume（clear、resume、compact 对这里没有区别）与 --seq；seq 取注入时钟的纳秒，且高于本窗口以前发过的值（记在窗口目录 herdr-seq），重启报告进程或时钟回拨也递增。③ 报告后用 herdr pane get 读回 agent_session.value；调用成功且读回一致才算已报告；读回命令本身失败时算已报告。④ 调用失败按 follower 的轮询节奏（1 秒）重试；读回不一致记日志并每 30 秒重试；期间出现新 id 立即报告。window _exec 直接报告未成功时把 - 交给 follower，由它补报。取代 D-517 ③ 中“不重试同一个 id”。⑤ 警告写 stderr 与窗口目录的 herdr.log（1 MiB 轮转，保留一个旧文件），同一会话 id 每分钟至多一条；只含窗口名、会话 id、命令错误，不含对话内容。两个文件都不在需求窗口沙箱的可写范围内。⑥ 已打开的窗口仍由旧版 follower 报告，需关闭后重新打开（foreman window <id> -c）。未覆盖：新二进制没有对真实 herdr 运行过（①是直接调用 herdr 命令行实测；代码由按实测行为写的假 herdr 验证）；真实 claude /clear 与手机端未验证。"
+    enforced_by: "test:window-reports-new-session-to-herdr；test:window-report-follows-session-changes；test:window-reports-resumed-session-to-herdr；test:window-report-failure-is-warning；test:window-report-seq-survives-restart；test:window-report-retries-failed-report；test:window-report-retries-mismatch-slowly；test:window-report-accepts-unreadable-pane；test:window-report-writes-log-file"
+    status: active
+    # end D-688
