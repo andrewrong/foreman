@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -42,7 +41,7 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 		rectify = p.rectifyUntil
 	}
 	return onboard.ObTarget{
-		Project: name, Rehearse: true, ConfigHash: a.configHashFn(cfg, name), Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
+		Project: name, Rehearse: true, Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
 		Langs:   langProbe(cfg, m, p, tracked).Facts,
 		Rectify: a.rectifyFn(name), NotifyMain: a.notifyMain(cfg.Clock), SessionEmail: cfg.SessionGit.Email,
 		Protection: a.protectionFn(call, repo, m), TokenProbe: a.tokenProbe(call, repo),
@@ -263,13 +262,4 @@ func (a *App) rulesFor(cfg Config, p *Project) func(sched.SessionJob) []string {
 // run prepares their roots (task 375).
 func otherProfiles(profiles []model.Profile, lang string) []model.Profile {
 	return slices.DeleteFunc(slices.Clone(profiles), func(p model.Profile) bool { return p.Lang == lang })
-}
-
-// configHashFn is the hash of the project's configuration in force, read at
-// each check (a config reload changes it); nil when the config is not live.
-func (a *App) configHashFn(cfg Config, name string) func() string {
-	if cfg.CILive == nil {
-		return nil
-	}
-	return func() string { return rehearse.ConfigHash(cfg.CILive(name)) }
 }

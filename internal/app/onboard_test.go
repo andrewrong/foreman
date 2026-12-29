@@ -329,10 +329,15 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 	}
 	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
 	cfg.Profiles = profiles
+	live := schema.Project{DefaultBranch: "main"}
+	cfg.CILive = func(string) schema.Project { return live }
 	a := composeApp(t, cfg)
 	a.rehearseIn = func(_ context.Context, project string) (rehearse.Inputs, error) {
-		return rehearse.Inputs{Project: project, Sources: []string{cfg.Remote}, Branch: "main", Acc: rehearse.DefaultAcc(), L0: []string{"true"},
-			CIState: func(context.Context) (string, error) { return "green", nil }}, nil
+		in := rehearse.Inputs{Project: project, Sources: []string{cfg.Remote}, Branch: "main", Acc: rehearse.DefaultAcc(),
+			CIState: func(context.Context) (string, error) { return "green", nil }}
+		in.FromProject(live)
+		in.L0 = []string{"true"}
+		return in, nil
 	}
 	report, err := a.OnboardCommand(context.Background(), "p")
 	if i, j := strings.Index(report, "接入演练通过"), strings.Index(report, "接入检查"); err != nil || i < 0 || j < i {
@@ -340,5 +345,13 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 	}
 	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != onboard.ObPass {
 		t.Errorf("S7 after a passing rehearsal: %+v %v", r, ok)
+	}
+	live.L0 = [][]string{{"make", "test"}} // D-681: a config change does not expire the passed record
+	a.CheckOnboarding(context.Background())
+	if r, ok := a.Onboard.Item("p", "S7"); !ok || r.Status != onboard.ObPass {
+		t.Errorf("S7 after the project config changed: %+v %v", r, ok)
+	}
+	if status := strings.Join(a.OnboardLines(), "\n"); strings.Contains(status, "S7") {
+		t.Errorf("status still warns about S7:\n%s", status)
 	}
 }

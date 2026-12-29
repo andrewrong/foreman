@@ -54,7 +54,7 @@ tests:
 - {"name":"test:admission-s5-s6-warn-only-owner-items","covers":["D-324"]}
 - {"name":"test:admission-s7-existing-project-rectify","covers":["D-425"]}
 - {"name":"test:admission-s7-new-project-gated","covers":["D-425"]}
-- {"name":"test:admission-s7-record-validity","covers":["D-425"]}
+- {"name":"test:admission-s7-record-validity","covers":["D-425","D-681"]}
 - {"name":"test:admission-unsupported-pm-in-health-and-config-check","covers":["D-323"]}
 - {"name":"test:adopt-remote-adopts-equal-tree-divergence","covers":["D-333"]}
 - {"name":"test:adopt-remote-keeps-a-local-branch-ahead-of-the-remote","covers":["D-333"]}
@@ -1236,7 +1236,7 @@ tests:
 - {"name":"test:onboard-ci-status-uses-project-workflows","covers":["D-463"]}
 - {"name":"test:onboard-command-waits-for-rehearsal","covers":["D-643"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
-- {"name":"test:onboard-runs-rehearsal-first","covers":["D-425"]}
+- {"name":"test:onboard-runs-rehearsal-first","covers":["D-425","D-681"]}
 - {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-cancelled-check-keeps-state","covers":["D-643"]}
@@ -1505,7 +1505,6 @@ tests:
 - {"name":"test:red-green-table-rows","covers":["D-282"]}
 - {"name":"test:red-green-uncovered-items","covers":["D-294"]}
 - {"name":"test:rehearsal-ci-stage","covers":["D-425"]}
-- {"name":"test:rehearsal-config-hash-approved-images","covers":["D-636"]}
 - {"name":"test:rehearsal-dry-run-synthetic-acceptance","covers":["D-425"]}
 - {"name":"test:rehearsal-is-read-only","covers":["D-425"]}
 - {"name":"test:rehearsal-keeper-scratch-build-artifacts","covers":["D-425"]}

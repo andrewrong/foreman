@@ -29,7 +29,7 @@ func RehearseCommand(ob *onboard.Onboarding, inputs func(ctx context.Context, pr
 		}
 		rep := rehearse.Run(ctx, in)
 		text := rep.Text()
-		if err := ob.RecordRehearsal(ctx, project, rep.Passed(), text, in.BaseSHA, in.ConfigHash); err != nil {
+		if err := ob.RecordRehearsal(ctx, project, rep.Passed(), text, in.BaseSHA); err != nil {
 			return text, fmt.Errorf("演练结果未能记录：%w", err)
 		}
 		return text, nil

@@ -13,7 +13,7 @@ import (
 
 // FromProject sets what the rehearsal takes from the project's configuration.
 func (in *Inputs) FromProject(p schema.Project) {
-	in.ConfigHash, in.L0, in.Approved = ConfigHash(p), L0Lines(p.L0, p.CI), stages.ApprovedImages(p)
+	in.L0, in.Approved = L0Lines(p.L0, p.CI), stages.ApprovedImages(p)
 }
 
 // Inputs is everything one rehearsal needs; the caller (internal/app) fills it
@@ -27,9 +27,9 @@ type Inputs struct {
 	Terms   []string
 	// Approved are the project's approved images (D-636).
 	Approved []privguard.ApprovedImage
-	// BaseSHA and ConfigHash identify what was rehearsed; the caller records
-	// them with the result (D-425).
-	BaseSHA, ConfigHash string
+	// BaseSHA identifies what was rehearsed; the caller records it with the
+	// result (D-425).
+	BaseSHA string
 	// Acc is the tool environment shared with draft check; nil fields take the
 	// real implementation. Override are the project's profile overrides.
 	Acc      Acc
