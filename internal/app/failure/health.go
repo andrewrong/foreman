@@ -271,10 +271,15 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		h.OnFail(ctx, rec)
 	}
 	h.route(rec)
-	if rec.OK {
+	switch {
+	case rec.OK:
 		h.Broken.Passed(ctx)
-	} else {
-		h.Broken.Failed(ctx, rec.Head, rec.Failing)
+	case !rec.Env: // let through (Open): somebody has to be told (D-682)
+		fails := rec.Failing
+		if len(fails) == 0 {
+			fails = commandItem(rec.Command)
+		}
+		h.Broken.Failed(ctx, rec.Head, fails)
 	}
 	return rec, nil
 }

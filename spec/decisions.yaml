@@ -1719,7 +1719,7 @@ decisions:
     # end D-681
   - id: D-682
     date: 2026-12-29
-    statement: "（任务 693；owner 问基线上就坏的测试谁来修。修订 D-676 ②，D-414 只在文本里引用；D-676 是 supersedes 条目，按 F8 不写 amends。）D-682：D-676 之后基线上就失败的测试只在 foreman status 里显示 24 小时，可能永远没人修。改为同时给该项目的需求窗口留一条信箱留言（D-414、D-421 的 LeaveForProject，foreman window list 按窗口计数；没有需求窗口则转主窗口留言），由窗口照常提修复需求，foreman 自己仍不建需求。两个来源：check 的基线重跑豁免与开工前自检里项目自己的测试失败。正文写项目、失败的包与测试（最多 10 个，其余计数）、基线提交、自何时起。同一项目里每个测试只告知一次（已告知的集合存 global.db 的 meta，键 basebroken/<项目>），出现没告知过的测试才再留一条；开工前自检通过后清空集合。信箱没有撤回机制，已留的留言保留。不发 Telegram，无新表、配置项或后台循环。"
-    enforced_by: "test:broken-base-note-once；test:baseline-failure-opens-no-repair；test:health-test-failure-only-reported"
+    statement: "（任务 693；owner 问基线上就坏的测试谁来修。修订 D-676 ②，D-414 只在文本里引用；D-676 是 supersedes 条目，按 F8 不写 amends。）D-682：D-676 之后基线上就失败的测试只在 foreman status 里显示 24 小时，可能永远没人修。改为同时给该项目的需求窗口留一条信箱留言（D-414、D-421 的 LeaveForProject，foreman window list 按窗口计数；没有需求窗口则转主窗口留言），由窗口照常提修复需求，foreman 自己仍不建需求。两个来源：check 的基线重跑豁免与开工前自检放行的失败（非环境类；check 里解析不出测试名的失败从不豁免，照旧 check_fail）。正文写项目、失败的包与测试（解析不出测试名时写失败的命令，脱敏并截到 120 字，不带任何输出；最多 10 项，其余计数）、基线提交、自何时起。同一项目里每个测试只告知一次（已告知的集合存 global.db 的 meta，键 basebroken/<项目>），出现没告知过的测试才再留一条；开工前自检通过后清空集合。信箱没有撤回机制，已留的留言保留。不发 Telegram，无新表、配置项或后台循环。"
+    enforced_by: "test:broken-base-note-once；test:broken-base-note-unnamed-command；test:failure-routing；test:baseline-failure-opens-no-repair；test:health-test-failure-only-reported"
     status: active
     # end D-682

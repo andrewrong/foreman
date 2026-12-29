@@ -94,7 +94,6 @@ func TestBrokenBaseNoteOnce(t *testing.T) {
 	}
 	step("TestOld") // a step runs only part of the tests
 	health(stagecheck.Health{Env: true, Command: []string{"go"}})
-	health(stagecheck.Health{Command: []string{"lint"}}) // fails, but names no test
 	step("TestNewl")
 	notes(2)
 
@@ -112,5 +111,35 @@ func TestBrokenBaseNoteOnce(t *testing.T) {
 	step("TestElse")
 	if len(main) != 1 || !strings.Contains(main[0], "TestElse") {
 		t.Errorf("main window notes without a requirement window = %q, want the note", main)
+	}
+}
+
+// test:broken-base-note-unnamed-command (D-682): a health failure the project's
+// tests give no names for (vitest, pytest, tsc, eslint) is let through too, so
+// the failing command is the item, told once and without any output.
+func TestBrokenBaseNoteUnnamedCommand(t *testing.T) {
+	r := newPreflightRig(t)
+	var main []string
+	r.h.Broken = &BrokenBase{Global: r.st.Global, Clock: r.clk, Home: t.TempDir(), Project: "p",
+		Main: func(_ context.Context, text string) error { main = append(main, text); return nil }}
+	check := func(command ...string) {
+		t.Helper()
+		r.verdict = stagecheck.Health{Command: command, LogTail: "secret output line", Detail: "secret detail"}
+		if _, err := r.h.Check(context.Background(), r.head); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check("pnpm", "exec", "vitest", "run")
+	check("pnpm", "exec", "vitest", "run")
+	if len(main) != 1 || !strings.Contains(main[0], "- 命令 pnpm exec vitest run\n") || strings.Contains(main[0], "secret") {
+		t.Fatalf("notes = %q, want one naming the command only", main)
+	}
+	check("sh", "-c", "tsc "+strings.Repeat("x", 500))
+	if len(main) != 2 || !strings.Contains(main[1], "- 命令 sh -c tsc x") || strings.Contains(main[1], strings.Repeat("x", 200)) {
+		t.Errorf("notes = %q, want a second one with the command shortened", main)
+	}
+	check()
+	if len(main) != 3 || !strings.Contains(main[2], "无法识别") {
+		t.Errorf("notes = %q, want a note when no command is known", main)
 	}
 }

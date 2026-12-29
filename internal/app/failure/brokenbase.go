@@ -11,12 +11,15 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops/window"
+	"github.com/andrewrong/foreman/internal/pipeline/state"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
-// brokenShown caps the tests one note names.
-const brokenShown = 10
+const (
+	brokenShown        = 10  // tests one note names
+	brokenCommandRunes = 120 // of a command that stands for unnamed tests
+)
 
 // BrokenBase tells a project's requirement window that tests fail on its base
 // branch (D-682), so somebody files the fix; foreman files nothing itself. The
@@ -68,8 +71,15 @@ func (b *BrokenBase) failed(ctx context.Context, base string, fails []stagecheck
 	}
 	var fresh, known []string
 	for _, f := range fails {
-		for _, t := range f.Tests {
-			if name := f.Pkg + ": " + t; slices.Contains(st.Tests, name) {
+		names := []string{f.Pkg} // no test names: the item is the command
+		if len(f.Tests) > 0 {
+			names = names[:0]
+			for _, t := range f.Tests {
+				names = append(names, f.Pkg+": "+t)
+			}
+		}
+		for _, name := range names {
+			if slices.Contains(st.Tests, name) {
 				known = append(known, name)
 			} else {
 				fresh = append(fresh, name)
@@ -105,6 +115,19 @@ func (b *BrokenBase) failed(ctx context.Context, base string, fails []stagecheck
 		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, b.key(), string(out))
 		return err
 	})
+}
+
+// commandItem stands for a failure that names no test (vitest, tsc, a linter):
+// the configured command, redacted and shortened, never anything it printed.
+func commandItem(command []string) []stagecheck.PkgFailure {
+	line := strings.Join(strings.Fields(state.Redact(strings.Join(command, " "))), " ")
+	if r := []rune(line); len(r) > brokenCommandRunes {
+		line = string(r[:brokenCommandRunes]) + "…"
+	}
+	if line == "" {
+		line = "（无法识别）"
+	}
+	return []stagecheck.PkgFailure{{Pkg: "命令 " + line}}
 }
 
 // Passed forgets what was told: the base passes again. A note already left

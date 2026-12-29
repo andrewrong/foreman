@@ -259,6 +259,7 @@ tests:
 - {"name":"test:breaker-reports-pause-end","covers":["D-504"]}
 - {"name":"test:brief-marks-proven-samples","covers":["D-666"]}
 - {"name":"test:broken-base-note-once","covers":["D-682"]}
+- {"name":"test:broken-base-note-unnamed-command","covers":["D-682"]}
 - {"name":"test:budget-fallback-default","covers":["protocol-run:PP-5"]}
 - {"name":"test:bun-install-from-ram-disk-cache-under-real-srt","covers":["D-550"]}
 - {"name":"test:bundle-approval-swaps-the-spec-to-the-next-part","covers":["D-598"]}
@@ -724,7 +725,7 @@ tests:
 - {"name":"test:failure-cut-keeps-failing-part-everywhere","covers":["D-539"]}
 - {"name":"test:failure-cut-leaves-short-reason-alone","covers":["D-539"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
-- {"name":"test:failure-routing","covers":["D-105"]}
+- {"name":"test:failure-routing","covers":["D-105","D-682"]}
 - {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368","D-456"]}
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
 - {"name":"test:fault-handoff-resumed-by-new-release","covers":["D-368"]}
