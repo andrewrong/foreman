@@ -27,6 +27,9 @@ const (
 	stateFile   = "state.md"
 	sessionFile = "session"
 	profileFile = "profile.sb"
+	// privateDir holds the project's private documents, for one requirement
+	// window only (D-686). Nothing deletes it.
+	privateDir  = "private"
 	machineFile = "config.toml"
 )
 
@@ -120,6 +123,11 @@ func load(home, id string) (Window, error) {
 	return w, nil
 }
 
+// makePrivate creates a requirement window's private directory when it is missing.
+func makePrivate(home, id string) error {
+	return os.MkdirAll(filepath.Join(windowDir(home, id), privateDir), 0o700)
+}
+
 // create writes a new window's files and never overwrites an existing window.
 func create(e Env, w Window) error {
 	dir := windowDir(e.Home, w.ID)
@@ -128,6 +136,11 @@ func create(e Env, w Window) error {
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
+	}
+	if w.Kind == kindReq {
+		if err := makePrivate(e.Home, w.ID); err != nil {
+			return err
+		}
 	}
 	var b strings.Builder
 	if err := toml.NewEncoder(&b).Encode(w); err != nil {

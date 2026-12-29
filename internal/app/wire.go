@@ -402,7 +402,7 @@ func layoutPolicy(ctx context.Context, cfg Config, p *Project, integDir string) 
 	if cfg.DefaultBranch != "" && cfg.DefaultBranch != defBranch {
 		return policy.Inputs{}, fmt.Errorf("compose: config default_branch %q, mirror default branch %q", cfg.DefaultBranch, defBranch)
 	}
-	for _, d := range []string{"db", "logs", "runs-failed", "config", "inbox", filepath.Join("cache", cfg.Project)} {
+	for _, d := range []string{"db", "logs", "runs-failed", "config", "inbox", "windows", filepath.Join("cache", cfg.Project)} {
 		if err := os.MkdirAll(filepath.Join(cfg.Home, d), 0o700); err != nil {
 			return policy.Inputs{}, err
 		}
@@ -417,16 +417,18 @@ func layoutPolicy(ctx context.Context, cfg Config, p *Project, integDir string) 
 // deny-write list is the session's own, integrate/ included: it must not be
 // able to alter the directory foremand runs its VCS in. With several projects
 // the mirror and integration directory of every other project are denied too:
-// a session of one project must not alter another's.
+// a session of one project must not alter another's. windows/ is closed to
+// reading too: it holds the windows' private documents (D-686).
 func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy.Inputs {
 	deny := []string{filepath.Join(cfg.Home, "db"), filepath.Join(cfg.Home, "logs"), filepath.Join(cfg.Home, "runs-failed"), filepath.Join(cfg.Home, "config"), lifecycle.InboxDir(cfg.Home),
 		filepath.Join(cfg.Home, "projects", cfg.Project, "repo.git"), integDir}
 	for _, o := range cfg.peers {
 		deny = append(deny, filepath.Join(cfg.Home, "projects", o, "repo.git"), filepath.Join(cfg.Home, "projects", o, "integrate"))
 	}
-	deny = append(deny, cfg.ProdSecretDirs...)
+	windows := filepath.Join(cfg.Home, "windows")
+	deny = append(append(deny, windows), cfg.ProdSecretDirs...)
 	return policy.Inputs{
-		DenyRead:   cfg.ProdSecretDirs,
+		DenyRead:   append([]string{windows}, cfg.ProdSecretDirs...),
 		MirrorRepo: mirrorDir, ReadPaths: cfg.ReadPaths, HeadlessShell: cfg.HeadlessShell, DenyRoots: cfg.DenyRoots, OwnerHome: cfg.OwnerHome,
 		SessionGit:      policy.SessionGit{Name: cfg.SessionGit.Name, Email: cfg.SessionGit.Email, DefaultBranch: defaultBranch},
 		DenyWrite:       deny,

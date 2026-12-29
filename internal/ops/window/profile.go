@@ -141,6 +141,10 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string, headless 
 		s.literal(state), s.regex(state, `\.tmp\.[0-9]+(\.[0-9a-f]+)?$`),
 		s.literal(filepath.Join(dir, sessionFile)), s.literal(filepath.Join(dir, seenFile)),
 		s.subpath(filepath.Join(dir, archiveDir)), s.subpath(filepath.Join(e.Home, "inbox")))
+	// D-686: a private directory is closed to every other requirement window,
+	// reads included.
+	s.rule("deny file-read* file-write*", s.regex(filepath.Join(e.Home, windowsDir)+"/", `[^/]+/`+privateDir+`(/|$)`))
+	s.rule("allow file-read* file-write*", s.subpath(filepath.Join(dir, privateDir)))
 
 	creds := []string{s.subpath(filepath.Join(user, ".ssh")), s.subpath(filepath.Join(user, ".config", "gh"))}
 	for _, p := range slices.Concat(secrets, m.DenyRead) {

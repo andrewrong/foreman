@@ -154,7 +154,13 @@ func rolePrompt(e Env, m machine, w Window) (string, error) {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", err
 	}
+	private := ""
+	if w.Kind == kindReq { // D-686
+		private = "\n" + filepath.Join(dir, privateDir) + " holds this project's private documents (old design notes,\n" +
+			"personal notes). Never copy them into the repository, a commit, a draft's text or a pull request.\n"
+	}
 	text := strings.NewReplacer(
+		"{private}", private,
 		"{id}", w.ID, "{kind}", map[string]string{kindDev: "development", kindReq: "requirement"}[w.Kind],
 		"{project}", w.Project, "{cwd}", w.Cwd, "{state}", filepath.Join(dir, stateFile),
 		"{archive}", filepath.Join(dir, archiveDir),
@@ -287,7 +293,10 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
-	// The sandbox allows writes here but not creating it (D-577).
+	// The sandbox allows writes in these but not creating them (D-577, D-686).
+	if err := makePrivate(e.Home, w.ID); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(filepath.Join(windowDir(e.Home, w.ID), archiveDir), 0o700); err != nil {
 		return err
 	}
