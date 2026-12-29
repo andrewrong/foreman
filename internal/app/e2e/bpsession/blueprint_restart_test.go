@@ -217,10 +217,16 @@ func TestBlueprintAdoptedSessionStopsOnCancel(t *testing.T) {
 func TestBlueprintAdoptedSessionCpuWatched(t *testing.T) {
 	t.Parallel()
 	spin := scripted.Action{Git: []string{"-c", `alias.spin=!sh -c "while :; do :; done"; true`, "spin"}}
+	// The session stops again after the kill: a finished run's directory, and
+	// the trace in it, can be removed within the very tick the kill lands in.
+	after := filepath.Join(t.TempDir(), "after")
+	if err := syscall.Mkfifo(after, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	h := holdCoder(t, func(c *app.Config) {
 		c.SessionTimeout = 1000 * time.Hour
 		c.SessionLimits = launch.Limits{CPUPercent: 5, CPUAfter: time.Minute}
-	}, spin)
+	}, spin, scripted.Action{Block: after})
 	b := h.restart(t)
 	h.openGate() // the child starts spinning under the new daemon
 	trace := filepath.Join(h.runDir, launch.WatchLog)
@@ -235,6 +241,14 @@ func TestBlueprintAdoptedSessionCpuWatched(t *testing.T) {
 	line, err := os.ReadFile(trace)
 	if err != nil || !strings.Contains(string(line), "cpu watchdog: killed pid") {
 		t.Fatalf("no watchdog kill on the adopted session: %q %v", line, err)
+	}
+	gate, err := os.OpenFile(after, os.O_WRONLY, 0) // the session outlived the kill
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gate.Close()
+	if _, err := gate.Write([]byte{1}); err != nil {
+		t.Fatal(err)
 	}
 	h.a.Sched.WaitSessions()
 	DriveBlueprint(t, b, h.clk, 200, "done")
