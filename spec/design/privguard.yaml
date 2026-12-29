@@ -14,7 +14,7 @@ rules:
     test: "在 github.com/andrewrong/privguard 仓库（D-654）"
   - id: P2
     name: local-identity
-    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/[U]sers/、/[h]ome/、/[V]olumes/、C:\\[U]sers\\；方括号是单字符类，使本行不命中自身）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状；不命中的明显非私值见 D-589：localhost 与保留域名及文档地址段、环回与 0.0.0.0，RFC 1918 与 CGNAT 仍命中；紧跟浏览器产品名与斜杠的四段版本号不算命中（D-634）。另外不算命中（D-637）：-100 之后全是 0 的数值（不是聊天 id）；路径前缀之后没有任何字母或数字（只有前缀或只有省略号），紧跟引号括起的名字或拼接的名字字面量仍命中；CIDR 写法的网段（前缀长度不超过 24 且主机位全 0），带 /N 的主机地址仍命中"
+    rule: "文本扫描作用于全部 tracked 文件（含 docs/，无目录级豁免）：用户目录与外接卷前缀（/[U]sers/、/[h]ome/、/[V]olumes/、C:\\[U]sers\\；方括号是单字符类，使本行不命中自身）、IPv4 与 host:port、非 noreply 邮箱、项目声明的业务账号形状、聊天 id 形状；不命中的明显非私值见 D-589：localhost 与保留域名及文档地址段、环回与 0.0.0.0，RFC 1918 与 CGNAT 仍命中；紧跟浏览器产品名与斜杠的四段版本号不算命中（D-634）。另外不算命中（D-637）：-100 之后全是 0 的数值（不是聊天 id）；路径前缀之后没有任何字母或数字（只有前缀或只有省略号），紧跟引号括起的名字或拼接的名字字面量仍命中；CIDR 写法的网段（前缀长度不超过 24 且主机位全 0），带 /N 的主机地址仍命中。手机号与银行卡号形状也算命中（D-685）：以模块固定版本的文档为准，公开的假号码与测试卡号放行，JSON 金额字段里整个值像手机号的数放行"
     exemption: "只能用行内标记 privguard:allow <原因 id>，原因登记在 .privguard/allow.yaml；测试中的违规输入在运行时拼接，不写入文件（不得为过扫描把测试数据改成不像，optdesk §1.2）"
     test: "在 github.com/andrewrong/privguard 仓库（D-654）；本文件不靠行内豁免即过扫描：test:privguard-rule-doc-strict"
   - id: P3
