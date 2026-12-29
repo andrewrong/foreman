@@ -1739,3 +1739,9 @@ decisions:
     enforced_by: "test:blueprint-ci-quota-waits-and-resumes；test:blueprint-ci-quota-only-with-annotation；test:base-red-quota-is-not-red；test:status-render-ci-quota；test:ci-quota-notice-once-per-project；test:blueprint-ci-quota-rerun-refused-keeps-waiting；test:blueprint-ci-quota-continue-reruns；test:blueprint-ci-quota-base-is-no-excuse；test:e2e-merging-ci-quota-waits；test:ci-quota-shape-without-annotations；test:blueprint-ci-quota-without-annotations；test:blueprint-ci-quota-after-old-repair；test:status-blueprint-ci-quota-since"
     status: active
     # end D-684
+  - id: D-685
+    date: 2026-12-29
+    statement: "（任务 698；owner 批准发布 privguard v1.1.0、升级 foreman 固定版本与替换推送钩子程序。补充 D-654 ①、D-677 与 D-660，只在文本里引用，F8。）D-685：① go.mod 的 privguard 从 v1.0.0 升到正式版 v1.1.0（标签指向 0c173b7）。② 随模块生效、经 foreman 入口可见的变化：P2 新增银行卡号规则（draft check、收件与推送门禁拒绝非公开测试卡号的卡号）；手机号与卡号按转义的两种读法判断，任一种命中即拒绝；JSON 金额字段里整个值像手机号的数放行。敏感词匹配与 OB-8（只看敏感词）不变；privguard 的配置、复查状态与文件格式与 v1.0.0 兼容，foreman 的配置键不变。③ 每日复查的说明文字来自 privacy_review.program 指向的程序，随该程序替换生效（go.mod 升级本身不改它）；复查状态里的 position.done 保留，说明文字或版本变化不重读已读内容，不做全量复查。"
+    enforced_by: "test:privacy-review-upgrade-keeps-position；test:draft-check-applies-current-privguard-rules；check:deps-registry"
+    status: active
+    # end D-685
