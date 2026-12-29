@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
 	"github.com/andrewrong/foreman/internal/resource/history"
@@ -19,6 +20,9 @@ func (a *App) runWatch(cfg Config) sched.RunWatch {
 	w := sched.RunWatch{
 		SilentAfter: cfg.Run.SilentAfter.D(), BashGrace: cfg.Run.SilentBashGrace.D(), KeepOK: cfg.Run.KeepOKStreams,
 		Activity: claude.ActivityOf, RetryableEnd: claude.RetryableEnd,
+		Delivered: func(j sched.SessionJob) bool { // the Stop hook's check (D-689)
+			return claude.Delivered(j.RunDir, api.ResultContext{RunID: j.RunID, Role: api.Role(j.Role), AcceptanceIDs: j.Acceptance})
+		},
 	}
 	w.Windows = a.observeQuota(cfg)
 	a.wireVolume(cfg)

@@ -151,6 +151,7 @@ tests:
 - {"name":"test:blueprint-cost-sums-all-sessions","covers":["D-223"]}
 - {"name":"test:blueprint-crash-after-dispatch-apply-failure","covers":["D-237"]}
 - {"name":"test:blueprint-crash-between-capture-and-commit","covers":["D-237"]}
+- {"name":"test:blueprint-delivered-review-is-ended","covers":["D-689"]}
 - {"name":"test:blueprint-design-reaches-sessions","covers":["D-524"]}
 - {"name":"test:blueprint-different-infra-errors-use-the-cap","covers":["D-368"]}
 - {"name":"test:blueprint-entered-at-persists-state-changes","covers":["D-362"]}
@@ -506,6 +507,8 @@ tests:
 - {"name":"test:daemon-waits-for-lock","covers":["D-113"]}
 - {"name":"test:daily-digest-from-records","covers":["D-124","D-144"]}
 - {"name":"test:deadline-config-defaults","covers":["D-153"]}
+- {"name":"test:delivered-needs-ended-turn-and-valid-result","covers":["D-689"]}
+- {"name":"test:delivered-session-is-ended","covers":["D-689"]}
 - {"name":"test:dependency-change-gives-private-cache","covers":["D-178"]}
 - {"name":"test:dependency-change-in-same-run-dir-turns-private","covers":["D-178"]}
 - {"name":"test:dependency-dirs-writable-under-real-srt","covers":["D-545"]}

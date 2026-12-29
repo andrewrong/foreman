@@ -17,6 +17,10 @@ type RunWatch struct {
 	SilentAfter, BashGrace time.Duration
 	// Activity reads what a live session's stream shows (the harness adapter).
 	Activity func(runDir string) (model.Activity, error)
+	// Delivered says whether a live coder or reviewer session has ended its
+	// last turn with a result.json that passes the result check (the harness
+	// adapter, D-689); such a session is ended after a short grace.
+	Delivered func(job SessionJob) bool
 	// RetryableEnd says whether a session that left no result ended on a
 	// retryable API error (the harness adapter); reason is the error line.
 	RetryableEnd func(runDir string) (reason string, ok bool)
