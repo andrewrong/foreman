@@ -1,8 +1,8 @@
 package onboard
 
-// Onboarding, the language part (OB-9, OB-12, OB-13, OB-18; D-133, D-135): the
+// Onboarding, the language part (OB-9, OB-18; D-133, D-135): the
 // results are computed from facts the composition root gathers (a checkout of
-// the default branch, mise.toml, the warm cache, the base L0). Until every
+// the default branch and mise.toml). Until every
 // language has a profile they are reported and never block (ObWarn).
 
 import (
@@ -257,7 +257,7 @@ var bunManager = regexp.MustCompile(`"packageManager"\s*:\s*"bun@`)
 
 var pmField = regexp.MustCompile(`"packageManager"\s*:\s*"([a-z]+)@`)
 
-// unsupportedPM is the D-322 fact of OB-12: lockfiles of an unsupported
+// unsupportedPM is the D-322 fact of S1: lockfiles of an unsupported
 // manager anywhere, or a packageManager other than npm, pnpm or yarn in the
 // package.json of the root or of a typescript root.
 func (p LangProbe) unsupportedPM(ctx context.Context, sha string, files []string, det model.Detection) []string {

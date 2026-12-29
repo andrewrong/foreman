@@ -68,7 +68,7 @@ func TestL0TryUnparsedFailureShowsLogTail(t *testing.T) {
 // test:l0-try-collects-all-failures-without-side-effects (D-324): `foreman l0
 // try` runs the candidate command on the default-branch head and prints, from
 // the one run, the verdict with its exit code, EVERY failing package and test
-// and the S2 class and hint of each; it only reads: no health record, no
+// and the H1..H3 class and hint of each; it only reads: no health record, no
 // requirement, no breaker trip, and the command that ran is the one given.
 func TestL0TryCollectsAllFailuresWithoutSideEffects(t *testing.T) {
 	r := newHealthRig(t)

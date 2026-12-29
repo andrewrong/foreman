@@ -23,7 +23,7 @@ type L0Spec struct {
 	Roots    []Root
 	// Changed are the step's changed files, repository-relative; ignored when All.
 	Changed []string
-	// All plans every root for the whole project (health check, OB-13): the
+	// All plans every root for the whole project (health check): the
 	// go commands keep their {affected_go_packages} (read as ./...), the other
 	// languages run their full commands.
 	All          bool

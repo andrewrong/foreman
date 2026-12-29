@@ -113,6 +113,9 @@ func TestCiKitCoverage(t *testing.T) {
 	if !strings.Contains(d, "call") || !strings.Contains(d, "[[ci]]") || !strings.Contains(d, "foreman onboard") {
 		t.Fatalf("detail must list the gap, a snippet and the not-run notice:\n%s", d)
 	}
+	if strings.Contains(d, "OB-13") {
+		t.Fatalf("the notice names the removed item OB-13 (D-681):\n%s", d)
+	}
 	stepRows := schema.Project{CI: []schema.CICheck{
 		{Name: "vet", Workflow: "ci.yml", Job: "build", Step: "vet", L0: []string{"go", "vet", "./..."}},
 	}}

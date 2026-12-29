@@ -73,7 +73,7 @@ func langConcurrency() map[string]string {
 // runLangWarm runs the warm commands of every language root in the sandbox. A
 // failure never fails the warm-up (the Go cache is still useful, and an
 // unreadable language must not stop the others): it is returned per language
-// for the report (OB-12).
+// for the warm-up log.
 func runLangWarm(ctx context.Context, w Warm, stage string, done map[string]string, nodes nodemods.Record, log *bytes.Buffer) []string {
 	if len(w.Langs) == 0 {
 		return nil
