@@ -1723,3 +1723,9 @@ decisions:
     enforced_by: "test:broken-base-note-once；test:broken-base-note-unnamed-command；test:failure-routing；test:baseline-failure-opens-no-repair；test:health-test-failure-only-reported"
     status: active
     # end D-682
+  - id: D-683
+    date: 2026-12-29
+    statement: "（任务 694；修改 D-105 ③ 的基线对比；D-105 已由 D-320 amends，按 F8 只在文本里引用。事因：一条命令同时跑 go test 与别的工具（vitest、pytest、tsc、构建）时，基线对比只认 go 的测试名，go 失败全是基线已有就豁免整条命令，另一工具的新失败被放过。）D-105 ③ 的基线对比只用于「除 go test 外什么都不跑」的命令：直接的 go test，或外面只套 env/变量赋值、mise exec --、foreman cpu --、nice、以及脚本为单条简单命令（不含 ; & | 换行、反引号、$( 、<( ）的 sh/bash/zsh -c。其他命令（脚本文件、make、&& 或管道串联等）即使 go 失败全在基线上也不豁免、不做基线重跑、不记基线问题日志，按原流程 check_fail 交还 coder。代价：此类命令里的基线 go 失败会交给 coder。托管项目现有 go test 命令都是直接或 env 前缀形式，不受影响。"
+    enforced_by: "test:mixed-command-is-not-waived"
+    status: active
+    # end D-683

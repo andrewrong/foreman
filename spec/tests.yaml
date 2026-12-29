@@ -1176,6 +1176,7 @@ tests:
 - {"name":"test:mise-forwards-declared-tool-env","covers":["D-347"]}
 - {"name":"test:missing-test-in-active-decision-is-error","covers":["D-303"]}
 - {"name":"test:missing-tests-baseline-allows-only-listed","covers":["D-303"]}
+- {"name":"test:mixed-command-is-not-waived","covers":["D-683"]}
 - {"name":"test:model-map-config","covers":["D-582"]}
 - {"name":"test:model-map-reaches-daemon-config","covers":["D-582"]}
 - {"name":"test:model-map-reaches-oneshot-env","covers":["D-582"]}

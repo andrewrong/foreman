@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -153,6 +154,40 @@ func tagFlags(cmd []string) []string {
 		return nil
 	}
 	return []string{"-tags=" + tags}
+}
+
+// goTestOnly reports whether cmd runs `go test` and nothing else (D-683): only
+// then can go failures the base has too explain the whole failure. It looks
+// through env, mise exec, foreman cpu, nice and a shell -c script of one
+// simple command; anything it cannot read is not go test only.
+func goTestOnly(cmd []string) bool {
+	for len(cmd) > 1 {
+		switch name := filepath.Base(cmd[0]); {
+		case name == "go":
+			return cmd[1] == "test"
+		case name == "env" || strings.Contains(cmd[0], "="): // VAR=value words
+			cmd = cmd[1:]
+		case name == "nice" && cmd[1] == "-n" && len(cmd) > 2:
+			cmd = cmd[3:]
+		case name == "nice":
+			cmd = cmd[1:]
+		case name == "mise" && (cmd[1] == "exec" || cmd[1] == "x"), name == "foreman" && cmd[1] == "cpu":
+			i := slices.Index(cmd, "--")
+			if i < 0 {
+				return false
+			}
+			cmd = cmd[i+1:]
+		case (name == "sh" || name == "bash" || name == "zsh") && cmd[1] == "-c" && len(cmd) > 2:
+			script := strings.TrimSpace(cmd[2])
+			if strings.ContainsAny(script, ";&|`\n") || strings.Contains(script, "$(") || strings.Contains(script, "<(") {
+				return false
+			}
+			cmd = strings.Fields(script)
+		default:
+			return false
+		}
+	}
+	return false
 }
 
 // subtract is a without the tests of b.
