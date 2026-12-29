@@ -83,12 +83,12 @@ type deliveredRec struct {
 }
 
 // delivered reports whether the live session of job has had its result
-// delivered for the whole grace (D-689): only coder and reviewer results are
-// checked, and only a process still up this long after its last turn is one
-// waiting for leftover background commands.
+// delivered for the whole grace (D-689): only reviewers are ended early. A
+// coder may hold a valid interim result while it waits for a background test,
+// after which it still fixes and commits.
 func (s *Scheduler) delivered(job SessionJob, now time.Time) bool {
 	w := s.d.Watch
-	if w.Delivered == nil || (job.Role != RoleCoder && job.Role != RoleReviewer) {
+	if w.Delivered == nil || job.Role != RoleReviewer {
 		return false
 	}
 	stamp := func(name string) string {

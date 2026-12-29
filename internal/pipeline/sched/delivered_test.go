@@ -13,7 +13,7 @@ import (
 
 // A live session that delivered its result is ended after the grace (D-689):
 // its processes are stopped and the result is ingested, not a timeout. A new
-// turn, a rewritten result and a role without a checked result keep it alive.
+// turn, a rewritten result and any role but the reviewer keep it alive.
 func TestDeliveredSessionIsEnded(t *testing.T) {
 	dir := t.TempDir()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
@@ -70,10 +70,14 @@ func TestDeliveredSessionIsEnded(t *testing.T) {
 		t.Fatalf("event %q done=%v killed=%d, want the result ingested and the session stopped", ev.Name, done, pids.killed)
 	}
 
-	job.RunID, job.Role, pids.killed = "r8", "planner", 0
-	left("planner")
-	clk.Advance(time.Hour)
-	left("planner keeps its own end")
+	// A coder may hold a valid interim result while it waits for a background
+	// test, after which it still fixes and commits: it is never ended early.
+	for _, role := range []string{RoleCoder, "planner"} {
+		job.RunID, job.Role, pids.killed = "r-"+role, role, 0
+		left(role + " just delivered")
+		clk.Advance(time.Hour)
+		left(role + " keeps its own end")
+	}
 
 	if _, err := os.Stat(result); err != nil {
 		t.Fatal(err)
