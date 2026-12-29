@@ -66,7 +66,8 @@ func stallWorldWindow(t *testing.T, deploy string, window func(now time.Time) st
 		if err := rs.Err(); err != nil {
 			return err
 		}
-		return tx.QueryRow(`SELECT count(*) FROM main_notes`).Scan(&mainNotes)
+		// The fixture's own L0 fails, which leaves its D-682 note: not a stall notice.
+		return tx.QueryRow(`SELECT count(*) FROM main_notes WHERE text NOT LIKE '%主干上有测试失败%'`).Scan(&mainNotes)
 	})
 	if err != nil {
 		t.Fatal(err)

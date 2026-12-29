@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -120,6 +121,9 @@ func (b *BrokenBase) failed(ctx context.Context, base string, fails []stagecheck
 // commandItem stands for a failure that names no test (vitest, tsc, a linter):
 // the configured command, redacted and shortened, never anything it printed.
 func commandItem(command []string) []stagecheck.PkgFailure {
+	if len(command) > 0 && filepath.IsAbs(command[0]) {
+		command = append([]string{filepath.Base(command[0])}, command[1:]...)
+	}
 	line := strings.Join(strings.Fields(state.Redact(strings.Join(command, " "))), " ")
 	if r := []rune(line); len(r) > brokenCommandRunes {
 		line = string(r[:brokenCommandRunes]) + "…"

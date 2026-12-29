@@ -142,4 +142,8 @@ func TestBrokenBaseNoteUnnamedCommand(t *testing.T) {
 	if len(main) != 3 || !strings.Contains(main[2], "无法识别") {
 		t.Errorf("notes = %q, want a note when no command is known", main)
 	}
+	check("/opt/tools/bin/go", "test", "./...") // a tool by its absolute path is named by its base name
+	if len(main) != 4 || !strings.Contains(main[3], "- 命令 go test ./...\n") {
+		t.Errorf("notes = %q, want the program without its directory", main)
+	}
 }
