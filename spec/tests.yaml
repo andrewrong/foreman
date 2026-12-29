@@ -38,6 +38,7 @@ tests:
 - {"name":"test:acceptance-run-names-parse","covers":["D-272"]}
 - {"name":"test:acceptance-run-sees-piped-go-test","covers":["D-453"]}
 - {"name":"test:acceptance-runs-with-prepared-dependencies","covers":["D-322"]}
+- {"name":"test:acceptance-same-command-runs-once","covers":["D-689"]}
 - {"name":"test:acceptance-selected-tests-parse","covers":["D-302"]}
 - {"name":"test:acceptance-vacuous-selector-is-mechanical","covers":["D-454","D-644"]}
 - {"name":"test:accepted-draft-leaves-no-pending-row","covers":["D-234"]}
