@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -22,9 +23,28 @@ const acceptanceWrap = `sh -c "$1"; c=$?; echo "[acceptance exit $c]"; exit $c`
 // failing item fails the check with the failing test "acceptance-<id>" and the
 // command's tail; an infra event is returned as it is. On success the event is
 // check_pass whose Note records each item's result for the run.
+// Items with the same command text run it once and share the result and its
+// log; a failure names them all (D-689).
 func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem) (model.Event, error) {
 	var note []string
+	sharing := map[string][]string{} // command text -> the items that use it
 	for _, it := range items {
+		sharing[it.Command] = append(sharing[it.Command], it.ID)
+	}
+	passed := map[string]bool{}
+	for _, it := range items {
+		ids := strings.Join(sharing[it.Command], ", ")
+		shared, logFile := len(sharing[it.Command]) > 1, "acceptance-"+filepath.Base(sharing[it.Command][0])+".log"
+		record := func() {
+			note = append(note, model.AcceptancePassNote(it.ID))
+			if shared {
+				note = append(note, it.ID+" ran once with "+ids+" (log "+logFile+")")
+			}
+		}
+		if passed[it.Command] {
+			record()
+			continue
+		}
 		aj := j
 		cmd, log := it.Command, ""
 		aj.Log = &log // D-272, D-644: read which tests a name selector really ran
@@ -33,29 +53,43 @@ func runAcceptance(ctx context.Context, env Env, j l0Job, items []AcceptanceItem
 		}
 		aj = acceptanceJob(aj, [][]string{{"sh", "-c", acceptanceWrap, "acceptance", cmd}})
 		aj.Nice = false // a command that cannot start is the item's failure, not the environment's
+		where := ""     // names the shared log in a failure
+		if shared {
+			aj.LogFile, where = logFile, "log "+logFile+"\n"
+		}
 		ev, err := runL0(ctx, env, aj)
 		if err != nil || ev.Name != model.EventCheckFail {
 			if err == nil && ev.Name == model.EventCheckPass {
 				if flag, miss := model.Unmatched(it.Command, log); len(miss) > 0 {
 					ev.Name = model.EventCheckFail
-					ev.FailingTests = []string{"acceptance-" + it.ID}
+					ev.FailingTests = acceptanceTests(sharing[it.Command])
 					ev.Mechanical = true
-					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\nexit 0, but %s\n"+
+					ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%sexit 0, but %s\n"+
 						"A %s pattern that matches no test passes vacuously.\n%s",
-						it.ID, it.Command, noMatch(flag+" "+strings.Join(miss, ", "), miss), flag, env.redact(log)))
+						ids, it.Command, where, noMatch(flag+" "+strings.Join(miss, ", "), miss), flag, env.redact(log)))
 					return ev, nil
 				}
-				note = append(note, model.AcceptancePassNote(it.ID))
+				record()
+				passed[it.Command] = true
 				continue
 			}
 			return ev, err
 		}
-		ev.FailingTests = []string{"acceptance-" + it.ID}
-		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s", it.ID, it.Command, pytestNoMatch(it.Command, ev.LogTail)+programMissing(it.Command, ev.LogTail), ev.LogTail))
+		ev.FailingTests = acceptanceTests(sharing[it.Command])
+		ev.LogTail = logTail(fmt.Sprintf("acceptance %s failed: %s\n%s%s%s", ids, it.Command, where, pytestNoMatch(it.Command, ev.LogTail)+programMissing(it.Command, ev.LogTail), ev.LogTail))
 		ev.Mechanical = pytestNoMatch(it.Command, ev.LogTail) != ""
 		return ev, nil
 	}
 	return model.Event{Name: model.EventCheckPass, Head: j.Head, Note: model.AcceptanceNotePrefix + strings.Join(note, "; ")}, nil
+}
+
+// acceptanceTests are the failing test names of the items ids.
+func acceptanceTests(ids []string) []string {
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		names[i] = "acceptance-" + id
+	}
+	return names
 }
 
 // acceptanceJob derives the job that runs one acceptance command from L0's job

@@ -69,6 +69,10 @@ func (s *Scheduler) watchSession(ctx context.Context, stage SessionStage, job Se
 	}
 	s.rewatch(job, p.Pid.Pid)
 	s.observeWindows(job, false)
+	if s.delivered(job, now) { // D-689: the result is in; only leftovers keep it up
+		s.logf("run %s of %s delivered its result and did not exit: ending it", job.RunID, job.StepID)
+		return s.collectExited(ctx, stage, job, p)
+	}
 	if last, silent := s.silent(job, now); silent { // D-141 2
 		return s.endSilent(ctx, stage, job, last)
 	}

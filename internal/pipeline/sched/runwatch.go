@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -71,6 +72,55 @@ func (s *Scheduler) silent(job SessionJob, now time.Time) (last string, silent b
 	return cmp.Or(rec.act.Last, "its start"), true
 }
 
+// deliveredGrace is how long a session that delivered its result may still take
+// to start another turn or rewrite the file before it is ended (D-689).
+const deliveredGrace = time.Minute
+
+// deliveredRec is what the scheduler last saw of a session's result and stream.
+type deliveredRec struct {
+	result, stream string    // stamps of result.json and stdout.log
+	since          time.Time // when this result was first seen delivered; zero: it is not
+}
+
+// delivered reports whether the live session of job has had its result
+// delivered for the whole grace (D-689): only reviewers are ended early. A
+// coder may hold a valid interim result while it waits for a background test,
+// after which it still fixes and commits.
+func (s *Scheduler) delivered(job SessionJob, now time.Time) bool {
+	w := s.d.Watch
+	if w.Delivered == nil || job.Role != RoleReviewer {
+		return false
+	}
+	stamp := func(name string) string {
+		fi, err := os.Stat(filepath.Join(job.RunDir, name))
+		if err != nil {
+			return ""
+		}
+		return fmt.Sprint(fi.Size(), fi.ModTime().UnixNano())
+	}
+	result, stream := stamp("result.json"), stamp("stdout.log")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.deliveredRecs == nil {
+		s.deliveredRecs = map[string]deliveredRec{}
+	}
+	rec := s.deliveredRecs[job.RunID]
+	if result != rec.result {
+		rec = deliveredRec{result: result}
+	} else if stream == rec.stream {
+		return !rec.since.IsZero() && now.Sub(rec.since) >= deliveredGrace
+	}
+	rec.stream = stream
+	switch {
+	case result == "" || !w.Delivered(job):
+		rec.since = time.Time{}
+	case rec.since.IsZero():
+		rec.since = now
+	}
+	s.deliveredRecs[job.RunID] = rec
+	return !rec.since.IsZero() && now.Sub(rec.since) >= deliveredGrace
+}
+
 // observeWindows hands the stream of job to the quota observer (D-515): when
 // stdout.log has grown since the last look, or always when final (the session
 // has ended, so the next look would never come).
@@ -102,6 +152,7 @@ func (s *Scheduler) observeWindows(job SessionJob, final bool) {
 func (s *Scheduler) forgetSilent(runID string) {
 	s.mu.Lock()
 	delete(s.silentRecs, runID)
+	delete(s.deliveredRecs, runID)
 	delete(s.watched, runID)
 	s.mu.Unlock()
 }

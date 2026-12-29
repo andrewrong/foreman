@@ -1763,3 +1763,9 @@ decisions:
     enforced_by: "test:serve-ticks-and-dispatches-while-warm-blocks；test:serve-warm-time-limit-is-logged-and-retried；test:warm-busy-head-stays-eligible；test:running-warm-is-neither-trimmed-nor-waited-for；test:close-cancels-and-awaits-rehearsal-warm；test:cache-trim-waits-for-startup-warm；test:cache-warmed-from-own-dir-still-hits；test:cancelled-warm-kills-tool-children；test:cancelled-lang-warm-leaves-no-warmed-version；test:warm-version-held-by-two-runs-survives-swap"
     status: active
     # end D-687
+  - id: D-689
+    date: 2026-12-29
+    statement: "（任务 702。补充 D-141、D-162，只在文本里引用，F8。事因：claude -p 在最后一轮之后仍等后台命令结束（到 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS 上限才停掉它）；评审把渲染页面的命令留在后台、结果早已写完，仍多等约 11 分钟。foreman 等的只是会话进程退出。）D-689：① reviewer 会话仍存活，但 stdout.log 最后一轮已结束（assistant、user、system/init、result 四类事件里最后一个是 result），且 result.json 通过与 Stop hook 相同的校验，并且这两点持续 60 秒、期间 result.json 没有改动：foreman 终止该 Run 自己的会话进程（进程组及 TMPDIR 在运行目录里的残留），按进程已退出的同一条路径收结果，usage 取 result 事件。② 不算结束：这一轮还在进行；会话结束了一轮等后台命令但还没写出合格结果；后台命令完成后开始了新一轮；60 秒内改写了 result.json（从改写时起重新计）。③ 不设环境变量缩短 CLI 自身的上限：它不看结果是否写好，会切掉等后台命令后才写结果的会话。④ 只对 reviewer 生效。coder 不适用：它可能先写出合格的临时结果、结束一轮等后台测试超过 60 秒，回来还要修改和提交，提前结束会丢掉最后的修复；而这一侧的浪费只有 3 个 run、18 分钟，不值得冒这个险。planner、intake、rescuer 等也不变。reviewer 接受的剩余风险：先写临时结果、结束一轮、超过 60 秒后才改写的评审按临时结果收尾（临时结果是通过时，本应打回的改动会放行）；评审提示词要求全部检查与渲染完成后才写 result.json。计时只在内存中，foremand 重启后从重启时刻重新计。⑤ 验收命令去重（D-238）：一次 check 内（同一提交、同一环境），命令文本逐字相同的验收项只执行一次，结果给每个用它的项；文本不同就分开执行。通过时 note 在各项的 pass 记录之外写明共用的项与日志 acceptance-<首项id>.log；失败时所有共用项都进 failing_tests，失败文字写明这些项与日志。整次 check 的重跑仍重新执行。"
+    enforced_by: "test:delivered-session-is-ended；test:delivered-needs-ended-turn-and-valid-result；test:blueprint-delivered-review-is-ended；test:acceptance-same-command-runs-once"
+    status: active
+    # end D-689
