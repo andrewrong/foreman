@@ -77,11 +77,15 @@ func holdCoder(t *testing.T, tune func(*app.Config), then ...scripted.Action) he
 	return h
 }
 
-// restart replaces the daemon on the same home, as keeper's switch does.
-func (h held) restart(t *testing.T) *app.App {
+// restart replaces the daemon on the same home, as keeper's switch does; down
+// runs while no daemon is up.
+func (h held) restart(t *testing.T, down ...func()) *app.App {
 	t.Helper()
 	if err := h.a.Close(); err != nil {
 		t.Fatal(err)
+	}
+	for _, f := range down {
+		f()
 	}
 	cfg := h.cfg
 	cfg.Ledger = ledger.New()
@@ -135,6 +139,29 @@ func TestBlueprintSessionSurvivesRestart(t *testing.T) {
 	}
 	if n := h.q.Launches(api.RoleCoder); n != 1 {
 		t.Errorf("%d coder launches, want only the adopted one", n)
+	}
+}
+
+// TestBlueprintSessionEndedWhileDaemonDownIsCollected (D-680): a session that
+// finishes between the two daemons is collected with its own result and cost,
+// though nobody saw its exit status.
+func TestBlueprintSessionEndedWhileDaemonDownIsCollected(t *testing.T) {
+	t.Parallel()
+	h := holdCoder(t, func(*app.Config) {})
+	b := h.restart(t, func() {
+		h.openGate()
+		h.a.Sched.WaitSessions() // the real exit
+	})
+	if stages.ProcAlive(h.pid, h.pidStart) {
+		t.Fatal("the session is still alive")
+	}
+	DriveBlueprint(t, b, h.clk, 200, "done")
+	status, outcome, note, usage := h.run(t, b)
+	if status != "ended" || outcome != "ok" || !strings.Contains(usage, `"input_tokens":100`) {
+		t.Errorf("run ended %q outcome %q note %q usage %q, want the session's own ok", status, outcome, note, usage)
+	}
+	if n := h.q.Launches(api.RoleCoder); n != 1 {
+		t.Errorf("%d coder launches, want one", n)
 	}
 }
 

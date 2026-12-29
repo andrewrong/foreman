@@ -224,3 +224,37 @@ func TestApiErrorSessionRerunOnce(t *testing.T) {
 		t.Fatalf("with a result: done=%v err=%v starts=%d, want it ingested without a rerun", done, err, stage.starts)
 	}
 }
+
+// watchedPids counts the CPU watchdogs put back on sessions.
+type watchedPids struct {
+	livePids
+	watches int
+}
+
+func (w *watchedPids) Watch(string, int) { w.watches++ }
+
+// An adopted session gets its CPU watchdog back once, however many ticks see
+// it; a session this process started has the launcher's watchdog already
+// (D-680).
+func TestAdoptedSessionWatchedOnce(t *testing.T) {
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	pids := &watchedPids{}
+	s := &Scheduler{d: Deps{DB: workDB(t, clk), Clock: clk, Procs: pids},
+		procs: map[string]Proc{"mine": startedProc{}}}
+	for range 3 {
+		for _, id := range []string{"adopted", "mine"} {
+			job := SessionJob{RunID: id, Role: RoleCoder, RunDir: t.TempDir()}
+			if _, _, err := s.driveSession(context.Background(), &timeoutStage{}, job); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if pids.watches != 1 {
+		t.Errorf("%d watchdogs attached, want one for the adopted session only", pids.watches)
+	}
+}
+
+// startedProc is the handle of a session this process started.
+type startedProc struct{}
+
+func (startedProc) Done() <-chan struct{} { return nil }
