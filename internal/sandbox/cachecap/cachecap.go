@@ -66,8 +66,9 @@ type candidate struct {
 	used time.Time // the later of atime and mtime
 }
 
-// Trim brings the live version of master under o.CapBytes. It never holds the
-// warm lock: a warm that starts meanwhile builds beside the live version.
+// Trim brings the live version of master under o.CapBytes. A warm-up extends the
+// live version in place (D-178), so the caller does not trim a cache that is
+// being warmed (D-687).
 func Trim(master string, o Options) Report {
 	var rep Report
 	live, err := launch.LiveVersion(master)

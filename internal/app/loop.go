@@ -82,6 +82,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.waitMirrors() // background fetches are cancelled by ctx
 			a.waitTools()
 			a.healthWG.Wait() // a health check in flight is cancelled by ctx and records nothing
+			a.WaitRewarm()    // and so is a re-warm (D-687)
 			a.say(o.Out, "shutdown: signal received, sessions left running")
 			return nil
 		case <-beat.C():
@@ -99,6 +100,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			var err error
 			if !a.warming() {
 				progressed, err = a.tickOnce(context.WithoutCancel(ctx), cfg, o.Out, &lastErr)
+				a.startRewarm(ctx, cfg, o.Out, progressed)
 			}
 			bounded(ctx, clk, devHoldsLimit, a.recordDevHolds)
 			bounded(ctx, clk, resourcesLimit, a.watchResources)
@@ -146,8 +148,7 @@ func bounded(ctx context.Context, clk clock.Clock, limit time.Duration, step fun
 	clock.Bounded(context.WithoutCancel(ctx), clk, limit, step)
 }
 
-// tickOnce runs one scheduler round and, when it did something, the re-warm
-// check (D-088: the merge stage moved the default branch of the mirror).
+// tickOnce runs one scheduler round.
 func (a *App) tickOnce(ctx context.Context, cfg Config, out io.Writer, lastErr *string) (bool, error) {
 	progressed, err := a.Sched.Tick(ctx)
 	if err != nil {
@@ -160,11 +161,6 @@ func (a *App) tickOnce(ctx context.Context, cfg Config, out io.Writer, lastErr *
 	}
 	if progressed {
 		a.say(out, fmt.Sprintf("%s tick: progressed", cfg.Clock.Now().UTC().Format(time.RFC3339)))
-		if c, ran := a.Rewarm(ctx, cfg); ran {
-			a.say(out, c.String(), "check", c.Name, "ok", c.OK)
-		}
-	} else if c, ran := a.rewarmIdle(ctx, cfg); ran { // D-315: the mirror may have moved on its own
-		a.say(out, c.String(), "check", c.Name, "ok", c.OK)
 	}
 	return progressed, err
 }

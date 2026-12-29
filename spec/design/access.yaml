@@ -7,6 +7,7 @@ layout:   # FOREMAN_HOME 目录布局与沙箱读写（D-068）
   - { path: "config/",                  sandbox: "denyRead + denyWrite" }
   - { path: "projects/<p>/repo.git/",   sandbox: "denyWrite（可读：clone --shared 的 alternates）" }
   - { path: "projects/<p>/integrate/",  sandbox: "denyWrite" }
+  - { path: "projects/<p>/warm-integrate/",  sandbox: "denyWrite" }
   - { path: "cache/<p>/",               sandbox: "denyWrite", note: "项目缓存：warm 是指向 v-<id> 版本目录的链接（D-178）；Run 以共享租约只读使用，gomodcache、pnpm-store 原地只读，其余私有" }
   - { path: "projects/<p>/sessions/<req id>/", sandbox: "只有该需求的会话 allowWrite", note: "会话仓库" }
   - { path: "heartbeat",                sandbox: "不在 allowRead 内（D-090 ⑥）", note: "常驻进程每分钟写入的心跳时间（D-047 ③）" }

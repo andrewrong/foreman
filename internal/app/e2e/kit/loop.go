@@ -71,6 +71,7 @@ func Serve(t *testing.T, a *app.App, cfg app.Config, clk *clock.Fake, tick time.
 					t.Errorf("tick error: %v", err)
 				}
 				a.WaitBackground() // the test moves the clock only once the tick's background checks are over
+				a.WaitRewarm()     // and its re-warm (D-687)
 				if afterTick != nil {
 					afterTick()
 				}

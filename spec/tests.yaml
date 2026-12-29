@@ -300,7 +300,11 @@ tests:
 - {"name":"test:cache-cap-skips-a-leased-live-version","covers":["D-385"]}
 - {"name":"test:cache-cap-trims-least-recently-used-to-eighty-percent","covers":["D-385"]}
 - {"name":"test:cache-cap-under-cap-removes-nothing","covers":["D-385"]}
+- {"name":"test:cache-trim-waits-for-startup-warm","covers":["D-687"]}
+- {"name":"test:cache-warmed-from-own-dir-still-hits","covers":["D-687"]}
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
+- {"name":"test:cancelled-lang-warm-leaves-no-warmed-version","covers":["D-687"]}
+- {"name":"test:cancelled-warm-kills-tool-children","covers":["D-687"]}
 - {"name":"test:cargo-target-follows-short-tmpdir","covers":["D-502"]}
 - {"name":"test:check-base-branch-baseline","covers":["D-538"]}
 - {"name":"test:check-base-branch-local","covers":["D-538"]}
@@ -403,6 +407,7 @@ tests:
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:client-post","covers":["D-506"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
+- {"name":"test:close-cancels-and-awaits-rehearsal-warm","covers":["D-687"]}
 - {"name":"test:cmd-kind","covers":["D-641"]}
 - {"name":"test:cmd-times-slowest-bounded","covers":["D-541"]}
 - {"name":"test:cmd-times-totals-not-cut","covers":["D-641"]}
@@ -1629,6 +1634,7 @@ tests:
 - {"name":"test:run-with-changed-lock-clones-template-once-and-reuses","covers":["D-592"]}
 - {"name":"test:run-with-unchanged-lock-uses-template-without-venv-or-farm","covers":["D-592"]}
 - {"name":"test:running-run-needs-process","covers":["D-148"]}
+- {"name":"test:running-warm-is-neither-trimmed-nor-waited-for","covers":["D-687"]}
 - {"name":"test:runs-creating-the-requirement-venv-together-create-it-once","covers":["D-592"]}
 - {"name":"test:runs-time-check-split","covers":["D-541"]}
 - {"name":"test:runs-time-cmd-times","covers":["D-541"]}
@@ -1675,7 +1681,9 @@ tests:
 - {"name":"test:self-deploy-ships-skills","covers":["D-522"]}
 - {"name":"test:selfupdate-rollback","covers":["D-047","D-136","D-140"]}
 - {"name":"test:sem-sweep-removes-orphan-pg-sets","covers":["D-447"]}
+- {"name":"test:serve-ticks-and-dispatches-while-warm-blocks","covers":["D-687"]}
 - {"name":"test:serve-trims-cache-daily","covers":["D-385"]}
+- {"name":"test:serve-warm-time-limit-is-logged-and-retried","covers":["D-687"]}
 - {"name":"test:services-lifecycle-validated","covers":["D-140"]}
 - {"name":"test:services-project-deploy-keys","covers":["D-171"]}
 - {"name":"test:services-weekend-window-dst","covers":["D-639"]}
@@ -2123,6 +2131,7 @@ tests:
 - {"name":"test:warm-adds-uv-template-to-version-without-record","covers":["D-592"]}
 - {"name":"test:warm-builds-go-tools","covers":["D-656","D-659"]}
 - {"name":"test:warm-builds-read-only-uv-template-keyed-by-lock","covers":["D-592"]}
+- {"name":"test:warm-busy-head-stays-eligible","covers":["D-687"]}
 - {"name":"test:warm-cache-runs-no-project-code","covers":["D-089"]}
 - {"name":"test:warm-inputs-include-bun-lock","covers":["D-349"]}
 - {"name":"test:warm-logs-failed-step","covers":["D-659"]}
@@ -2138,7 +2147,7 @@ tests:
 - {"name":"test:warm-sweeps-scratch-residue-in-tmp-root","covers":["D-543"]}
 - {"name":"test:warm-trims-cache","covers":["D-385"]}
 - {"name":"test:warm-up-dirs-held","covers":["D-629"]}
-- {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178"]}
+- {"name":"test:warm-version-held-by-two-runs-survives-swap","covers":["D-178","D-687"]}
 - {"name":"test:warm-without-tool-record-is-rewarmed-once","covers":["D-553"]}
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:web-audit-list","covers":["D-507"]}

@@ -432,6 +432,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 	// Warming the project cache is an optimisation: a failure is reported in
 	// the startup checks, never a reason to refuse the start (runs then use
 	// empty caches).
+	app.ownWarms()
 	if cfg.WarmAsync {
 		// D-241: the daemon listens first; keeper's health check must not wait for a warm-up.
 		app.startWarm(ctx, cfg)
