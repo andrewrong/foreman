@@ -5,32 +5,15 @@ import (
 	"encoding/json"
 	"strings"
 
-	"github.com/andrewrong/foreman/internal/app/failure"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/notify/note"
 	"github.com/andrewrong/foreman/internal/pipeline/onboard"
-	"github.com/andrewrong/foreman/internal/pipeline/sched"
-	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
-// Admission standard wiring (D-323, D-324): the rectification requirement, the
-// note for the development window and the reads of S3 and S6.
-
-// wireRectify builds the rectification requirement submitter.
-func (a *App) wireRectify(clk clock.Clock, logf func(string, ...any)) {
-	a.rectify = &failure.Rectifications{DB: a.Stores.Global, Work: a.Stores.Work, Clock: clk, Logf: failure.LogfOr(logf),
-		Sched: func() *sched.Scheduler { return a.Sched }}
-}
-
-// rectifyFn is the Rectify of project's onboarding target. Compose always runs
-// wireRectify before any onboarding target is built, so a.rectify is set.
-func (a *App) rectifyFn(project string) func(context.Context, []model.AdmissionFinding) {
-	return func(ctx context.Context, fs []model.AdmissionFinding) {
-		a.rectify.Report(ctx, project, fs)
-	}
-}
+// Admission standard wiring (D-323, D-324): the note for the development
+// window and the reads of S3 and S6.
 
 // notifyMain leaves text as a note for the development window (D-414): admission
 // items that need configuration, credentials or repository settings are not the

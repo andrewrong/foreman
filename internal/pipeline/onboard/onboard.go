@@ -100,9 +100,9 @@ type ObTarget struct {
 	TokenProbe func(ctx context.Context) error
 	// SessionEmail is the git identity of sessions (S6, OB-11); "" skips it.
 	SessionEmail string
-	// Rectify receives the items a development session can fix (D-323 4);
-	// NotifyMain the message for the development window about those that need configuration or credentials (D-414; the owner is not pushed). Both optional.
-	Rectify    func(ctx context.Context, fs []model.AdmissionFinding)
+	// NotifyMain receives the message for the development window about the items
+	// only configuration can settle (D-414; the owner is not pushed); nil leaves
+	// no note. The other items are only in the report and in status (D-681).
 	NotifyMain func(ctx context.Context, text string)
 }
 

@@ -166,8 +166,6 @@ func TestAdmissionS5S6WarnOnlyOwnerItems(t *testing.T) {
 	tgt.TokenProbe = func(context.Context) error { return errors.New("403 forbidden") }
 	tgt.SessionEmail = "me@example.com"
 	tgt.Protection = func(context.Context) (bool, []string, error) { return false, nil, nil }
-	var sent []model.AdmissionFinding
-	tgt.Rectify = func(_ context.Context, fs []model.AdmissionFinding) { sent = fs }
 	var told []string
 	tgt.NotifyMain = func(_ context.Context, text string) { told = append(told, text) }
 
@@ -187,10 +185,6 @@ func TestAdmissionS5S6WarnOnlyOwnerItems(t *testing.T) {
 		}
 	}
 
-	// The requirement gets only what a development session can fix.
-	if len(sent) != 1 || sent[0].Std != "S6" || !strings.Contains(sent[0].Reason, "AGENTS.md") || sent[0].Owner {
-		t.Errorf("rectification items = %+v, want the AGENTS.md gap only", sent)
-	}
 	// The owner gets the rest, in status and in one message.
 	lines := strings.Join(o.Lines(), "\n")
 	var ownerLines []string

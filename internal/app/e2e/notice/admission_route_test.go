@@ -56,6 +56,14 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 		}
 		return out
 	}
+	// The record an older daemon kept for its rectification requirement is
+	// left alone and does not stop this one from starting (D-681).
+	if err := s.App.Stores.Global.Write(t.Context(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('admission/p', '{"req":"R-p-99","at":"2026-12-01T00:00:00Z"}') ON CONFLICT (key) DO UPDATE SET value = excluded.value`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	restart() // the new daemon checks onboarding with the gap present
 	got := notes()
 	var found string
@@ -95,7 +103,8 @@ func TestAdmissionGapGoesToMainWindowOnce(t *testing.T) {
 // test:onboard-unreadable-repo-files-no-rectification (D-633): a token that
 // cannot read the repository gets 404 on the workflows; S3 says the PR trigger
 // was not checked and asks no session to add one. A readable repository without
-// workflows still fails OB-14 and files the requirement.
+// workflows still shows OB-14 in the report and in status. No admission finding
+// ever becomes a requirement (D-681).
 func TestOnboardUnreadableRepoFilesNoRectification(t *testing.T) {
 	t.Parallel()
 	const notChecked, missing = "无法读取 .github/workflows，PR 触发未检查", "没有在 PR 上触发的 CI workflow"
@@ -125,15 +134,18 @@ func TestOnboardUnreadableRepoFilesNoRectification(t *testing.T) {
 		if got := strings.Contains(report, missing); got == noAccess {
 			t.Errorf("noAccess %v: report has OB-14 = %v:\n%s", noAccess, got, report)
 		}
+		if got := strings.Contains(strings.Join(s.App.OnboardLines(), "\n"), missing); got == noAccess {
+			t.Errorf("noAccess %v: status has OB-14 = %v: %q", noAccess, got, s.App.OnboardLines())
+		}
 		var n int
 		err = s.App.Stores.Work.Read(t.Context(), func(tx *sql.Tx) error {
-			return tx.QueryRow(`SELECT COUNT(*) FROM requirements WHERE spec LIKE '%pull_request%'`).Scan(&n)
+			return tx.QueryRow(`SELECT COUNT(*) FROM requirements`).Scan(&n)
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if (n > 0) == noAccess {
-			t.Errorf("noAccess %v: %d requirements ask for a PR trigger", noAccess, n)
+		if n != 0 {
+			t.Errorf("noAccess %v: the onboarding check made %d requirements, want none", noAccess, n)
 		}
 	}
 }

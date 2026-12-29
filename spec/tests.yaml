@@ -47,7 +47,6 @@ tests:
 - {"name":"test:admission-gap-goes-to-main-window-once","covers":["D-414"]}
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
 - {"name":"test:admission-owner-findings-told-once-across-restart","covers":["D-414"]}
-- {"name":"test:admission-rectification-requirement-capped","covers":["D-324"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
 - {"name":"test:admission-s2-classifies-l0-failure-with-hint","covers":["D-323"]}
 - {"name":"test:admission-s3-required-checks-unreadable-warns","covers":["D-324"]}
@@ -1237,7 +1236,7 @@ tests:
 - {"name":"test:onboard-command-waits-for-rehearsal","covers":["D-643"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
 - {"name":"test:onboard-runs-rehearsal-first","covers":["D-425","D-681"]}
-- {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633"]}
+- {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633","D-681"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-cancelled-check-keeps-state","covers":["D-643"]}
 - {"name":"test:onboarding-checks-overlap","covers":["D-364"]}

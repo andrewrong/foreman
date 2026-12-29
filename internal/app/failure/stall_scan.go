@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 const maxStallWhat = 700
@@ -262,4 +263,21 @@ func (s Stalls) queued(ctx context.Context, project string) string {
 		return ""
 	}
 	return "\n在它后面等着的需求：" + strings.Join(open, "、")
+}
+
+// reqOpen says whether requirement id is still being worked: it exists, is not
+// dropped and is not merged. Unknown counts as open, so a read error never
+// piles up another requirement.
+func reqOpen(ctx context.Context, work *sqlite.DB, logf func(string, ...any), id string) (open bool) {
+	err := work.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM requirements r WHERE r.id = ?
+			AND COALESCE(r.dropped_reason, '') = ''
+			AND NOT (EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id) AND NOT EXISTS (SELECT 1 FROM pull_requests p WHERE p.req_id = r.id AND p.state <> 'merged'))
+			AND NOT (r.flow = 'blueprint' AND COALESCE(json_extract(r.bp, '$.state'), '') IN ('done', 'dropped', 'rejected')))`, id).Scan(&open)
+	})
+	if err != nil {
+		logf("failure routing: is %s open: %v", id, err)
+		return true
+	}
+	return open
 }

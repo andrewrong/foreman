@@ -61,7 +61,6 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 			good := map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"}
 			target := admissionTarget(t, admissionProbe(treeOf(good), model.Hygiene{Known: true, OK: true}), "p")
 			dispatched := 0
-			target.Rectify = func(context.Context, []model.AdmissionFinding) { dispatched++ }
 			target.NotifyMain = func(context.Context, string) { dispatched++ }
 			if _, err := o.Check(ctx, target); err != nil || !o.Served("p") {
 				t.Fatalf("first check: served %v, %v\n%s", o.Served("p"), err, o.Report("p"))

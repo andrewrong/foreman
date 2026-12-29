@@ -52,12 +52,6 @@ func (r *healthRig) issueClasses(class string) (n int) {
 	return n
 }
 
-func (r *healthRig) query(q string, args ...any) (out string) {
-	r.t.Helper()
-	mustScan(r.t, r.stores.Work, q, args, &out)
-	return out
-}
-
 // test:failure-fallback-multi-project (D-110): the global breaker trips on a
 // model-authentication failure at once and on environment failures of two
 // projects within 30 minutes, and stops dispatch for every project; a restart

@@ -302,7 +302,6 @@ type App struct {
 	Onboard    *onboard.Onboarding
 	obTargets  map[string]onboard.ObTarget
 	rehearseIn func(ctx context.Context, project string) (rehearse.Inputs, error) // D-425 inputs; set by wireOnboarding
-	rectify    *failure.Rectifications                                            // D-323 rectification requirement
 	// CIKit is the CI coverage kit (D-192); ciSend and ciQuiet are its chat.
 	CIKit       *cikit.Kit
 	ciSend      func(ctx context.Context, text string) error

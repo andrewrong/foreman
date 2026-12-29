@@ -42,8 +42,8 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 	}
 	return onboard.ObTarget{
 		Project: name, Rehearse: true, Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
-		Langs:   langProbe(cfg, m, p, tracked).Facts,
-		Rectify: a.rectifyFn(name), NotifyMain: a.notifyMain(cfg.Clock), SessionEmail: cfg.SessionGit.Email,
+		Langs:      langProbe(cfg, m, p, tracked).Facts,
+		NotifyMain: a.notifyMain(cfg.Clock), SessionEmail: cfg.SessionGit.Email,
 		Protection: a.protectionFn(call, repo, m), TokenProbe: a.tokenProbe(call, repo),
 		Workflows: func(ctx context.Context) (map[string]string, error) {
 			branch, err := m.WorkBranch(ctx, tracked) // OB-7 reads the branch the project works on (D-145)

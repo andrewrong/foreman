@@ -94,7 +94,7 @@ standard:
       name: 主干基线健康
       level: required
       check: "默认分支头的基线 L0 通过（OB-13，D-104）；接入时必须绿，之后每次体检重查并把结论写入准入结果；环境类失败归 S2，其余失败归 S4"
-      verdict: "非环境类失败为 fail（D-676：不建修复需求，foreman status 列出失败测试；也不建整改需求）；通过为 pass"
+      verdict: "非环境类失败为 fail（D-676：不建修复需求，foreman status 列出失败测试）；通过为 pass"
       fix_hint: "失败的包与测试名"
       surfaces: "foreman onboard、项目体检、foreman status"
       actor: "owner 或开发会话（D-676：不自动开需求）"
@@ -135,10 +135,8 @@ standard:
       - "过了 rectify_until 仍有 required 项 fail：只拒绝新需求（收件），进行中的需求与会话照常继续直到完成，项目通过后恢复（owner 2026-12-06 Q1）"
       - "已接入项目未设 admission.rectify_until：截止日默认为“该项目第一次运行准入检查的日期 + 30 天”。首次检查日期记在 global.db 表 admission_since(project, since)，只写一次，由 internal/clock 取日期，不读真实时钟；设了 rectify_until 则以它为准（owner 2026-12-06 Q2）"
       - "复查节奏沿用现有：失败项目每 5 分钟、通过项目每 24 小时重查；S4 与 S2 的结论来自体检，随体检刷新"
-  auto_requirement:
-    - "触发：项目有 S1..S6 任一项不符合且该项 actor 含开发会话或 AI 流水线（S4 除外）时，每个项目最多自动创建一个整改需求，覆盖本次所有这类不符合项：一次失败事件一个需求，goal 与验收项按 S 编号分组列出每条原因与固定整改提示（goal 500 字上限，放不下以“... and N more”代替，完整清单在验收项）"
-    - "上限：独立计数（meta admission/<项目>）：同一项目同一时刻最多一个未关闭（未合并、未放弃）的整改需求；开着时新出现的不符合项只记录不再建；关闭后下一次失败事件再建一个。S4 的失败只在 foreman status 报告（D-676），不进整改需求"
-    - "owner 项：actor 只有 owner 的不符合项（配置、凭据、仓库设置、换包管理器的决定、部署声明）不生成需求，在 foreman status 与 Telegram 里单列给 owner（条目、原因、固定提示）"
-    - "新项目：未达标期间不开收件，整改需求由 foreman 经内部路径创建（收件关闭不挡内部提交），合并后重新检查"
+  findings:
+    - "不自动建整改需求（D-681）：不符合项只在 foreman onboard 报告与 foreman status 里；需要时由开发窗口投需求。旧版本建过的整改需求照常存在与执行，meta admission/<项目> 记录闲置"
+    - "owner 项（配置、凭据、仓库设置、换包管理器的决定、部署声明）在 foreman status 里单列，并给开发窗口留一次 main_notes（D-414），不推送 owner"
   l0_try:
     - "foreman l0 try <项目> -- <命令...>（D-324）：在该项目的检查沙箱里对默认分支头跑这一条候选命令一次，打印退出码、全部失败的包与测试、H1..H3 分类与提示；只读，不写配置、体检记录、熔断器、需求"

@@ -25,13 +25,12 @@ type HygieneItem struct {
 }
 
 // AdmissionFinding is one admission standard item that is not met (D-323): the
-// S id, why, the fixed fix hint, the path a fix would touch and who can fix it.
-// Owner findings (config, credentials, repository settings, the choice of a
-// package manager, the deployment declaration) never go into a requirement.
+// S id, why, the fixed fix hint and who can fix it. Owner findings (config,
+// credentials, repository settings, the choice of a package manager, the
+// deployment declaration) are listed apart.
 type AdmissionFinding struct {
 	Std    string
 	Reason string
 	Hint   string
-	Touch  string
 	Owner  bool
 }

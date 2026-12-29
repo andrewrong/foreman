@@ -3,9 +3,8 @@ package onboard
 // Admission standard S3 (CI the project can be gated on), S5 (services
 // declared well enough to be watched) and S6 (rules, credentials, identity),
 // D-323 and D-324. S3 is required; S5 and S6 only warn. Every item also names
-// what is wrong as findings: those a development session can fix go into the
-// rectification requirement, the rest (config, credentials, repository
-// settings) are listed for the owner.
+// what is wrong as findings; the ones only the owner's side can fix are noted to
+// the development window.
 
 import (
 	"context"
@@ -124,7 +123,7 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 			warns = append(warns, "无法读取或解析 CI workflow 文件，CI 覆盖未检查："+trunc(err.Error(), 200))
 		case gaps > 0:
 			fails = append(fails, "CI 覆盖有缺口（OB-19）："+detail)
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "CI 覆盖有缺口：" + detail, Hint: "在项目配置的 [[ci]] 补 l0、same_as 或带期限的 waive", Touch: "projects/<project>.toml", Owner: true})
+			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "CI 覆盖有缺口：" + detail, Hint: "在项目配置的 [[ci]] 补 l0、same_as 或带期限的 waive", Owner: true})
 		}
 	}
 	if t.Workflows != nil {
@@ -133,7 +132,7 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 			warns = append(warns, "无法读取 .github/workflows，PR 触发未检查："+trunc(err.Error(), 200))
 		case !prTriggered(files):
 			fails = append(fails, "没有在 PR 上触发的 CI workflow（OB-14）")
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "没有在 pull_request 上触发的 CI workflow", Hint: "让 CI workflow 在 pull_request 上运行", Touch: ".github/workflows"})
+			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "没有在 pull_request 上触发的 CI workflow", Hint: "让 CI workflow 在 pull_request 上运行"})
 		}
 	}
 	if t.Protection != nil {
@@ -149,7 +148,7 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 			r.Findings = append(r.Findings, protectionUnreadable("token 读不到，或默认分支没有保护"))
 		case len(contexts) == 0:
 			fails = append(fails, "默认分支保护没有必需状态检查（OB-3）")
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "默认分支保护没有必需状态检查", Hint: "在仓库设置的分支保护里勾选必需状态检查", Touch: "repository settings", Owner: true})
+			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S3", Reason: "默认分支保护没有必需状态检查", Hint: "在仓库设置的分支保护里勾选必需状态检查", Owner: true})
 		}
 	}
 	switch {
@@ -169,7 +168,7 @@ func s3Result(ctx context.Context, t ObTarget) (ObResult, bool) {
 }
 
 func protectionUnreadable(why string) model.AdmissionFinding {
-	return model.AdmissionFinding{Std: "S3", Reason: "读不到默认分支保护（" + why + "）", Hint: "给 token 读分支保护的权限，或在仓库设置里开启分支保护", Touch: "repository settings", Owner: true}
+	return model.AdmissionFinding{Std: "S3", Reason: "读不到默认分支保护（" + why + "）", Hint: "给 token 读分支保护的权限，或在仓库设置里开启分支保护", Owner: true}
 }
 
 // s5Result is S5: every declared service names itself and its log file, the
@@ -199,7 +198,7 @@ func s5Result(t ObTarget) ObResult {
 	}
 	r.Status = ObWarn
 	r.Detail = "服务声明不完整（只警告）：" + strings.Join(bad, "；")
-	r.Findings = []model.AdmissionFinding{{Std: "S5", Reason: strings.Join(bad, "；"), Hint: "在项目配置的 [[services]] 补 name 与 log_path", Touch: "projects/<project>.toml", Owner: true}}
+	r.Findings = []model.AdmissionFinding{{Std: "S5", Reason: strings.Join(bad, "；"), Hint: "在项目配置的 [[services]] 补 name 与 log_path", Owner: true}}
 	return r
 }
 
@@ -208,26 +207,26 @@ func s5Result(t ObTarget) ObResult {
 func s6Result(ctx context.Context, t ObTarget, f LangFacts) ObResult {
 	r := ObResult{ID: "S6", Status: ObPass, Actor: "开发会话（AGENTS.md）；owner（token、身份、分支规则）"}
 	var bad []string
-	add := func(why, hint, touch string, owner bool) {
+	add := func(why, hint string, owner bool) {
 		bad = append(bad, why)
-		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S6", Reason: why, Hint: hint, Touch: touch, Owner: owner})
+		r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S6", Reason: why, Hint: hint, Owner: owner})
 	}
 	if !f.HasRules {
-		add("仓库根目录没有 AGENTS.md 或 CLAUDE.md", "写 AGENTS.md：构建与测试命令、代码约定、不许碰的路径", "AGENTS.md", false)
+		add("仓库根目录没有 AGENTS.md 或 CLAUDE.md", "写 AGENTS.md：构建与测试命令、代码约定、不许碰的路径", false)
 	}
 	if t.TokenProbe != nil {
 		if err := t.TokenProbe(ctx); err != nil {
-			add("token 读不到仓库："+trunc(err.Error(), 120), "检查项目 token 的仓库读权限", "credentials", true)
+			add("token 读不到仓库："+trunc(err.Error(), 120), "检查项目 token 的仓库读权限", true)
 		}
 	}
 	if t.SessionEmail != "" && !strings.Contains(t.SessionEmail, "noreply") {
-		add("会话 git 身份不是 noreply 地址", "把会话的 git 邮箱换成 GitHub noreply 地址", "git identity", true)
+		add("会话 git 身份不是 noreply 地址", "把会话的 git 邮箱换成 GitHub noreply 地址", true)
 	}
 	protNA := false
 	if t.Protection != nil {
 		known, _, err := t.Protection(ctx)
 		if protNA = errors.Is(err, ErrProtectionNA); !protNA && (err != nil || !known) {
-			add("默认分支的分支规则未知（读不到分支保护）", "给 token 读分支保护的权限", "repository settings", true)
+			add("默认分支的分支规则未知（读不到分支保护）", "给 token 读分支保护的权限", true)
 		}
 	}
 	if len(bad) == 0 {
@@ -252,15 +251,13 @@ func ownerKey(fs []model.AdmissionFinding) string {
 	return strings.Join(parts, "\n")
 }
 
-func split(fs []model.AdmissionFinding) (code, owner []model.AdmissionFinding) {
+func ownerFindings(fs []model.AdmissionFinding) (owner []model.AdmissionFinding) {
 	for _, f := range fs {
 		if f.Owner {
 			owner = append(owner, f)
-		} else {
-			code = append(code, f)
 		}
 	}
-	return code, owner
+	return owner
 }
 
 // toldKey is the meta key of the owner-finding set last handed to the
@@ -304,15 +301,10 @@ func (o *Onboarding) remember(ctx context.Context, project, key string) {
 	}
 }
 
-// dispatch hands the code findings of a check to the rectification
-// requirement and leaves the rest, once per distinct set, for the development
-// window: they need configuration, credentials or repository settings, not the
-// owner's decision (D-414).
+// dispatch leaves the findings marked Owner, once per distinct set, for the
+// development window: they do not need the owner's decision (D-414).
 func (o *Onboarding) dispatch(ctx context.Context, t ObTarget, st *obState) {
-	code, owner := split(st.findings)
-	if len(code) > 0 && t.Rectify != nil {
-		t.Rectify(ctx, code)
-	}
+	owner := ownerFindings(st.findings)
 	key := ownerKey(owner)
 	if o.wasTold(ctx, t.Project, key) {
 		return
