@@ -38,9 +38,6 @@ type LangFacts struct {
 	// NoLock lists the roots that have no lockfile (D-323 S1), e.g.
 	// "go(.) 缺 go.sum".
 	NoLock []string
-	// Hygiene is the sandbox hygiene verdict of the last health record (D-323
-	// S2); zero (not Known) without one.
-	Hygiene model.Hygiene
 	// ToolchainErr is why mise could not resolve the declared tools to installed
 	// versions ("" when it could).
 	ToolchainErr string
@@ -224,9 +221,6 @@ type LangProbe struct {
 	// none. false: no verdict.
 	GoBase func(sha string) (model.LangBase, bool)
 	Base   func(ctx context.Context, sha string, p model.Profile, mise map[string]bool) (model.LangBase, bool)
-	// Hygiene classifies the last health record's failing output (D-323 S2);
-	// nil: no verdict.
-	Hygiene func() model.Hygiene
 }
 
 // Facts reads the default branch and fills LangFacts; base also runs the base L0.
@@ -258,9 +252,6 @@ func (p LangProbe) Facts(ctx context.Context, base bool) (LangFacts, error) {
 	f.Bun = p.usesBun(ctx, sha, files, f.Det)
 	f.BadPM = p.unsupportedPM(ctx, sha, files, f.Det)
 	f.NoLock = p.missingLocks(ctx, sha, files, f.Det)
-	if p.Hygiene != nil {
-		f.Hygiene = p.Hygiene()
-	}
 	f.HasRules = hasFile(files, "AGENTS.md") || hasFile(files, "CLAUDE.md")
 	if f.HasMise = hasFile(files, "mise.toml"); f.HasMise {
 		body, err := p.Tree.Blob(ctx, sha, "mise.toml")

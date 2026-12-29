@@ -355,3 +355,26 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 		t.Errorf("status still warns about S7:\n%s", status)
 	}
 }
+
+// test:onboard-shows-no-hygiene-item (D-681): the health record is the health
+// check's alone: neither `foreman onboard`, `foreman status` nor `foreman
+// config check` has an S2 item for it.
+func TestOnboardShowsNoHygieneItem(t *testing.T) {
+	hub := newWorkflowHub(t)
+	profiles, err := schema.LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), hub.srv.URL)
+	cfg.Profiles = profiles
+	a := composeApp(t, cfg)
+	report, err := a.OnboardCommand(context.Background(), "p")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := AdmissionLines(context.Background(), cfg.Home, &schema.Effective{Projects: map[string]schema.Project{"p": {}}})
+	all := report + strings.Join(a.OnboardLines(), "\n") + strings.Join(lines, "\n")
+	if !strings.Contains(all, "S1") || strings.Contains(all, "S2") {
+		t.Errorf("want S1 and no S2:\n%s", all)
+	}
+}

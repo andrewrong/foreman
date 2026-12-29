@@ -99,7 +99,7 @@ func formatTry(project string, argv []string, h stagecheck.Health) string {
 		fmt.Fprintf(&b, "没有解析出失败的包与测试，日志末尾（已脱敏）：\n%s\n", strings.TrimRight(h.LogTail, "\n"))
 	}
 	if hy := stagecheck.ClassifyHygiene(h.LogTail, false); len(hy.Items) > 0 {
-		b.WriteString("测试卫生分类（接入标准 S2）：\n")
+		b.WriteString("测试卫生分类：\n")
 		for _, it := range hy.Items {
 			fmt.Fprintf(&b, "  [%s] %s %s：%s\n", it.Class, it.Pkg, it.Test, it.Hint)
 		}

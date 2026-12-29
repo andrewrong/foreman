@@ -1683,17 +1683,24 @@ decisions:
     # end D-676
   - id: D-681
     date: 2026-12-29
-    amends: D-425
+    amends: [D-425, D-546]
     supersedes: D-352
     retires_tests:
       - "test:rehearsal-config-hash-approved-images"
       - "test:onboarding-go-setup-advice"
       - "test:admission-rectification-requirement-capped"
+      - "test:admission-s2-classifies-l0-failure-with-hint"
+      - "test:health-on-record-after-verdict"
+      - "test:health-record-refreshes-self-check-without-second-note"
+      - "test:onboarding-invalidate-rechecks-at-once"
+      - "test:onboarding-note-hygiene-only-on-change"
+      - "test:onboarding-unsettled-skips-reported-cause"
     statement: |-
       （任务 692；owner 2026-12-29 要求接入流程做减法：净删除，稳定性不降。D-323、D-324、D-636 等只在文本里引用，F8。）D-681：
       ① 通过的演练记录不再因项目配置变化过期（推翻 D-425 的配置哈希判定与 D-636 为哈希所做的 omitempty 要求）。没有记录或记录为失败仍是 S7 fail。原因：判定按整个项目配置的哈希，改任何一项配置或发版给配置结构加字段都会让全部项目的演练失效，整改期过后即拒收需求；改了 L0 或 access 的问题由按当前配置重跑的项目体检发现并暂停派发。表 onboarding_rehearsal 的 config_hash 列保留、写空串，不做迁移。
       ② 删除 OB-20（setup-go 建议，D-352 整条作废）：它是只报告的建议，却让演练的 CI 步骤失败。CI 步骤只看基线头的 CI 状态。
       ③ 接入检查不再自动创建整改需求（推翻 D-323 ④、D-324 ④）：产出低（共 7 个，2 个合并），不符合项在 foreman onboard 报告与 foreman status 里可见，仍按 D-414 给开发窗口留言；已建的整改需求与 meta admission/<项目> 记录照常加载，不迁移。
-    enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearsal-ignores-setup-go-settings；test:onboard-unreadable-repo-files-no-rectification"
+      ④ 删除准入项 S2（推翻 D-323 ① ② 中的 S2 与 D-546 ① ③ 的派生复查与去重）：它把同一份体检记录再归类一次；体检自己在环境类失败时暂停派发（D-320）并经开工前自检通知（D-384），两者不变。随之删除 Health.OnRecord、Onboarding 的 Invalidate/NoteHygiene、config check 的 S2 行。foreman l0 try 仍按 H1..H3 归类。D-546 ② ④ 不变。
+    enforced_by: "test:admission-s7-record-validity；test:onboard-runs-rehearsal-first；test:rehearsal-ignores-setup-go-settings；test:onboard-unreadable-repo-files-no-rectification；test:onboard-shows-no-hygiene-item"
     status: active
     # end D-681

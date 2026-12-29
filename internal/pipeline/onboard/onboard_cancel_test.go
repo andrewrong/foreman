@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // checkRows is the stored onboarding record of a project, one line per item.
@@ -59,7 +58,7 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 			clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 			o := admissionDB(t, clk)
 			good := map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"}
-			target := admissionTarget(t, admissionProbe(treeOf(good), model.Hygiene{Known: true, OK: true}), "p")
+			target := admissionTarget(t, admissionProbe(treeOf(good)), "p")
 			dispatched := 0
 			target.NotifyMain = func(context.Context, string) { dispatched++ }
 			if _, err := o.Check(ctx, target); err != nil || !o.Served("p") {
@@ -71,8 +70,7 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 
 			// The next check finds a tree without go.sum (a finding to dispatch) and
 			// loses its context while reading the workflows.
-			target.Langs = admissionProbe(treeOf(map[string]string{"go.mod": "module x\n\nrequire a.b/c v1.0.0\n", "a.go": "", "mise.toml": "x"}),
-				model.Hygiene{Known: true, OK: true}).Facts
+			target.Langs = admissionProbe(treeOf(map[string]string{"go.mod": "module x\n\nrequire a.b/c v1.0.0\n", "a.go": "", "mise.toml": "x"})).Facts
 			cctx, cancel := context.WithCancel(ctx)
 			defer cancel()
 			if want == context.DeadlineExceeded {
@@ -104,7 +102,7 @@ func TestOnboardingCancelledCheckKeepsState(t *testing.T) {
 func TestOnboardingFailedCheckStillRecorded(t *testing.T) {
 	ctx := context.Background()
 	o := admissionDB(t, clock.NewFake(time.Unix(1_800_000_000, 0)))
-	target := admissionTarget(t, admissionProbe(treeOf(map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"}), model.Hygiene{Known: true, OK: true}), "p")
+	target := admissionTarget(t, admissionProbe(treeOf(map[string]string{"go.mod": "module x\n", "a.go": "", "mise.toml": "x"})), "p")
 	if _, err := o.Check(ctx, target); err != nil || !o.Served("p") {
 		t.Fatalf("first check: served %v, %v", o.Served("p"), err)
 	}

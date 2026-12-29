@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 func s7Of(t *testing.T, res []ObResult) ObResult {
@@ -30,7 +29,7 @@ func TestAdmissionS7NewProjectGated(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC))
 	o := admissionDB(t, clk)
-	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""}), model.Hygiene{}), "fresh")
+	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""})), "fresh")
 	tgt.Rehearse = true
 	res, err := o.Check(ctx, tgt)
 	if err != nil {
@@ -79,7 +78,7 @@ func TestAdmissionS7ExistingProjectRectify(t *testing.T) {
 	if err := o.markOnboarded(ctx, "old", t0.Add(-48*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""}), model.Hygiene{}), "old")
+	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""})), "old")
 	tgt.Rehearse = true
 	res, err := o.Check(ctx, tgt)
 	if err != nil {
@@ -120,7 +119,7 @@ func TestAdmissionS7RecordValidity(t *testing.T) {
 	ctx := context.Background()
 	clk := clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC))
 	o := admissionDB(t, clk)
-	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""}), model.Hygiene{}), "v")
+	tgt := admissionTarget(t, admissionProbe(treeOf(map[string]string{"README.md": ""})), "v")
 	tgt.Rehearse = true
 	if err := o.DB.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO onboarding_rehearsal(project, passed, at, detail, base_sha, config_hash)

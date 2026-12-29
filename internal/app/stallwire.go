@@ -115,7 +115,7 @@ func (a *App) deployWindowStart(project string, files []string, now time.Time) t
 
 // uncheckedProjects names the projects whose pre-work self-check did not
 // pass: the ones the daemon skipped at startup, and the ones whose latest
-// check has an item failed or unchecked now (S2 unknown, S4; D-428).
+// check has a failed admission item now (D-428).
 func (a *App) uncheckedProjects(context.Context) map[string]string {
 	bad := map[string]string{}
 	if a.Onboard != nil {

@@ -192,7 +192,6 @@ func langProbe(cfg Config, m *session.Mirror, p *Project, tracked string) onboar
 	pr.CacheWarm = func(name string) bool { return launch.WarmCacheHas(p.CacheDir, name) }
 	pr.WarmNotes = func() map[string]string { return launch.WarmNotes(p.CacheDir) }
 	pr.GoBase = p.goBase
-	pr.Hygiene = p.hygiene
 	pr.Base = func(ctx context.Context, sha string, lp model.Profile, mise map[string]bool) (model.LangBase, bool) {
 		return stagecheck.BaseLang(ctx, p.checkEnv, baseRequest(cfg, p, sha, lp, mise)), true
 	}
@@ -217,19 +216,6 @@ func (p *Project) goBase(sha string) (model.LangBase, bool) {
 		return model.LangBase{}, false
 	}
 	return model.LangBase{OK: r.OK, Detail: "项目体检在 " + short12(r.Head) + " " + strings.Join(r.Command, " ")}, true
-}
-
-// hygiene is the S2 verdict (D-323): the last project health record's failing
-// tests, classified; unknown while the project was never checked.
-func (p *Project) hygiene() model.Hygiene {
-	if p.health == nil {
-		return model.Hygiene{}
-	}
-	r := p.health.Last()
-	if r == nil {
-		return model.Hygiene{}
-	}
-	return r.Hygiene()
 }
 
 // rulesFor is sessionStage.rules of a project: the language rules of the files

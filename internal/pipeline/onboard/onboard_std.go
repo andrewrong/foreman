@@ -1,8 +1,7 @@
 package onboard
 
 // The project admission standard (D-323, spec/design/onboarding.yaml
-// standard): S1 (offline build and test, a static read) and S2 (sandbox test
-// hygiene, read from the last health record's failing output). A failed
+// standard): S1 (offline build and test, a static read). A failed
 // required item keeps a new project unserved; for a project that was
 // onboarded before it only warns until the rectification deadline, after
 // which only intake is refused.
@@ -83,11 +82,11 @@ func missingTools(f LangFacts) []string {
 	return missing
 }
 
-// AdmissionResults returns S1 and S2 of the standard for the facts of one
+// AdmissionResults returns S1 of the standard for the facts of one
 // project (D-323). They carry the status the item has on its own: fail for a
 // required item that is not met; the caller decides what a fail means.
 func AdmissionResults(f LangFacts) []ObResult {
-	return []ObResult{s1Result(f), s2Result(f)}
+	return []ObResult{s1Result(f)}
 }
 
 // admissionItems is S1..S3, S5 and S6 of one check (S4 is the health check's).
@@ -134,41 +133,7 @@ func s1Result(f LangFacts) ObResult {
 	return r
 }
 
-func hygieneNames() map[string]string {
-	return map[string]string{"H1": "沙箱外写入", "H2": "网络", "H3": "固定端口"}
-}
-
-func s2Result(f LangFacts) ObResult {
-	r := ObResult{ID: "S2", Status: ObPass, Actor: "开发会话"}
-	h := f.Hygiene
-	switch {
-	case !h.Known:
-		r.Status, r.Actor = ObUnchecked, "foremand"
-		r.Detail = "沙箱测试卫生：unknown，还没有最近一次体检结果（不算通过）"
-	case len(h.Items) > 0:
-		r.Status, r.Reported = ObFail, h.Env
-		var parts []string
-		for i, it := range h.Items {
-			if i == 5 {
-				parts = append(parts, fmt.Sprintf("另有 %d 项", len(h.Items)-5))
-				break
-			}
-			parts = append(parts, fmt.Sprintf("%s %s：%s %s（%s）", it.Class, hygieneNames()[it.Class], it.Pkg, it.Test, it.Hint))
-		}
-		for _, it := range h.Items {
-			r.Findings = append(r.Findings, model.AdmissionFinding{Std: "S2", Reason: fmt.Sprintf("%s %s：%s %s", it.Class, hygieneNames()[it.Class], it.Pkg, it.Test), Hint: it.Hint})
-		}
-		r.Detail = "沙箱测试卫生不满足（最近一次体检的失败输出）：" + strings.Join(parts, "；")
-	case h.OK:
-		r.Detail = "沙箱测试卫生：最近一次体检通过"
-	default:
-		r.Status, r.Actor = ObUnchecked, "foremand"
-		r.Detail = "沙箱测试卫生：unknown，最近一次体检因非沙箱原因失败（由 S4 报告）"
-	}
-	return r
-}
-
-// applyAdmission adds S1 and S2 to res and decides what a fail means. A new
+// applyAdmission adds the admission items to res and decides what a fail means. A new
 // project keeps the fail (not served); a project that was onboarded has it
 // downgraded to a warning, the deadline shown and kept in st for Accepting.
 func (o *Onboarding) applyAdmission(ctx context.Context, t ObTarget, st *obState, res, ars []ObResult) []ObResult {

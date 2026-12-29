@@ -48,7 +48,6 @@ tests:
 - {"name":"test:admission-onboarded-grace-deadline-from-first-check","covers":["D-323"]}
 - {"name":"test:admission-owner-findings-told-once-across-restart","covers":["D-414"]}
 - {"name":"test:admission-s1-offline-build-gate","covers":["D-323"]}
-- {"name":"test:admission-s2-classifies-l0-failure-with-hint","covers":["D-323"]}
 - {"name":"test:admission-s3-required-checks-unreadable-warns","covers":["D-324"]}
 - {"name":"test:admission-s5-s6-warn-only-owner-items","covers":["D-324"]}
 - {"name":"test:admission-s7-existing-project-rectify","covers":["D-425"]}
@@ -836,9 +835,7 @@ tests:
 - {"name":"test:health-lockfile-mismatch-stays-environment","covers":["D-544"]}
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
-- {"name":"test:health-on-record-after-verdict","covers":["D-546"]}
 - {"name":"test:health-probe-accepts-redirect","covers":["D-487"]}
-- {"name":"test:health-record-refreshes-self-check-without-second-note","covers":["D-546"]}
 - {"name":"test:health-restart-new-version-forces","covers":["D-411"]}
 - {"name":"test:health-restart-own-config-forces","covers":["D-411"]}
 - {"name":"test:health-restart-record-without-version-forces","covers":["D-411"]}
@@ -1236,6 +1233,7 @@ tests:
 - {"name":"test:onboard-command-waits-for-rehearsal","covers":["D-643"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
 - {"name":"test:onboard-runs-rehearsal-first","covers":["D-425","D-681"]}
+- {"name":"test:onboard-shows-no-hygiene-item","covers":["D-681"]}
 - {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633","D-681"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-cancelled-check-keeps-state","covers":["D-643"]}
@@ -1249,12 +1247,9 @@ tests:
 - {"name":"test:onboarding-flags-undeclared-pnpm","covers":["D-151"]}
 - {"name":"test:onboarding-go-base-is-fresh","covers":["D-201"]}
 - {"name":"test:onboarding-go-base-is-of-the-checked-head","covers":["D-201"]}
-- {"name":"test:onboarding-invalidate-rechecks-at-once","covers":["D-546"]}
-- {"name":"test:onboarding-note-hygiene-only-on-change","covers":["D-546"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546"]}
-- {"name":"test:onboarding-unsettled-skips-reported-cause","covers":["D-546"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}

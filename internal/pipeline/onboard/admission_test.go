@@ -14,11 +14,10 @@ import (
 	"github.com/andrewrong/privguard"
 )
 
-func admissionProbe(tree TreeSource, hy model.Hygiene) LangProbe {
+func admissionProbe(tree TreeSource) LangProbe {
 	p := tsProbe(tree)
 	p.Profiles = append(p.Profiles, model.Profile{Lang: "go", Markers: []string{"go.mod"}, Exts: []string{".go"}, Tools: []string{"go"}})
 	p.ParseMise = func(string) map[string]bool { return map[string]bool{"node": true, "go": true} }
-	p.Hygiene = func() model.Hygiene { return hy }
 	return p
 }
 
@@ -78,7 +77,7 @@ func TestAdmissionS1OfflineBuildGate(t *testing.T) {
 		{"node with lockfile", with(ts, map[string]string{"package-lock.json": "{}"}), ""},
 		{"no mise.toml", map[string]string{"package.json": "{}", "a.ts": "", "package-lock.json": "{}"}, "mise.toml"},
 	} {
-		f, err := admissionProbe(treeOf(c.files), model.Hygiene{}).Facts(ctx, false)
+		f, err := admissionProbe(treeOf(c.files)).Facts(ctx, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +95,7 @@ func TestAdmissionS1OfflineBuildGate(t *testing.T) {
 
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	o := admissionDB(t, clk)
-	tgt := admissionTarget(t, admissionProbe(treeOf(with(ts, map[string]string{"bun.lockb": ""})), model.Hygiene{}), "p")
+	tgt := admissionTarget(t, admissionProbe(treeOf(with(ts, map[string]string{"bun.lockb": ""}))), "p")
 	if _, err := o.Check(ctx, tgt); err != nil {
 		t.Fatal(err)
 	}
@@ -106,38 +105,6 @@ func TestAdmissionS1OfflineBuildGate(t *testing.T) {
 	rep := o.Report("p")
 	if !strings.Contains(rep, "S1") || !strings.Contains(rep, "bun.lockb") {
 		t.Errorf("onboard report lacks S1 and the file:\n%s", rep)
-	}
-}
-
-// D-323 S2, the onboarding-report half of the classifier: the hygiene verdict of the last health record becomes an
-// S2 item: a classified failure fails with class, first test and fixed hint,
-// a passing L0 passes, no record is unknown (not a pass).
-func TestAdmissionS2ReportsClassifiedFailure(t *testing.T) {
-	ctx := context.Background()
-	files := map[string]string{"package.json": "{}", "a.ts": "", "mise.toml": "x", "package-lock.json": "{}"}
-	for _, c := range []struct {
-		name   string
-		hy     model.Hygiene
-		status string
-		want   []string
-	}{
-		{"fail", model.Hygiene{Known: true, Items: []model.HygieneItem{{Class: "H1", Pkg: "x/pg", Test: "TestOpen", Hint: "use TMPDIR"}}}, ObFail, []string{"H1", "TestOpen", "x/pg", "use TMPDIR"}},
-		{"pass", model.Hygiene{Known: true, OK: true}, ObPass, nil},
-		{"unknown", model.Hygiene{}, ObUnchecked, []string{"unknown"}},
-	} {
-		f, err := admissionProbe(treeOf(files), c.hy).Facts(ctx, false)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s2 := byID(AdmissionResults(f))["S2"]
-		if s2.Status != c.status {
-			t.Errorf("%s: S2 %+v, want %s", c.name, s2, c.status)
-		}
-		for _, w := range c.want {
-			if !strings.Contains(s2.Detail, w) {
-				t.Errorf("%s: S2 detail %q lacks %q", c.name, s2.Detail, w)
-			}
-		}
 	}
 }
 
@@ -160,7 +127,7 @@ func TestAdmissionOnboardedGraceDeadlineFromFirstCheck(t *testing.T) {
 		}
 	}
 	seed("old")
-	tgt := admissionTarget(t, admissionProbe(bad, model.Hygiene{}), "old")
+	tgt := admissionTarget(t, admissionProbe(bad), "old")
 	check := func() {
 		t.Helper()
 		if _, err := o.Check(ctx, tgt); err != nil {
@@ -193,7 +160,7 @@ func TestAdmissionOnboardedGraceDeadlineFromFirstCheck(t *testing.T) {
 	}
 
 	seed("dated")
-	d := admissionTarget(t, admissionProbe(bad, model.Hygiene{}), "dated")
+	d := admissionTarget(t, admissionProbe(bad), "dated")
 	d.RectifyUntil = "2027-03-01"
 	if _, err := o.Check(ctx, d); err != nil {
 		t.Fatal(err)
@@ -209,7 +176,7 @@ func TestAdmissionOnboardedGraceDeadlineFromFirstCheck(t *testing.T) {
 		t.Error("an explicit rectify_until in the past refuses intake")
 	}
 
-	n := admissionTarget(t, admissionProbe(bad, model.Hygiene{}), "fresh")
+	n := admissionTarget(t, admissionProbe(bad), "fresh")
 	n.RectifyUntil = "2099-01-01"
 	if _, err := o.Check(ctx, n); err != nil {
 		t.Fatal(err)

@@ -7,10 +7,7 @@ type Hygiene struct {
 	// Known is false when there is no L0 output to judge (no health record).
 	Known bool
 	// OK is true for a passing run.
-	OK bool
-	// Env is true when the run failed with an environment-class failure; the
-	// health check has then already told the main window (D-384).
-	Env   bool
+	OK    bool
 	Items []HygieneItem
 }
 

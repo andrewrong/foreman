@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
-	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 func cleanFiles() map[string]string {
@@ -21,7 +20,7 @@ const prWorkflow = "on:\n  pull_request:\n  push:\n    branches: [main]\njobs:\n
 // one input at a time.
 func bTarget(t *testing.T, files map[string]string, project string) ObTarget {
 	t.Helper()
-	tgt := admissionTarget(t, admissionProbe(treeOf(files), model.Hygiene{OK: true, Known: true}), project)
+	tgt := admissionTarget(t, admissionProbe(treeOf(files)), project)
 	tgt.Workflows = func(context.Context) (map[string]string, error) { return map[string]string{"ci.yml": prWorkflow}, nil }
 	tgt.CIGaps = func(context.Context) (string, int, error) { return "ok", 0, nil }
 	tgt.Protection = func(context.Context) (bool, []string, error) { return true, []string{"test"}, nil }
