@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -59,42 +60,14 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 		t.Skip("go not on PATH")
 	}
 	root := testkit.ShortDir(t, "fm")
-	ctx := context.Background()
-	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
-		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}, Exec: ex})
+	testkit.CopyTemplate(t, os.Getenv(fixturesEnv), fmt.Sprint(seed), root, func(t testing.TB, root string) { buildRepos(t, root, seed) })
+	gr := seedRunner(t, root, ex)
+	m := session.OpenMirror(gr, session.MirrorDir(gr.Home(), "p"))
+	integ, err := integrate.Open(context.Background(), gr, m, filepath.Join(root, "integ"), integIdentity())
 	if err != nil {
 		t.Fatal(err)
 	}
-	must := func(_ string, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	testkit.Mkdir(t, work)
-	must(gr.Run(ctx, "", "init", "--bare", "-b", "main", remote))
-	must(gr.Run(ctx, work, "init", "-b", "main"))
-	testkit.WriteFile(t, filepath.Join(work, "go.mod"), goMod)
-	for name, body := range seed {
-		testkit.WriteFile(t, filepath.Join(work, name), body)
-	}
-	must(gr.Run(ctx, work, "add", "-A"))
-	must(gr.Run(ctx, work, "commit", "-m", "seed"))
-	must(gr.Run(ctx, work, "push", remote, "HEAD:refs/heads/main"))
-	m, err := session.CloneMirror(ctx, gr, session.MirrorDir(gr.Home(), "p"), remote)
-	if err != nil {
-		t.Fatal(err)
-	}
-	integ, err := integrate.Init(ctx, gr, m, filepath.Join(root, "integ"), wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	sess, err := session.Create(ctx, gr, m, filepath.Join(root, "sess"), session.Spec{ReqID: "r1", BaseBranch: "main",
-		Identity: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"}})
-	if err != nil {
-		t.Fatal(err)
-	}
+	sess := &session.Repo{Dir: filepath.Join(root, "sess"), Branch: "foreman/r1"}
 	testkit.Mkdir(t, filepath.Join(root, "db"))
 	// The short TMPDIRs of the world's runs go with the world.
 	t.Cleanup(func() {
@@ -117,6 +90,50 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 		w.env.Policy.CacheRoot = c
 	}
 	return w
+}
+
+func seedRunner(t testing.TB, root string, ex wsgit.ExecFunc) *wsgit.Runner {
+	t.Helper()
+	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
+		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}, Exec: counted(t, ex)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gr
+}
+
+// buildRepos makes the remote (its default branch holds the seed files), the
+// mirror, the integration checkout and the session repository of a world.
+func buildRepos(t testing.TB, root string, seed map[string]string) {
+	t.Helper()
+	ctx := context.Background()
+	gr := seedRunner(t, root, nil)
+	must := func(_ string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
+	testkit.Mkdir(t, work)
+	must(gr.Run(ctx, "", "init", "--bare", "-b", "main", remote))
+	must(gr.Run(ctx, work, "init", "-b", "main"))
+	testkit.WriteFile(t, filepath.Join(work, "go.mod"), goMod)
+	testkit.WriteFiles(t, work, seed)
+	must(gr.Run(ctx, work, "add", "-A"))
+	must(gr.Run(ctx, work, "commit", "-m", "seed"))
+	must(gr.Run(ctx, work, "push", remote, "HEAD:refs/heads/main"))
+	m, err := session.CloneMirror(ctx, gr, session.MirrorDir(gr.Home(), "p"), remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := integrate.Init(ctx, gr, m, filepath.Join(root, "integ"), integIdentity()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Create(ctx, gr, m, filepath.Join(root, "sess"), session.Spec{ReqID: "r1", BaseBranch: "main",
+		Identity: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"}}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // commit stands in for the coder.
@@ -229,4 +246,41 @@ func checkWant(t *testing.T, env Env, r Request, want string) model.Event {
 		t.Fatalf("event %+v, want %s", ev, want)
 	}
 	return ev
+}
+
+// fixturesEnv names the directory TestMain makes for the repository templates
+// and the git tally (D-696). gitCeiling bounds the git processes started
+// through the worlds' runners; raise it only for new cases.
+const (
+	fixturesEnv = "FOREMAN_TEST_CHECK_FIXTURES"
+	gitCeiling  = 4900
+)
+
+// counted is ex (git itself when nil) with every start recorded.
+func counted(t testing.TB, ex wsgit.ExecFunc) wsgit.ExecFunc {
+	t.Helper()
+	if ex == nil {
+		ex = wsgit.OSExec
+	}
+	count := testkit.Tally(t, os.Getenv(fixturesEnv))
+	return func(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
+		count()
+		return ex(ctx, c)
+	}
+}
+
+// runCounted runs the tests with a fixtures directory and holds them to the
+// git ceiling.
+func runCounted(run func() int) int {
+	dir, err := os.MkdirTemp(testkit.ShortRoot(), "tpl")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	os.Setenv(fixturesEnv, dir)
+	return testkit.OverCeiling(run(), dir, gitCeiling)
+}
+
+func integIdentity() wsgit.Identity {
+	return wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}
 }

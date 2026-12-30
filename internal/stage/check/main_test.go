@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}
-	os.Exit(runWithSharedCache(m))
+	os.Exit(runCounted(func() int { return runWithSharedCache(m) }))
 }
 
 func runWithSharedCache(m *testing.M) int {
