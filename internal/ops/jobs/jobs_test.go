@@ -193,11 +193,15 @@ func TestScheduledJobsNoOverlapAndNoBlocking(t *testing.T) {
 	r.ctx = ctx
 	j, running := r.hold("slow")
 	j.Timeout = schema.Duration(1000 * time.Hour)
-	r.job("quick", "echo x >>quick.ran\n")
+	quick := r.fifo("quick.done")
+	r.job("quick", "echo x >>quick.ran\necho ok >quick.done\n")
 	r.tick()
 	r.clk.Advance(time.Hour)
 	r.tick() // returns although slow blocks
 	running()
+	if _, err := os.ReadFile(quick); err != nil { // the other job ran meanwhile
+		t.Fatal(err)
+	}
 	r.clk.Advance(24 * time.Hour)
 	r.tick()
 	if got := r.read("slow.ran"); got != "run\n" {
@@ -205,9 +209,6 @@ func TestScheduledJobsNoOverlapAndNoBlocking(t *testing.T) {
 	}
 	stop()
 	r.wg.Wait()
-	if got := r.read("quick.ran"); !strings.HasPrefix(got, "x\n") {
-		t.Errorf("the other job did not run: %q", got)
-	}
 }
 
 func TestScheduledJobsTimeoutKillsProcessGroup(t *testing.T) {
