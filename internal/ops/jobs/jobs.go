@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-co-op/gocron/v2"
@@ -149,8 +150,21 @@ func (r *Runner) add(ctx context.Context, sched gocron.Scheduler, j schema.Job) 
 			when = gocron.WeeklyJob(1, gocron.NewWeekdays(d), atTimes)
 		}
 	}
-	job, err := sched.NewJob(when, gocron.NewTask(func(ctx context.Context) { r.run(ctx, j) }),
-		gocron.WithContext(ctx), gocron.WithSingletonMode(gocron.LimitModeReschedule))
+	// Not gocron's singleton mode: it counts a run as on until the function has
+	// returned, and drops a slot that comes after the result is logged (D-698).
+	var busy atomic.Bool
+	task := func(ctx context.Context) {
+		if !busy.CompareAndSwap(false, true) {
+			r.env.log("job " + j.Name + ": still running, slot skipped")
+			return
+		}
+		result := r.run(ctx, j)
+		busy.Store(false)
+		if result != "" {
+			r.env.log("job " + j.Name + ": " + result) // last: everything is saved
+		}
+	}
+	job, err := sched.NewJob(when, gocron.NewTask(task), gocron.WithContext(ctx))
 	if err != nil {
 		return err
 	}
@@ -197,19 +211,20 @@ func (r *Runner) next(name string) (gocron.Job, time.Time) {
 	return job, time.Time{}
 }
 
-// run is one run of a job; gocron never has two of one job at a time.
-func (r *Runner) run(ctx context.Context, j schema.Job) {
+// run is one run of a job; the caller never has two of one job at a time. It
+// returns the result, or nothing when the program was not run.
+func (r *Runner) run(ctx context.Context, j schema.Job) string {
 	e, saved := r.env, context.WithoutCancel(ctx)
 	key := metaPrefix + j.Name
 	var st state
 	if err := e.meta.LoadMeta(saved, key, &st); err != nil {
 		e.log("job " + j.Name + ": not run: " + err.Error())
-		return
+		return ""
 	}
 	st.Start, st.Running = e.clk.Now(), true
 	if err := e.meta.SaveMeta(saved, key, st); err != nil {
 		e.log("job " + j.Name + ": not run: " + err.Error())
-		return
+		return ""
 	}
 	limit := j.Timeout.D()
 	if limit <= 0 {
@@ -237,7 +252,7 @@ func (r *Runner) run(ctx context.Context, j schema.Job) {
 	if err := e.meta.SaveMeta(saved, key, st); err != nil {
 		e.log("job " + j.Name + ": " + err.Error())
 	}
-	e.log("job " + j.Name + ": " + o.result) // last: everything is saved
+	return o.result
 }
 
 // watch notes a job with no success for two periods, at most once a period. A

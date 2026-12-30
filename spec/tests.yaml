@@ -1705,11 +1705,12 @@ tests:
 - {"name":"test:scheduled-jobs-leftover-child-is-killed","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-missed-slot-runs-once","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-new-job-waits-for-its-next-slot","covers":["D-693"]}
-- {"name":"test:scheduled-jobs-no-overlap-and-no-blocking","covers":["D-693"]}
+- {"name":"test:scheduled-jobs-no-overlap-and-no-blocking","covers":["D-693","D-698"]}
 - {"name":"test:scheduled-jobs-output-stays-local-and-capped","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-program-that-cannot-start","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-runs-once-per-slot","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-shutdown-is-noted","covers":["D-693"]}
+- {"name":"test:scheduled-jobs-slot-after-result-line-runs","covers":["D-698"]}
 - {"name":"test:scheduled-jobs-stale-success-is-noted","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-stopped-before-start-is-interrupted","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-timeout-kills-process-group","covers":["D-693"]}
