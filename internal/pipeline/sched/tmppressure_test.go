@@ -206,10 +206,11 @@ func TestTmpPressureReclaimsIdleTempDirs(t *testing.T) {
 
 // test:tmp-pressure-logs-largest-entries (D-629): below 30% free each sweep logs
 // one line with the free share, the cache size and the three largest other
-// entries; with more free there is none.
+// entries of foreman's own (D-702: an entry that is not foreman's is never
+// looked at); with more free there is none.
 func TestTmpPressureLogsLargestEntries(t *testing.T) {
 	e := newPressureEnv(t)
-	for name, size := range map[string]int{"cargo-target/a": 4 << 20, "rrkeep/a": 3 << 20, "data/a": 2 << 20, "small/a": 1 << 16} {
+	for name, size := range map[string]int{"cargo-target/a": 4 << 20, "rrkeep/a": 3 << 20, "gotmp/a": 2 << 20, "fg.5/a": 1 << 16, "data/a": 8 << 20, "com.apple.launchd.x/a": 6 << 20} {
 		e.file(t, name, size, time.Minute)
 	}
 	e.file(t, cacheName(1), 1<<20, time.Minute)
@@ -227,7 +228,7 @@ func TestTmpPressureLogsLargestEntries(t *testing.T) {
 	}
 	e.free = 29
 	e.sweep(t)
-	want := "tmp pressure: 29% free, go cache 1 MiB, largest: cargo-target 4 MiB, rrkeep 3 MiB, data 2 MiB"
+	want := "tmp pressure: 29% free, go cache 1 MiB, largest: cargo-target 4 MiB, rrkeep 3 MiB, gotmp 2 MiB"
 	if got := pressure(); len(got) != 1 || got[0] != want {
 		t.Errorf("pressure lines %q, want %q", got, want)
 	}

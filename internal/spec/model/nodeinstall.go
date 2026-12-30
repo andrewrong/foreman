@@ -1,10 +1,6 @@
 package model
 
-import (
-	"strings"
-
-	"mvdan.cc/sh/v3/syntax"
-)
+import "strings"
 
 // isNodeManager: the node package managers whose install a checking-stage
 // acceptance command must not run (D-531): there node_modules is linked to a
@@ -32,30 +28,18 @@ func takesValue(w string) bool {
 // leading `corepack` before the subcommand are skipped. A line that does not
 // parse yields nothing (E-ACC.cmd_parse reports it).
 func NodeInstallCommands(cmd string) []string {
-	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "acceptance")
+	calls, err := ShellCalls(cmd, "acceptance")
 	if err != nil {
 		return nil
 	}
 	var out []string
 	seen := map[string]bool{}
-	syntax.Walk(file, func(n syntax.Node) bool {
-		call, ok := n.(*syntax.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			return true
-		}
-		words := make([]string, 0, len(call.Args))
-		for _, a := range call.Args {
-			w, ok := literalWord(a)
-			if !ok {
-				w = "$" // not a literal: never a flag, verb or manager
-			}
-			words = append(words, w)
-		}
+	for _, words := range calls { // a non-literal word is "": never a flag, verb or manager
 		if words[0] == "corepack" {
 			words = words[1:]
 		}
 		if len(words) == 0 || !isNodeManager(words[0]) {
-			return true
+			continue
 		}
 		for i := 1; i < len(words); i++ {
 			w := words[i]
@@ -73,7 +57,6 @@ func NodeInstallCommands(cmd string) []string {
 			}
 			break
 		}
-		return true
-	})
+	}
 	return out
 }

@@ -133,11 +133,11 @@ func SweepPressure(root string, now time.Time, free int, keep func(name string) 
 	}
 	unheld := now.Add(-2 * time.Hour)
 	cuts := map[string]time.Time{} // name → newest change that still counts as idle
-	gotmp := filepath.Join(root, "gotmp")
+	gotmp := filepath.Join(root, GotmpDir)
 	if fi, err := os.Lstat(gotmp); err == nil && fi.IsDir() {
 		work, _ := os.ReadDir(gotmp)
 		for _, e := range work {
-			cuts[filepath.Join("gotmp", e.Name())] = unheld
+			cuts[filepath.Join(GotmpDir, e.Name())] = unheld
 		}
 	}
 	if free < LowFree {
@@ -189,14 +189,33 @@ func idleSince(p string, cut time.Time) bool {
 
 var errRecent = errors.New("recently changed")
 
-// LargestEntries words the n largest entries of root other than the Go build
-// cache, by allocated size.
+// The fixed names foreman creates directly under a tmp root, beside the kinds of
+// Classify; their writers use these.
+const (
+	GotmpDir       = "gotmp"
+	CargoTargetDir = "cargo-target"
+	OnboardPrefix  = "onboard-"
+	rrkeepDir      = "rrkeep"
+)
+
+// ours reports that the top-level entry name of a tmp root is foreman's: a kind
+// Classify knows, or one of the fixed directories and prefixes it creates.
+func ours(name string) bool {
+	if kind, _, _ := Classify(name); kind != KindUnknown {
+		return true
+	}
+	return name == GotmpDir || name == CargoTargetDir || name == rrkeepDir || strings.HasPrefix(name, OnboardPrefix)
+}
+
+// LargestEntries words the n largest of foreman's own entries of root other than
+// the Go build cache, by allocated size. Anything else under root is never looked
+// into (D-702): a shared tmp root holds other programs' data.
 func LargestEntries(root string, n int) string {
 	ents, _ := os.ReadDir(root)
 	sizes := map[string]int64{}
 	var names []string
 	for _, e := range ents {
-		if e.Name() == "gocache" {
+		if e.Name() == "gocache" || !ours(e.Name()) {
 			continue
 		}
 		names = append(names, e.Name())

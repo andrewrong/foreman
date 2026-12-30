@@ -48,7 +48,7 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, recover.TmpUsage(s.d.TmpRoot), len(removed), strings.Join(removed, " "))
 	files, freed, left, terr := recover.TrimGoCache(s.d.TmpRoot, now, limit)
 	skipped := recover.GoCacheSkipped(terr)
-	if line, ok := recover.TmpPressureLine(s.d.TmpRoot, free, left, skipped); ok && onVolume {
+	if line, ok := recover.TmpPressureLine(s.d.TmpRoot, free, onVolume, left, skipped); ok {
 		s.logf("%s", line)
 	}
 	if skipped {

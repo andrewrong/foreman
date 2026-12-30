@@ -509,7 +509,7 @@ func (p Policy) LangCache(name string) string {
 // CargoTargetName is the cache name of CARGO_TARGET_DIR (profiles/rust): with a
 // short TMPDIR the directory lives inside it, so tmp_root decides where cargo
 // writes its build output.
-const CargoTargetName = "cargo-target"
+const CargoTargetName = shorttmp.CargoTargetDir
 
 // LangCaches returns the variable to cache name mapping of Inputs.
 func (p Policy) LangCaches() map[string]string { return p.in.LangCaches }

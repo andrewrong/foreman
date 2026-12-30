@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // Facts about a checkout that language profiles need (D-135), read from files
@@ -161,7 +162,7 @@ func CheckMise(ctx context.Context, src ToolchainSource, tmpRoot, content string
 	if src == nil {
 		return nil
 	}
-	dir, err := os.MkdirTemp(tmpRoot, "onboard-")
+	dir, err := os.MkdirTemp(tmpRoot, shorttmp.OnboardPrefix)
 	if err != nil {
 		return err
 	}

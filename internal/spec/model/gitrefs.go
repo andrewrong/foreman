@@ -1,11 +1,6 @@
 package model
 
-import (
-	"regexp"
-	"strings"
-
-	"mvdan.cc/sh/v3/syntax"
-)
+import "regexp"
 
 // originRevRE matches a git revision that names an origin remote-tracking ref:
 // the word starts with origin/ or the ref follows ^, .. or ... (range forms).
@@ -20,31 +15,25 @@ var originRevRE = regexp.MustCompile(`(?:^|\^|\.\.\.?)origin/[^/\s]`)
 // revisions. A command that does not parse yields nothing (E-ACC.cmd_parse
 // reports it).
 func GitOriginRefs(cmd string) []string {
-	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "acceptance")
+	calls, err := ShellCalls(cmd, "acceptance")
 	if err != nil {
 		return nil
 	}
 	var out []string
 	seen := map[string]bool{}
-	syntax.Walk(file, func(n syntax.Node) bool {
-		call, ok := n.(*syntax.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			return true
+	for _, argv := range calls {
+		if argv[0] != "git" {
+			continue
 		}
-		if name, ok := literalWord(call.Args[0]); !ok || name != "git" {
-			return true
-		}
-		for _, arg := range call.Args[1:] {
-			w, ok := literalWord(arg)
-			if ok && w == "--" {
+		for _, w := range argv[1:] {
+			if w == "--" {
 				break
 			}
-			if ok && originRevRE.MatchString(w) && !seen[w] {
+			if originRevRE.MatchString(w) && !seen[w] {
 				seen[w] = true
 				out = append(out, w)
 			}
 		}
-		return true
-	})
+	}
 	return out
 }

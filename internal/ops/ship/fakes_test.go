@@ -214,7 +214,7 @@ func newRig(t *testing.T) *rig {
 			CIPoll: 20 * time.Second, CITimeout: 25 * time.Minute, VerifyTimeout: 2 * time.Hour,
 			LockPath: filepath.Join(t.TempDir(), "ship.lock"), RecordDir: r.logDir,
 		},
-		Git: work, Clock: clk, CI: r.ci, Gates: r.gates, Spec: r.spec, Deploy: r.dep, Out: r.out,
+		Git: work, Clock: clk, CI: r.ci, Gates: r.gates, Spec: r.spec, Deploy: r.dep, Out: SyncWriter(r.out), // as shipcmd wires it: CI wait and slow gate print at once
 	}
 	return r
 }

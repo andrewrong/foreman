@@ -13,6 +13,7 @@ import (
 	"gopkg.in/natefinch/lumberjack.v2"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/recover"
 )
 
 // LogsDir is FOREMAN_HOME/logs (D-108): denyRead + denyWrite for sandboxes.
@@ -110,4 +111,15 @@ func Say(l *slog.Logger, out io.Writer, level slog.Level, msg string, attrs ...a
 		return
 	}
 	fmt.Fprintln(out, msg)
+}
+
+// Checks logs the startup checks; a failed one is a warning.
+func Checks(ctx context.Context, log *slog.Logger, checks []recover.Check) {
+	for _, c := range checks {
+		level := slog.LevelInfo
+		if !c.OK {
+			level = slog.LevelWarn
+		}
+		log.Log(ctx, level, c.String(), "check", c.Name, "ok", c.OK)
+	}
 }

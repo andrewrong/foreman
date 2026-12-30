@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // ToolUse is one program a project runs and the place that named it (D-383).
@@ -159,53 +161,86 @@ func markAliases(byTool map[string]*ToolUse) {
 
 type cmdTool struct{ tool, via string }
 
-func shellBuiltins() map[string]bool {
-	return map[string]bool{
-		"cd": true, "test": true, "echo": true, "true": true, "false": true, "exit": true, "export": true,
-		"set": true, "if": true, "then": true, "fi": true, "[": true, "[[": true, "do": true, "done": true,
-		"for": true, "while": true, "printf": true, "tee": true, "sh": true, "bash": true, "mise": true,
-		"env": true, "command": true, "exec": true, ":": true,
-	}
-}
-
-var shellSplitRE = regexp.MustCompile(`&&|\|\||[;|\n]`)
+var (
+	assignmentRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
+	placeholderRE = regexp.MustCompile(`^\{[a-z_]+\}$`) // {pm}, {root}, {files} of a profile command
+)
 
 // commandTools names the programs one argv runs: its first word after
 // VAR=value prefixes; behind `mise exec --` or `env` the program that follows;
 // every command of an `sh -c` script. via is how the program was reached.
 func commandTools(argv []string) []cmdTool {
-	for len(argv) > 0 && strings.Contains(argv[0], "=") && !strings.Contains(argv[0], "/") {
+	for len(argv) > 0 && assignmentRE.MatchString(argv[0]) {
 		argv = argv[1:]
 	}
 	if len(argv) == 0 {
 		return nil
 	}
 	head := argv[0]
-	switch {
-	case (head == "sh" || head == "bash") && len(argv) >= 3 && argv[1] == "-c":
-		var out []cmdTool
-		for _, part := range shellSplitRE.Split(argv[2], -1) {
-			for _, c := range commandTools(strings.Fields(part)) {
-				out = append(out, cmdTool{c.tool, head + " -c"})
-			}
-		}
-		return out
-	case head == "mise" || head == "env":
-		i := slices.Index(argv, "--")
-		if head == "env" {
-			i = 0
-		}
-		if i < 0 || i+1 >= len(argv) {
+	switch head {
+	case "sh", "bash":
+		script, ok := dashC(argv[1:])
+		if !ok {
 			return nil
 		}
-		var out []cmdTool
-		for _, c := range commandTools(argv[i+1:]) {
-			out = append(out, cmdTool{c.tool, head + " exec"})
+		return via(head+" -c", scriptTools(script))
+	case "mise":
+		i := slices.Index(argv, "--")
+		if i < 0 {
+			return nil
 		}
-		return out
+		return via(head+" exec", commandTools(argv[i+1:]))
+	case "env":
+		return via(head+" exec", commandTools(afterEnvOptions(argv[1:])))
 	}
-	if strings.Contains(head, "/") || shellBuiltins()[head] {
+	if head == "" || strings.HasPrefix(head, "-") || strings.Contains(head, "/") || placeholderRE.MatchString(head) || model.IsShellBuiltin(head) || head == "tee" {
 		return nil
 	}
 	return []cmdTool{{head, head}}
+}
+
+func via(how string, found []cmdTool) []cmdTool {
+	for i := range found {
+		found[i].via = how
+	}
+	return found
+}
+
+// dashC is the script of a shell's -c among its leading options (-c, -lc, -e -c).
+func dashC(args []string) (string, bool) {
+	for i, a := range args {
+		if !strings.HasPrefix(a, "-") || i+1 >= len(args) {
+			break
+		}
+		if !strings.HasPrefix(a, "--") && strings.Contains(a, "c") {
+			return args[i+1], true
+		}
+	}
+	return "", false
+}
+
+// afterEnvOptions drops env's own options from its arguments.
+func afterEnvOptions(args []string) []string {
+	for len(args) > 0 && strings.HasPrefix(args[0], "-") {
+		n := 1
+		if args[0] == "-u" || args[0] == "-C" || args[0] == "-P" {
+			n = 2
+		}
+		args = args[min(n, len(args)):]
+	}
+	return args
+}
+
+// scriptTools names the programs of every command of a shell script (see
+// model.ShellCalls). A script that does not parse names none.
+func scriptTools(script string) []cmdTool {
+	calls, err := model.ShellCalls(script, "")
+	if err != nil {
+		return nil
+	}
+	var out []cmdTool
+	for _, argv := range calls {
+		out = append(out, commandTools(argv)...)
+	}
+	return out
 }

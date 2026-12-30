@@ -2071,10 +2071,11 @@ tests:
 - {"name":"test:tmp-low-holds-new-sessions","covers":["D-569"]}
 - {"name":"test:tmp-low-watermark-holds-and-notifies","covers":["D-569"]}
 - {"name":"test:tmp-pressure-cap-governs-stuck-warning","covers":["D-629"]}
-- {"name":"test:tmp-pressure-logs-largest-entries","covers":["D-629"]}
+- {"name":"test:tmp-pressure-logs-largest-entries","covers":["D-629","D-702"]}
 - {"name":"test:tmp-pressure-lowers-go-cache-cap","covers":["D-629"]}
 - {"name":"test:tmp-pressure-off-outside-ram-disk","covers":["D-629"]}
 - {"name":"test:tmp-pressure-reclaims-idle-temp-dirs","covers":["D-629"]}
+- {"name":"test:tmp-pressure-sizes-nothing-off-ram-disk","covers":["D-702"]}
 - {"name":"test:tmp-pressure-skips-linked-gotmp","covers":["D-629"]}
 - {"name":"test:tmp-reclaim-ignores-home-tag","covers":["D-569"]}
 - {"name":"test:tmp-reclaim-keeps-registered-windows","covers":["D-569"]}

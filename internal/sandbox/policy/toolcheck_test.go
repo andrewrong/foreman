@@ -158,3 +158,38 @@ func TestToolcheckAcceptancePrograms(t *testing.T) {
 		t.Errorf("log lacks the source:\n%s", buf.String())
 	}
 }
+
+// D-383: an `sh -c` script is read as
+// shell, so syntax, builtins, functions the script defines, their options and
+// unexpanded placeholders are never reported as missing tools; a program the
+// script really starts, also behind a continuation line, `env` or a nested
+// `bash -lc`, still is.
+func TestToolcheckShellLinesAreParsed(t *testing.T) {
+	var buf bytes.Buffer
+	r := NewToolReport(slog.New(slog.NewTextHandler(&buf, nil)))
+	script := `set -e
+snap() { git ls-files \
+  -d; git ls-files; }
+trap 'rm -f x' EXIT
+{ snap; } >before
+( cd sub && mise \
+  run build; true)
+local_bin=$(pwd)
+"$local_bin"/tool; $PM test; {pm} install
+case "$1" in -l) wait ;; esac
+pdftoppm-zz a.pdf | env -i -u HOME A=/tmp/x gs-zz -q
+bash -lc 'qpdf-zz --check a.pdf'`
+	r.Refresh("alpha", memTree(nil), [][]string{{"sh", "-c", script}, {"{pm}", "exec", "tsc"}, {"env", "-i", "B=/x", "jq-zz"}})
+	got := undeclaredOf(r.Undeclared("alpha"))
+	want := []string{"pdftoppm-zz", "gs-zz", "qpdf-zz", "jq-zz"}
+	for _, w := range want {
+		if got[w] == "" {
+			t.Errorf("%s is not reported: %v", w, got)
+		}
+		delete(got, w)
+	}
+	delete(got, "git") // a system tool where /usr/bin has it
+	if len(got) != 0 {
+		t.Errorf("reported as missing tools: %v\n%s", got, buf.String())
+	}
+}

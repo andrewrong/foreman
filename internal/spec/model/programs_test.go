@@ -56,6 +56,8 @@ func TestAcceptanceProgramsParseShell(t *testing.T) {
 		{"\"go\" test", []string{"go"}},
 		{"go test\nmake x", []string{"go", "make"}},
 		{"n=$(echo 1)", nil},
+		{"ulimit -n 64; alias m=x; readonly A; make", []string{"make"}},
+		{"snap() { git ls-files; }; snap; snap", []string{"git"}},
 	}
 	for _, c := range cases {
 		got, err := ParseAcceptancePrograms(c.cmd)
