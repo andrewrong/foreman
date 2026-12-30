@@ -1,6 +1,7 @@
 package kit
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -37,6 +38,7 @@ func Main(m *testing.M) {
 		os.Setenv(WarmSeedEnv, root)
 	}
 	raiseParallel(4)
+	pinFixtureRoot()
 	// every composed daemon starts from one migrated copy of the databases, not three migrations each
 	code := sqlite.WithTemplate(func() int { return launch.RunTrackingShortTmp(m.Run) }) // the Runs' short TMPDIRs live in the tmp root: remove them (D-569)
 	if root != "" {
@@ -121,6 +123,14 @@ func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Ev
 	}
 }
 
+// fixtureRootEnv names the directory fixtures are made in. Main pins it before
+// any test composes a daemon: Compose writes its tmp root into the process
+// environment (D-499), where a later fixture would otherwise find it. (An
+// environment variable, not a package variable: MD-13.)
+const fixtureRootEnv = "FOREMAN_TEST_FIXTURE_ROOT"
+
+func pinFixtureRoot() { os.Setenv(fixtureRootEnv, shorttmp.TestRoot()) }
+
 func NewFixture(t *testing.T) *Fixture {
 	t.Helper()
 	goBin, err := exec.LookPath("go")
@@ -128,8 +138,12 @@ func NewFixture(t *testing.T) *Fixture {
 		t.Skip("go not on PATH")
 	}
 	// t.TempDir is too long on macOS for the 70-byte RunTmp limit.
-	root, err := os.MkdirTemp(shorttmp.TestRoot(), "fm")
+	root, err := os.MkdirTemp(cmp.Or(os.Getenv(fixtureRootEnv), shorttmp.TestRoot()), "fm")
 	if err != nil {
+		t.Fatal(err)
+	}
+	// Resolved, as the warm-up and the sandbox report paths (/tmp is a link on macOS).
+	if root, err = filepath.EvalSymlinks(root); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
