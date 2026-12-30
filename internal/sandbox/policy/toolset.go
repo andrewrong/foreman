@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"mvdan.cc/sh/v3/syntax"
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // ToolUse is one program a project runs and the place that named it (D-383).
@@ -242,61 +242,16 @@ func afterEnvOptions(args []string) []string {
 	return args
 }
 
-// scriptTools names the programs of every simple command of a shell script,
-// except the functions the script defines itself and names built from
-// expansions. A script that does not parse names none.
+// scriptTools names the programs of every command of a shell script (see
+// model.ShellCalls). A script that does not parse names none.
 func scriptTools(script string) []cmdTool {
-	file, err := syntax.NewParser().Parse(strings.NewReader(script), "")
+	calls, err := model.ShellCalls(script, "")
 	if err != nil {
 		return nil
 	}
-	funcs := map[string]bool{}
-	var calls [][]string
-	syntax.Walk(file, func(n syntax.Node) bool {
-		switch x := n.(type) {
-		case *syntax.FuncDecl:
-			if x.Name != nil {
-				funcs[x.Name.Value] = true
-			}
-		case *syntax.CallExpr:
-			argv := make([]string, len(x.Args))
-			for i, w := range x.Args {
-				argv[i] = literalWord(w)
-			}
-			calls = append(calls, argv)
-		}
-		return true
-	})
 	var out []cmdTool
 	for _, argv := range calls {
-		if len(argv) > 0 && !funcs[argv[0]] {
-			out = append(out, commandTools(argv)...)
-		}
+		out = append(out, commandTools(argv)...)
 	}
 	return out
-}
-
-// literalWord is the text of w when it is made of literals and quotes only,
-// "" otherwise.
-func literalWord(w *syntax.Word) string {
-	var b strings.Builder
-	for _, part := range w.Parts {
-		switch x := part.(type) {
-		case *syntax.Lit:
-			b.WriteString(x.Value)
-		case *syntax.SglQuoted:
-			b.WriteString(x.Value)
-		case *syntax.DblQuoted:
-			for _, in := range x.Parts {
-				l, ok := in.(*syntax.Lit)
-				if !ok {
-					return ""
-				}
-				b.WriteString(l.Value)
-			}
-		default:
-			return ""
-		}
-	}
-	return b.String()
 }

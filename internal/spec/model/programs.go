@@ -1,6 +1,7 @@
 package model
 
 import (
+	"slices"
 	"strings"
 
 	"mvdan.cc/sh/v3/syntax"
@@ -32,33 +33,53 @@ func AcceptancePrograms(cmd string) []string {
 // the PATH's, are skipped, as are calls of functions the line defines. Each program appears once, in order of first use. The
 // error is the parser's reason when the line is not valid shell.
 func ParseAcceptancePrograms(cmd string) ([]string, error) {
-	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "acceptance")
+	calls, err := ShellCalls(cmd, "acceptance")
 	if err != nil {
 		return nil, err
 	}
 	var out []string
 	seen := map[string]bool{}
-	funcs := map[string]bool{} // defined by the line itself: not programs
-	syntax.Walk(file, func(n syntax.Node) bool {
-		if f, ok := n.(*syntax.FuncDecl); ok && f.Name != nil {
-			funcs[f.Name.Value] = true
-		}
-		return true
-	})
-	syntax.Walk(file, func(n syntax.Node) bool {
-		call, ok := n.(*syntax.CallExpr)
-		if !ok || len(call.Args) == 0 {
-			return true
-		}
-		p, ok := literalWord(call.Args[0])
-		if !ok || p == "" || isShellBuiltin(p) || funcs[p] || strings.Contains(p, "/") || seen[p] {
-			return true
+	for _, argv := range calls {
+		p := argv[0]
+		if p == "" || isShellBuiltin(p) || strings.Contains(p, "/") || seen[p] {
+			continue
 		}
 		seen[p] = true
 		out = append(out, p)
+	}
+	return out, nil
+}
+
+// ShellCalls parses script as shell and returns the words of every simple
+// command in it, in order, except calls of functions the script defines itself.
+// A word built from expansions is "". name leads the parser's error.
+func ShellCalls(script, name string) ([][]string, error) {
+	file, err := syntax.NewParser().Parse(strings.NewReader(script), name)
+	if err != nil {
+		return nil, err
+	}
+	funcs := map[string]bool{}
+	var calls [][]string
+	syntax.Walk(file, func(n syntax.Node) bool {
+		switch x := n.(type) {
+		case *syntax.FuncDecl:
+			if x.Name != nil {
+				funcs[x.Name.Value] = true
+			}
+		case *syntax.CallExpr:
+			argv := make([]string, len(x.Args))
+			for i, w := range x.Args {
+				if lit, ok := literalWord(w); ok {
+					argv[i] = lit
+				}
+			}
+			if len(argv) > 0 {
+				calls = append(calls, argv)
+			}
+		}
 		return true
 	})
-	return out, nil
+	return slices.DeleteFunc(calls, func(argv []string) bool { return funcs[argv[0]] }), nil
 }
 
 // literalWord is the text of w when it is made of literals and quotes only.
