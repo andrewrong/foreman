@@ -70,6 +70,7 @@ func (w *world) checkReq(want string) Request {
 // test:pr-body-check-passes-and-opens (D-165): a body the project's command
 // accepts goes out as before; the command saw the body and the head's checkout.
 func TestPrBodyCheckPassesAndOpens(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.withBodyCheck()
 	res, err := Run(context.Background(), w.env, w.checkReq("Contracts: unchanged"))
@@ -83,6 +84,7 @@ func TestPrBodyCheckPassesAndOpens(t *testing.T) {
 // returns a needs-action error whose Chinese reason carries the command output.
 // An open PR is left as it is.
 func TestPrBodyCheckFailureHolds(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.withBodyCheck()
 	ctx := context.Background()
@@ -113,6 +115,7 @@ func TestPrBodyCheckFailureHolds(t *testing.T) {
 // test:pr-body-check-unrunnable-holds (D-165): a command that cannot start is
 // the environment, not the body: it holds with its own wording.
 func TestPrBodyCheckUnrunnableHolds(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.withBodyCheck()
 	req := w.bodyReq()
@@ -127,6 +130,7 @@ func TestPrBodyCheckUnrunnableHolds(t *testing.T) {
 // test:pr-body-check-unset-unchanged (D-165): without pr.body_check nothing
 // runs, whatever the Env carries.
 func TestPrBodyCheckUnsetUnchanged(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.env.BodyCheck = func(context.Context, []string, string, string) (ctxmd.BodyCheckResult, error) {
 		t.Error("the body check ran although none is configured")

@@ -12,6 +12,7 @@ import (
 // it failed, or foremand restarted) is read, not relaunched: a second launch
 // would pay for the same work twice and could overwrite the result.
 func TestCodeStageReadsExistingResultInsteadOfRelaunching(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	ctx := context.Background()
 	first := w.request(

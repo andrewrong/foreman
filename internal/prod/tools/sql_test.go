@@ -19,6 +19,7 @@ func (w *world) sql(db, stmt string, r Request) (string, error) {
 
 // PR-8/PR-14: a window writes to an rw database; a ro database never writes.
 func TestProdSqlRwWindowOnly(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ins := `INSERT INTO t (name) VALUES ('x')`
 	if _, err := w.sql("rwdb", ins, Request{}); err != nil {
@@ -49,6 +50,7 @@ func TestProdSqlRwWindowOnly(t *testing.T) {
 
 // PR-8: rows are capped at lines_max, the result says so, the audit row too.
 func TestProdSqlRowsCapBroker(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t) // lines_max = 5, 12 rows
 	got, err := w.sql("app", `SELECT id, name FROM t ORDER BY id`, Request{})
 	if err != nil {
@@ -65,6 +67,7 @@ func TestProdSqlRowsCapBroker(t *testing.T) {
 // PR-8/PR-10: the DSN comes from dsn_from and reaches the runner with the
 // timeout and the access this caller gets; a timeout is audited as such.
 func TestProdSqlDSNAndTimeout(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.spy = func(sqlx.Spec, string) (sqlx.Result, error) {
 		return sqlx.Result{Columns: []string{"one"}, Rows: [][]string{{"1"}}}, nil

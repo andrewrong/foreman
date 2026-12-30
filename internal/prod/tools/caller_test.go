@@ -8,6 +8,7 @@ import (
 // PR-14: a request must name itself and is window:<name>; everything else is
 // denied and audited.
 func TestProdCallerIdentity(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 
 	if _, err := w.do(Request{Project: "demo", Tool: "list"}); !isDenied(err, "no-caller") {
@@ -36,6 +37,7 @@ func TestProdCallerIdentity(t *testing.T) {
 // PR-6: list names services, databases with the access callers get, and
 // http names; it shows no path, DSN location or URL.
 func TestProdListNamesOnly(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.health["web"] = "http://127.0.0.1:9/health-secret-path"
 	win, err := w.do(Request{Project: "demo", Tool: "list", As: "ann"})

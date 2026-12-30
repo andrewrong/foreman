@@ -11,6 +11,7 @@ import (
 // D-100 ④: only the latest attempt of each workflow counts. Both workflows
 // have a job named "test"; check runs are matched to attempts by check suite.
 func TestL1VerdictIgnoresSupersededAttempt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	job := func(id int64, conclusion string) ops.CheckRun {

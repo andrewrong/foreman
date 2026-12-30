@@ -10,6 +10,7 @@ import (
 // the directory has none (not an error) as long as its root can be listed at
 // the ref (D-633); a failing read is an error, so OB-7 never passes on a guess.
 func TestForgeWorkflowsRead(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, false)
 	body := base64.StdEncoding.EncodeToString([]byte("on: push\n"))
 	r.f.routes["GET /repos/acme/widgets/contents/.github/workflows"] = route{body: `[
@@ -43,6 +44,7 @@ func TestForgeWorkflowsRead(t *testing.T) {
 // GitHub answers 404 for a private repository the token cannot read and for a
 // missing branch too: that is a failed read, never "no workflows" (D-633).
 func TestForgeWorkflowsReadUnreadableRepo(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, false) // every route answers 404
 	got, err := r.o.WorkflowsRead(context.Background(), call(), repo(), "main")
 	if err == nil || got != nil {

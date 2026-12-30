@@ -47,6 +47,7 @@ func TestProdOutWritesFile(t *testing.T) {
 
 // D-448: a body cut at the 16 MiB cap is flagged in the summary.
 func TestProdOutSaysTruncated(t *testing.T) {
+	t.Parallel()
 	abs := filepath.Join(t.TempDir(), "o.txt")
 	s, err := WriteOut(abs, FormatFileReply(FileReply{Status: 200, ContentType: "text/plain", Truncated: true, Body: []byte("abc")}))
 	if err != nil || !strings.Contains(s, "truncated: yes") || !strings.Contains(s, "16 MiB") {
@@ -57,6 +58,7 @@ func TestProdOutSaysTruncated(t *testing.T) {
 // D-448: only a regular file is created or overwritten; a directory or a
 // symlink is refused and the link's target is left alone.
 func TestProdOutRefusesLinkAndDir(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	target := filepath.Join(dir, "target")
 	if err := os.WriteFile(target, []byte("keep"), 0o600); err != nil {

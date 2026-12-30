@@ -12,6 +12,7 @@ import (
 // pull request; a body that misses pr.body_must_match opens no pull request
 // and ends in l1_fail carrying the reason.
 func TestPrBodyMustMatchGatesPRCreate(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	must := []string{`^Contracts: unchanged$`}
@@ -46,6 +47,7 @@ func TestPrBodyMustMatchGatesPRCreate(t *testing.T) {
 // pattern, and the line the integrate review gives (pr_body_extra) is what
 // makes the body pass.
 func TestPrBodyMustMatch(t *testing.T) {
+	t.Parallel()
 	must := []string{`^Contracts: (unchanged|\S+ r\d+->r\d+)$`, `(?i)^closes #\d+$`}
 	goal := "Add the quote cache."
 	probs, err := BodyProblems(goal, must)

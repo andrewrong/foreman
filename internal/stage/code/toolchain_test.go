@@ -28,6 +28,7 @@ func (f *fakeToolchain) Toolchain(_ context.Context, dir string) (launch.Toolcha
 // D-085: the declared tool directories lead the session PATH and are
 // readable; the system PATH follows.
 func TestSessionToolchainOnPathAndAllowRead(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	install := filepath.Join(w.root, "tools", "go", "1.2.3")
 	bin := filepath.Join(install, "bin")
@@ -63,6 +64,7 @@ func TestSessionToolchainOnPathAndAllowRead(t *testing.T) {
 
 // A declared tool that is not installed refuses the launch: nothing starts.
 func TestSessionToolchainMissingToolRefusesLaunch(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	w.env.Toolchain = &fakeToolchain{err: errors.New("toolchain: node@20.1.1 is declared in mise.toml but not installed; run `mise install`")}
 	_, err := Run(context.Background(), w.env, w.request())
@@ -78,6 +80,7 @@ func TestSessionToolchainMissingToolRefusesLaunch(t *testing.T) {
 // repo's own mise config does not resolve, a coder session starts on the base
 // toolchain; any other error, or a base that fails too, keeps the original error.
 func TestCoderSessionFallsBackToBaseToolchain(t *testing.T) {
+	t.Parallel()
 	broken := fmt.Errorf("%w: node@20.1.1 is declared in mise.toml but not installed", launch.ErrToolchain)
 	base := func(tc launch.Toolchain, err error) func(context.Context, ctxmd.Request) (launch.Toolchain, error) {
 		return func(context.Context, ctxmd.Request) (launch.Toolchain, error) { return tc, err }

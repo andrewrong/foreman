@@ -15,6 +15,7 @@ import (
 // the item unproven and is l1_fail naming the job, which takes the normal CI
 // repair path. A failing named job fails L1 as any failing job does.
 func TestL1CiJobVerifiesAcceptance(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	if res, err := Run(ctx, w.env, w.req(false, 0)); err != nil || res.PR != 7 { // round 1 opens the PR
@@ -57,6 +58,7 @@ func TestL1CiJobVerifiesAcceptance(t *testing.T) {
 // the workflow instead of its job; a successful run of that workflow on the head
 // proves it, and a name that matches neither lists the check runs actually seen.
 func TestL1CiWorkflowNameProvesAcceptance(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	if res, err := Run(ctx, w.env, w.req(false, 0)); err != nil || res.PR != 7 {

@@ -38,6 +38,7 @@ func (w *world) in(dir string, argv ...[]string) {
 // a resolved merge of the default branch; merging the default branch locally
 // would hand the coder a conflict that is already solved on the remote.
 func TestPublishAdoptsRemoteBeforeBaseMerge(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorldWith(t, map[string]string{"a.txt": "step edit\n"})
 	if res, err := Run(ctx, w.env, w.req(false, 0)); err != nil || res.PR != 7 {
@@ -81,6 +82,7 @@ func TestPublishAdoptsRemoteBeforeBaseMerge(t *testing.T) {
 // the remote one hold different commits with the same tree (two equivalent base
 // merges). The remote tip is adopted and the run goes on; nothing is handed off.
 func TestPublishEqualTreeDivergenceAdoptsRemote(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	if res, err := Run(ctx, w.env, w.req(false, 0)); err != nil || res.PR != 7 {
@@ -109,6 +111,7 @@ func TestPublishEqualTreeDivergenceAdoptsRemote(t *testing.T) {
 // A branch whose remote history differs in content stays a hand-off, also when
 // the adopt happens before the local work.
 func TestPublishDifferentTreeDivergenceStillHandsOff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	if res, err := Run(ctx, w.env, w.req(false, 0)); err != nil || res.PR != 7 {
@@ -139,6 +142,7 @@ func TestPublishDifferentTreeDivergenceStillHandsOff(t *testing.T) {
 
 // A branch that was never pushed has nothing to adopt: no fetch of it is made.
 func TestPublishFetchesNothingForABranchNeverPushed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	env := w.env

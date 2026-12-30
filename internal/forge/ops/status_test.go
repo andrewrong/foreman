@@ -108,6 +108,7 @@ func run(t *testing.T, key string, a answer, do func(r *rig) error) {
 // PRUpdateBranch can get has a typed class; the 405 and 409 refusals are told
 // apart by GitHub's text.
 func TestForgeStatusTableMerge(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	all := append(commonAnswers(), refusalAnswers()...)
 	for _, a := range all {
@@ -130,6 +131,7 @@ func TestForgeStatusTableMerge(t *testing.T) {
 // test:forge-status-table-pr (D-196): PRGet, PRCreate and PRListOpen give the
 // common classes, and a 422 on create keeps GitHub's reason in the message.
 func TestForgeStatusTablePr(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, a := range commonAnswers() {
 		t.Run("get/"+a.name, func(t *testing.T) {
@@ -163,6 +165,7 @@ func TestForgeStatusTablePr(t *testing.T) {
 // conflict between base and head" from update-branch and merge is a Conflict;
 // the head sha mismatch 422 is HeadModified (D-196), not a conflict.
 func TestForge422MergeConflictIsConflict(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, a := range refusalAnswers()[1:3] {
 		for _, op := range []string{"update-branch", "merge"} {
@@ -183,6 +186,7 @@ func TestForge422MergeConflictIsConflict(t *testing.T) {
 // test:forge-status-table-update-noop (D-196): update-branch answering 422
 // "no new commits to merge" means the branch is current, not an error.
 func TestForgeStatusTableUpdateNoop(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, false)
 	r.f.routes["PUT /repos/acme/widgets/pulls/7/update-branch"] = route{status: 422, body: `{"message":"There are no new commits on the base branch."}`}
 	msg, err := r.o.PRUpdateBranch(context.Background(), call(), repo(), 7, "abc")
@@ -195,6 +199,7 @@ func TestForgeStatusTableUpdateNoop(t *testing.T) {
 // GitHub's limits are cut at the boundary (head kept, tail says so) instead
 // of being sent to a 422.
 func TestForgeTextLimits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	long := strings.Repeat("中", MaxBodyChars+500)
 	r := newRig(t, false)
@@ -231,6 +236,7 @@ func TestForgeTextLimits(t *testing.T) {
 // test:forge-list-pagination (D-196): PRListOpen and ChecksForRef follow the
 // Link header, so a failing check on page 2 is not hidden.
 func TestForgeListPagination(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	next := `<http://x/repos/acme/widgets/pulls?page=2>; rel="next"`

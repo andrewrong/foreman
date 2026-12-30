@@ -9,6 +9,7 @@ import (
 
 // PR-7: only a declared [[service]] name is readable.
 func TestProdLogServiceAllowlist(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.writeLog("2026-12-08T11:00:00Z hello")
 	got, err := w.do(Request{Project: "demo", Tool: "log", Target: "api", As: "ann"})
@@ -30,6 +31,7 @@ func TestProdLogServiceAllowlist(t *testing.T) {
 // a line without one follows the line above it, --grep is a regex and --tail
 // keeps the last N of what matches.
 func TestProdLogSinceGrepTail(t *testing.T) {
+	t.Parallel()
 	zone := time.UTC // zone-less stamps are local time; pin it to the clock's zone
 	w := newWorld(t)
 	w.b.Zone = zone
@@ -87,6 +89,7 @@ func TestProdLogSinceGrepTail(t *testing.T) {
 // PR-7: at most prod.lines_max lines come back (the newest), marked truncated,
 // and the audit row says so.
 func TestProdLogLinesCap(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t) // lines_max = 5
 	var lines []string
 	for i := 1; i <= 12; i++ {

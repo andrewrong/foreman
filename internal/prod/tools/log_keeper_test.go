@@ -25,6 +25,7 @@ func (w *world) keeperLog(name string, lines ...string) KeeperLog {
 // audit row are the same as for a declared service; a name keeper does not
 // give this project is still refused.
 func TestProdLogFindsKeeperLogWithoutLogPath(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t) // lines_max = 5
 	var lines []string
 	for i := 1; i <= 7; i++ {
@@ -68,6 +69,7 @@ func TestProdLogFindsKeeperLogWithoutLogPath(t *testing.T) {
 
 // D-473: an explicit log_path of the project toml wins over keeper's file.
 func TestProdLogProjectLogPathWins(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.writeLog("2026-12-08T11:00:00Z from the project toml")
 	w.keeper = map[string][]KeeperLog{"demo": {w.keeperLog("api", "2026-12-08T11:00:00Z from keeper")}}
@@ -81,6 +83,7 @@ func TestProdLogProjectLogPathWins(t *testing.T) {
 // "foreman prod keeper log <name>", with the same audit row (project keeper),
 // cap and masking; the pseudo-project has no databases and no declared services.
 func TestProdLogReachesExternalService(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t) // lines_max = 5
 	w.keeper = map[string][]KeeperLog{"keeper": {w.keeperLog("ollama", "ollama up", "leak "+token(), "ollama ready")}}
 	got, err := w.do(Request{Project: "keeper", Tool: "log", Target: "ollama", As: "ann"})
@@ -112,6 +115,7 @@ func TestProdLogReachesExternalService(t *testing.T) {
 // D-473: list shows the services keeper gives the project next to the declared
 // ones, once each, and shows no file path.
 func TestProdListShowsKeeperServices(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	k := w.keeperLog("worker", "x")
 	w.keeper = map[string][]KeeperLog{"demo": {k, w.keeperLog("api", "y")}}
@@ -134,6 +138,7 @@ func TestProdListShowsKeeperServices(t *testing.T) {
 // the compose project label and read with docker logs. One container is read,
 // none or several are an error that says what to do.
 func TestProdLogKeeperDockerService(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t) // lines_max = 5
 	w.keeper = map[string][]KeeperLog{"demo": {{Name: "kavita", Docker: true}}}
 	var calls []string

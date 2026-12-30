@@ -17,6 +17,7 @@ import (
 // run is l1_fail naming both files and nothing is pushed. With another number
 // or without pr.migration_dirs the branch goes out.
 func TestIntegrateMigrationNumberCollision(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorldWith(t, map[string]string{"migrations/0002_a.sql": "a\n"})
 	other := filepath.Join(t.TempDir(), "other")
@@ -64,6 +65,7 @@ func TestIntegrateMigrationNumberCollision(t *testing.T) {
 
 // A new migration with a free number next to the default branch's is no clash.
 func TestIntegrateMigrationFreeNumberPasses(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorldWith(t, map[string]string{"migrations/0003_a.sql": "a\n"})
 	env := w.env

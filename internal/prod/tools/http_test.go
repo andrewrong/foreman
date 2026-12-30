@@ -14,6 +14,7 @@ import (
 // PR-9: GET only, and only names from the keeper health URLs or http_allow,
 // on loopback.
 func TestProdHttpGetHealthOnly(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	var method atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -47,6 +48,7 @@ func TestProdHttpGetHealthOnly(t *testing.T) {
 
 // PR-9: a redirect to another host:port is not followed.
 func TestProdHttpNoCrossHostRedirect(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	var hit atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -79,6 +81,7 @@ func TestProdHttpNoCrossHostRedirect(t *testing.T) {
 // D-444: an optional path (with query) is read from the service's base, the
 // body comes back, and the audit row carries the path.
 func TestProdHttpPathQuery(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	var seen atomic.Value
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -103,6 +106,7 @@ func TestProdHttpPathQuery(t *testing.T) {
 // D-444: anything that could leave the service's base is refused before any
 // request is made, and the refusal is audited with the path.
 func TestProdHttpPathRejected(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { hits.Add(1) }))
@@ -124,6 +128,7 @@ func TestProdHttpPathRejected(t *testing.T) {
 
 // D-444: a body over the byte cap is cut and says so.
 func TestProdHttpBodyTruncated(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		_, _ = rw.Write([]byte(strings.Repeat("x", httpBodyMax+5000)))
@@ -150,6 +155,7 @@ func bigJSON(n int) string {
 // prod.lines_max) comes back intact with its status and content type, and the
 // audit row notes --out and the byte count, never the content.
 func TestProdHttpOutWholeBody(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	body := bigJSON(3 << 20)
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -175,6 +181,7 @@ func TestProdHttpOutWholeBody(t *testing.T) {
 // D-448: the file cap is 16 MiB; a longer body is cut there and flagged, in the
 // reply and in the audit row. A secret in the body is masked as before.
 func TestProdHttpOutCapped(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		_, _ = rw.Write([]byte("key " + token() + "\n"))

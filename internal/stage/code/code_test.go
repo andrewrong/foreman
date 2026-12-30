@@ -109,6 +109,7 @@ const okResult = `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","stat
 	`"acceptance":[{"id":"A1","result":"pass","evidence":"scripted"}]}`
 
 func TestCodeStageScriptedCommitProducesRunOK(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	req := w.request(
 		scripted.Action{Write: &scripted.Write{Path: "sum.go", Content: "package sum\n"}},
@@ -133,6 +134,7 @@ func TestCodeStageScriptedCommitProducesRunOK(t *testing.T) {
 }
 
 func TestCodeStageFailureModes(t *testing.T) {
+	t.Parallel()
 	three := 3
 	cases := []struct {
 		name    string
@@ -159,6 +161,7 @@ func TestCodeStageFailureModes(t *testing.T) {
 // The claude adapter passes bypassPermissions (D-056) and must only ever run
 // inside srt: a pass-through launcher is refused before anything is written.
 func TestClaudeSessionRefusedWithoutSandbox(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "claude")
 	_, err := Run(context.Background(), w.env, w.request())
 	if !errors.Is(err, ctxmd.ErrNeedsSandbox) {
@@ -183,6 +186,7 @@ const accessBody = `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","st
 	`"access":{"resource":"RES","reason":"need it to run the integration test"}}`
 
 func TestAccessRequestIsBadResultWithResourceAndReason(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	body := strings.Replace(accessBody, "RES", "net:sandbox-api.example.com", 1)
 	ev, err := Run(context.Background(), w.env, w.request(resultOf(body)...))
@@ -196,6 +200,7 @@ func TestAccessRequestIsBadResultWithResourceAndReason(t *testing.T) {
 }
 
 func TestUnknownStatusKeepsStatusAndSummary(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	token := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a"
 	body := `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"needs_human",` +
@@ -218,6 +223,7 @@ func TestUnknownStatusKeepsStatusAndSummary(t *testing.T) {
 }
 
 func TestAccessRequestWithoutResourceStaysBadResultWithReason(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t, "scripted")
 	body := `{"schema_version":1,"run_id":"{{RUN_ID}}","role":"coder","status":"access_request","note":"cannot reach the registry"}`
 	ev, err := Run(context.Background(), w.env, w.request(resultOf(body)...))

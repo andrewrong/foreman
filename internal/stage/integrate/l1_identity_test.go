@@ -13,6 +13,7 @@ import (
 // workflow file of the failing run (matched by check suite), and the text the
 // coder is handed labels the job "ci-go.yml#test".
 func TestL1FailedJobWorkflow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	w.gh.runs = []ops.Run{

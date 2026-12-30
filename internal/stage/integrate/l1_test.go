@@ -37,6 +37,7 @@ func failedJob(id int64, name, conclusion string) ops.CheckRun {
 // per head without an event; real ones, and a failure that survives the rerun,
 // are l1_fail.
 func TestL1FailureClassification(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	failedRun := []ops.Run{{ID: 41, Status: "completed", Conclusion: "failure", HeadSHA: "h"}}
 	const realLog = "=== RUN TestSum\n--- FAIL: TestSum (0.00s)\nFAIL\n"
@@ -95,6 +96,7 @@ func TestL1FailureClassification(t *testing.T) {
 // stale failure still listed right after a rerun (the run is queued again) is
 // not read as the rerun's result.
 func TestL1RerunOncePerHeadAndStaleFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	checks := []ops.CheckRun{failedJob(1, "ci", "cancelled")}
@@ -126,6 +128,7 @@ func TestL1RerunOncePerHeadAndStaleFailure(t *testing.T) {
 // ACR-24: only at the deadline does pending become an event, and only a run in
 // progress extends it.
 func TestL1PendingEventsOnlyAtDeadline(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	var marked []string

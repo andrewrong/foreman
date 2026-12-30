@@ -35,6 +35,7 @@ func (w *world) moveMain(file, body string) {
 // poll, with the files and the instruction the coder needs (B71-B73), instead
 // of waiting out CI and failing at the merge.
 func TestCiWaitPrConflictDetected(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	notMergeable, mergeable := false, true
 	setup := func(t *testing.T) (*world, Env, Request) {

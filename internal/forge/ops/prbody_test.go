@@ -9,6 +9,7 @@ import (
 // OP-16 (D-137 4): the body of an open PR is replaced with a PATCH that
 // carries only the body; the PR body is read back by the list and get calls.
 func TestForgePRBodyUpdate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["PATCH /repos/acme/widgets/pulls/7"] = route{body: `{"number":7,"body":"Contracts: x v1 retired"}`}
