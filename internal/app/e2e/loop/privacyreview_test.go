@@ -3,6 +3,7 @@ package loop
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,7 +26,7 @@ import (
 func TestPrivacyReviewDailyLoop(t *testing.T) {
 	dir := t.TempDir()
 	program := filepath.Join(dir, "privguard")
-	testkit.WriteFile(t, program, "#!/bin/sh\necho 'notes.md@1a2b3c4:12: account: an account name [0011aabb]'\nexit 1\n")
+	testkit.WriteFile(t, program, "#!/bin/sh\ni=10\nwhile [ $i -lt 90 ]; do echo \"notes.md@1a2b3c4:$i: account: MATCHEDTEXT [0011aa$i]\"; i=$((i+1)); done\nexit 1\n")
 	if err := os.Chmod(program, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -42,8 +43,24 @@ func TestPrivacyReviewDailyLoop(t *testing.T) {
 	}
 	// The fixture's own L0 fails, which leaves its D-682 note: not a review note.
 	notes = slices.DeleteFunc(notes, func(n note.Note) bool { return strings.Contains(n.Text, "主干上有测试失败") })
-	if len(notes) != 1 || !strings.Contains(notes[0].Text, "alpha notes.md@1a2b3c4:12 account [0011aabb]") {
+	if len(notes) != 1 || !strings.Contains(notes[0].Text, "alpha notes.md@1a2b3c4:10 account [0011aa10]") {
 		t.Fatalf("notes = %+v", notes)
+	}
+	// The note has no room for all of them and says so; the daemon's log has
+	// every one, with no matched text (D-691).
+	body := notes[0].Text
+	listed := strings.Count(body, "\n- ")
+	if len(body) > note.MaxText || listed >= 80 || !strings.HasSuffix(body, fmt.Sprintf("\n还有 %d 处未列出", 80-listed)) {
+		t.Errorf("%d bytes, %d listed: %q", len(body), listed, body)
+	}
+	log := sv.Out.String()
+	if n := strings.Count(log, "privacy review finding (new): alpha "); n != 80 {
+		t.Errorf("%d findings logged, want 80", n)
+	}
+	for _, s := range []string{body, log} {
+		if strings.Contains(s, "MATCHEDTEXT") {
+			t.Errorf("matched text left the review: %q", s)
+		}
 	}
 	// The status API of the daemon, over its own review state.
 	home := testkit.ShortDir(t, "pr")
@@ -64,7 +81,7 @@ func TestPrivacyReviewDailyLoop(t *testing.T) {
 	if err := client.Status(context.Background(), home, s.Clk, time.UTC, stages.ProcAlive, &status); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"隐私复查\n  ", "alpha", "发现 1 处"} {
+	for _, want := range []string{"隐私复查\n  ", "alpha", "发现 80 处（新增 80，此前已报仍未处理 0）"} {
 		if !strings.Contains(status.String(), want) {
 			t.Errorf("status lacks %q:\n%s", want, status.String())
 		}

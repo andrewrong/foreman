@@ -42,10 +42,11 @@ exit 1
 func (r *rig) stopIn(ctx context.Context, gate string, stop func()) {
 	r.t.Helper()
 	var wg sync.WaitGroup
-	r.daily.Tick(ctx, r.cfg, "/foreman-home", r.db, r.clk, &wg, func(_ context.Context, s string) error {
-		r.notes = append(r.notes, s)
-		return nil
-	})
+	r.daily.Tick(ctx, r.cfg, "/foreman-home", r.db, r.clk, &wg, Owner{Limit: r.limit, Log: func(string) {},
+		Note: func(_ context.Context, s string) error {
+			r.notes = append(r.notes, s)
+			return nil
+		}})
 	f, err := os.Open(gate)
 	if err != nil {
 		r.t.Fatal(err)
