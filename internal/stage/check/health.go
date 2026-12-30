@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -25,6 +26,10 @@ type Health struct {
 	// could not run: only these close the project's code gate. A failure of
 	// the project's own tests leaves it open.
 	Env bool
+	// TimedOut is l0_budget.timeout when the command was cut at it, and Killed
+	// says a signal ended it: neither is evidence about the machine (D-694).
+	TimedOut time.Duration
+	Killed   bool
 	// EnvSig is the environment signature behind Env (D-320); "" when the
 	// verdict is not environment-class or has none.
 	EnvSig string
@@ -60,9 +65,12 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failed []string
 	var failing []PkgFailure
 	var envSig string
+	var timedOut time.Duration
+	var killed bool
 	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
 		Profiles: r.Profiles, Override: r.Override, All: true, Probe: r.Probe, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
-		OnEnv: func(i Issue) { envSig = i.Signature }})
+		OnEnv: func(i Issue) { envSig = i.Signature },
+		Cut:   func(limit time.Duration) { timedOut, killed = limit, limit == 0 }})
 	// The run directory keeps the warm caches and l0.log for the next run; the
 	// checkout is only a copy of Head and is not left behind.
 	_ = os.RemoveAll(filepath.Join(r.RunDir, "l0"))
@@ -78,6 +86,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 		h.Env = ev.Name == model.EventInfra
 		h.Failing = failing
 		h.EnvSig = envSig
+		h.TimedOut, h.Killed = timedOut, killed
 	}
 	return h, nil
 }

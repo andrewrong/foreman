@@ -341,7 +341,7 @@ func warmEnv(w Warm, dirs map[string]string) []string {
 		"GOCACHE=" + dirs[goCacheName], "GOMODCACHE=" + dirs[goModCacheName],
 		// Same flags as the sessions (build cache keys), no VCS stamping (it would run git in the checkout),
 		// and never fetch another Go toolchain: the resolved one is the one.
-		"GOFLAGS=" + policy.DefaultGoFlags + " -buildvcs=false", "GOTOOLCHAIN=local",
+		"GOFLAGS=" + policy.DefaultGoFlags, "GOTOOLCHAIN=local",
 		// The warm-up builds the whole project: keep it to two CPUs like L0 (CF-12 default),
 		// so it does not take the machine.
 		"GOMAXPROCS=2",

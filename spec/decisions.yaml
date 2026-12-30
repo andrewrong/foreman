@@ -1781,3 +1781,10 @@ decisions:
     enforced_by: "test:privacy-gate-run-is-recorded；test:privacy-gate-required-list-missing-refuses；test:privacy-gate-panic-fails-closed；test:privacy-gate-timeout-fails-closed；test:blueprint-privacy-gate-runs-recorded；test:config-check-required-terms-list；test:require-terms-reaches-project-gate；test:required-terms-holds-only-its-project；test:config-check-held-project-does-not-block-deploy"
     status: active
     # end D-692
+
+  - id: D-694
+    date: 2026-12-30
+    statement: "（任务 707；事因：2026-12-30 两个项目的开工前自检在 30 分钟内失败，全局熔断停了所有项目，其中一个只是慢测试套件超过 l0_budget.timeout，记录的原因 operation not permitted 来自日志里无害的 go stat cache 写入警告。补充 D-105、D-110、D-195，修改 D-104 ① 的“同一头只跑一次、每项目每天最多一次”；被引用的条目不写 amends 字段。）D-694：① 体检命令超过 l0_budget.timeout 或被信号杀掉时，该项目照旧暂停派发，但不通知全局熔断（D-110 ① 的环境类失败不含它）；两个项目的真实环境类失败仍触发熔断。② 环境类与超时/被杀的体检失败，提交不变时按 D-153 的 infra 退避（1m、5m、15m、30m）复查，每项目每个 UTC 日最多 4 次（同 limits.infra），计数存在体检记录里，重启不重置；项目自己的测试失败不复查。③ foreman status、主窗口留言、owner 通知与问题记录里的原因只取结构化结果（超时时长、被杀、环境签名、Detail），不再从日志里猜；go: writing stat cache 警告行在环境签名匹配前删除。④ 沙箱 DefaultGoFlags 加 -buildvcs=false。"
+    enforced_by: "test:health-timeout-spares-fuse；test:health-env-retry-bounded；test:health-cause-structured；test:failure-fallback-multi-project；test:sandbox-goflags-no-vcs"
+    status: active
+    # end D-694

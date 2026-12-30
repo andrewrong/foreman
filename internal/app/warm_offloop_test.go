@@ -123,7 +123,7 @@ func TestCacheWarmedFromOwnDirStillHits(t *testing.T) {
 		t.Helper()
 		cmd := exec.Command(goBin, "build", "-x", "./...")
 		cmd.Dir = other
-		cmd.Env = []string{"PATH=" + cfg.Path, "HOME=" + t.TempDir(), "GOFLAGS=" + policy.DefaultGoFlags + " -buildvcs=false",
+		cmd.Env = []string{"PATH=" + cfg.Path, "HOME=" + t.TempDir(), "GOFLAGS=" + policy.DefaultGoFlags,
 			"GOTOOLCHAIN=local", "GOCACHE=" + gocache, "GOMODCACHE=" + filepath.Join(p.CacheDir, live, "gomod")}
 		out, err := cmd.CombinedOutput()
 		if err != nil {

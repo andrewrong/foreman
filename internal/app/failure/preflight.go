@@ -35,7 +35,10 @@ func (p Preflight) Report(ctx context.Context, rec HealthRecord) error {
 	if why == "" {
 		why = "（无命令信息）"
 	}
-	reason := rec.Detail
+	if rec.cut() {
+		why += "（" + rec.cause() + "）"
+	}
+	reason := rec.cause()
 	if rec.EnvSig != "" {
 		reason = strings.TrimSpace(reason + " " + rec.EnvSig)
 	}

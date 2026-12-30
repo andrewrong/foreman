@@ -89,7 +89,7 @@ func EnvSignature(log string) string { return envSignature(log, os.Stat) }
 // on an "operation not permitted" path asks stat whether its parent exists
 // (D-386), so the host filesystem is part of the input; tests pass a fake.
 func envSignature(log string, stat func(string) (os.FileInfo, error)) string {
-	low := strings.ToLower(log)
+	low := harmlessRE.ReplaceAllString(strings.ToLower(log), "")
 	for _, s := range envSignatures() {
 		if strings.Contains(low, s) && !(s == epermSignature && onlyProjectPaths(low, stat)) {
 			return s
@@ -103,6 +103,10 @@ func envSignature(log string, stat func(string) (os.FileInfo, error)) string {
 	}
 	return ""
 }
+
+// harmlessRE are warnings a tool prints and goes on from: never the cause of a
+// failure (D-694). Go could not write its own cache of a VCS query.
+var harmlessRE = regexp.MustCompile(`(?m)^.*go: writing stat cache: .*$`)
 
 const epermSignature = "operation not permitted"
 

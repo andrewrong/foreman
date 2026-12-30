@@ -231,6 +231,10 @@ type l0Job struct {
 	Failures *[]PkgFailure
 	// OnEnv, if set, is told of an environment-class failure (D-105 1).
 	OnEnv func(Issue)
+	// Cut, if set, is told that the command was ended rather than failing by
+	// itself: limit is l0_budget.timeout when that ran out, zero for a kill
+	// by signal (D-694).
+	Cut func(limit time.Duration)
 	// Route, if set, decides what a non-environment failure with named tests
 	// means (D-105 3); an unhandled result keeps the original flow.
 	Route func(ctx context.Context, cmd []string, fails []PkgFailure, out string) Routed
@@ -393,11 +397,13 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 				LogTail: logTail(fmt.Sprintf("command: %s\nL0 command %q timed out after %s (l0_budget.timeout): its tests failed or hung\n%s",
 					strings.Join(shown, " "), shown[0], env.L0Timeout, env.redact(log.String())))}, nil
 		case timedOut: // D-195: the launcher killed the process group when cctx ended
+			j.cut(env.L0Timeout)
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
 				Detail: fmt.Sprintf("L0 command %q timed out after %s (l0_budget.timeout)", shown[0], env.L0Timeout)}, nil
 		case err != nil:
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q: %v", shown[0], err)}, nil
 		case exit.Signaled:
+			j.cut(0)
 			return model.Event{Name: model.EventInfra, Head: head, Detail: fmt.Sprintf("L0 command %q was killed", shown[0])}, nil
 		case r.Nice && (exit.Code == 126 || exit.Code == 127) && niceCouldNotExec(own.String()):
 			// nice(1) could not exec the command (not found, not executable): the
@@ -420,6 +426,12 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		}
 	}
 	return model.Event{Name: model.EventCheckPass, Head: head}, nil
+}
+
+func (j l0Job) cut(limit time.Duration) {
+	if j.Cut != nil {
+		j.Cut(limit)
+	}
 }
 
 // niceCouldNotExec reports whether the output carries nice(1)'s own exec error
