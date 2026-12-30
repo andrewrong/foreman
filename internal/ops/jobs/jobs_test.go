@@ -7,8 +7,10 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -33,6 +35,8 @@ type rig struct {
 	every   time.Duration
 	mu      sync.Mutex // jobs log from their own goroutines
 	log     []string
+	// resultLogged, when set, is called on the job's goroutine after its result line
+	resultLogged func()
 }
 
 func newRig(t *testing.T) *rig {
@@ -81,6 +85,9 @@ func (r *rig) start() {
 		for _, result := range []string{resultOK, resultFailed, resultTimeout, resultUnstarted, resultInterrupted} {
 			if name, ok := strings.CutSuffix(s, ": "+result); ok {
 				r.results <- strings.TrimPrefix(name, "job ")
+				if r.resultLogged != nil {
+					r.resultLogged()
+				}
 			}
 		}
 	})
@@ -97,6 +104,8 @@ func (r *rig) armed(name string) {
 	r.run.mu.Lock()
 	job := r.run.jobs[name]
 	r.run.mu.Unlock()
+	ctx, cancel := hangGuard()
+	defer cancel()
 	for {
 		at, err := job.NextRun()
 		if err != nil {
@@ -105,15 +114,60 @@ func (r *rig) armed(name string) {
 		if at.After(r.clk.Now()) {
 			return
 		}
+		if ctx.Err() != nil {
+			r.t.Fatalf("job %q: next slot not armed; next run %v at %v; log %q", name, at, r.clk.Now(), r.lines())
+		}
 		runtime.Gosched()
 	}
 }
 
 // ran waits for n runs to finish and for their next slots to be armed.
 func (r *rig) ran(n int) {
+	ctx, cancel := hangGuard()
+	defer cancel()
+	var got []string
 	for range n {
-		r.armed(<-r.results)
+		select {
+		case name := <-r.results:
+			got = append(got, name)
+			r.armed(name)
+		case <-ctx.Done():
+			var names []string
+			for _, j := range r.jobs {
+				names = append(names, j.Name)
+			}
+			r.t.Fatalf("no result %d of %d from jobs %q (got %q): a firing was lost; log %q", len(got)+1, n, names, got, r.lines())
+		}
 	}
+}
+
+// hangGuard bounds a wait on the real world, so that a lost firing fails the
+// test instead of running into the job limit of CI.
+func hangGuard() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), 20*time.Second) // hang-guard
+}
+
+// bounded runs a wait that cannot be cancelled, such as on a fifo.
+func (r *rig) bounded(what string, wait func()) {
+	r.t.Helper()
+	ctx, cancel := hangGuard()
+	defer cancel()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		wait()
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		r.t.Fatalf("%s: nothing happened; log %q", what, r.lines())
+	}
+}
+
+func (r *rig) lines() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.log)
 }
 
 // pass moves the clock and waits for the n runs that starts.
@@ -164,13 +218,10 @@ func (r *rig) hold(name string) (*schema.Job, func() *bufio.Reader) {
 	p := r.fifo(name + ".alive")
 	j := r.job(name, "exec 3>"+name+".alive\necho run >>"+name+".ran\necho started >&3\nsleep 600\necho unreachable\n")
 	return j, func() *bufio.Reader {
-		f, err := os.Open(p)
+		var err error
+		rd := r.open(name, p)
+		r.bounded("job "+name+" did not say it started", func() { _, err = rd.ReadString('\n') })
 		if err != nil {
-			r.t.Fatal(err)
-		}
-		r.t.Cleanup(func() { _ = f.Close() })
-		rd := bufio.NewReader(f)
-		if _, err := rd.ReadString('\n'); err != nil {
 			r.t.Fatal(err)
 		}
 		r.armed(name)
@@ -178,10 +229,25 @@ func (r *rig) hold(name string) (*schema.Job, func() *bufio.Reader) {
 	}
 }
 
-func allDead(t *testing.T, rd *bufio.Reader) {
-	t.Helper()
-	if _, err := io.ReadAll(rd); err != nil {
-		t.Fatal(err)
+// open waits for the job's script to open its fifo.
+func (r *rig) open(job, path string) *bufio.Reader {
+	r.t.Helper()
+	var f *os.File
+	var err error
+	r.bounded("job "+job+" was not started", func() { f, err = os.Open(path) })
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	r.t.Cleanup(func() { _ = f.Close() })
+	return bufio.NewReader(f)
+}
+
+func (r *rig) allDead(job string, rd *bufio.Reader) {
+	r.t.Helper()
+	var err error
+	r.bounded("job "+job+" or its child still runs", func() { _, err = io.ReadAll(rd) })
+	if err != nil {
+		r.t.Fatal(err)
 	}
 }
 
@@ -291,6 +357,11 @@ func TestScheduledJobsNoOverlapAndNoBlocking(t *testing.T) {
 	r.pass(time.Hour, 1) // quick finishes although slow blocks
 	running()
 	r.pass(24*time.Hour, 1)
+	r.bounded("the slot of job slow was not skipped", func() {
+		for !r.logged("job slow: still running, slot skipped") {
+			runtime.Gosched()
+		}
+	})
 	if got := r.read("slow.ran"); got != "run\n" {
 		t.Errorf("the running job was started again: %q", got)
 	}
@@ -307,7 +378,7 @@ func TestScheduledJobsTimeoutKillsProcessGroup(t *testing.T) {
 	r.pass(time.Hour, 0)
 	rd := running()
 	r.clk.Advance(10 * time.Minute)
-	allDead(t, rd)
+	r.allDead("slow", rd)
 	r.ran(1)
 	n := r.notes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "slow") || !strings.Contains(n[0].Text, "超时") {
@@ -360,6 +431,27 @@ func TestScheduledJobsProgramThatCannotStart(t *testing.T) {
 	}
 }
 
+// A slot can come while the run before it still returns from its result line: it
+// must run (D-698).
+func TestScheduledJobsSlotAfterResultLineRuns(t *testing.T) {
+	r := newRig(t)
+	r.job("backup", "echo x >>ran\n")
+	release := make(chan struct{})
+	var first atomic.Bool
+	r.resultLogged = func() {
+		if first.CompareAndSwap(false, true) {
+			<-release
+		}
+	}
+	r.start()
+	t.Cleanup(func() { close(release) }) // before the rig stops the daemon
+	r.pass(time.Hour, 1)
+	r.pass(24*time.Hour, 1) // the first run has not returned
+	if got := r.read("ran"); got != "x\nx\n" {
+		t.Fatalf("ran = %q, want both days' runs", got)
+	}
+}
+
 // gocron runs the watch every hour.
 func TestScheduledJobsWatchIsScheduled(t *testing.T) {
 	r := newRig(t)
@@ -370,7 +462,7 @@ func TestScheduledJobsWatchIsScheduled(t *testing.T) {
 		t.Fatalf("next look at %v, %v", at, err)
 	}
 	r.clk.Advance(time.Hour)
-	<-r.checked
+	r.bounded("the watch did not look", func() { <-r.checked })
 }
 
 func TestScheduledJobsStaleSuccessIsNoted(t *testing.T) {
@@ -409,12 +501,7 @@ func TestScheduledJobsLeftoverChildIsKilled(t *testing.T) {
 	r.job("leaves", "exec 3>child.alive\nsleep 600 &\necho left\n")
 	r.start()
 	r.clk.Advance(time.Hour)
-	f, err := os.Open(p)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = f.Close() }()
-	allDead(t, bufio.NewReader(f))
+	r.allDead("leaves", r.open("leaves", p))
 	r.ran(1)
 	if n := r.notes(); len(n) != 0 || !strings.Contains(r.read("logs/jobs/leaves.log"), "left") {
 		t.Errorf("a script that exited 0: notes %+v, status %q", n, r.status())
@@ -428,7 +515,7 @@ func TestScheduledJobsShutdownIsNoted(t *testing.T) {
 	r.pass(time.Hour, 0)
 	rd := running()
 	r.run.Stop() // waits for the run
-	allDead(t, rd)
+	r.allDead("slow", rd)
 	n := r.notes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "被中断") {
 		t.Fatalf("notes = %+v", n)

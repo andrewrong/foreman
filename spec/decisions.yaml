@@ -1794,3 +1794,11 @@ decisions:
     enforced_by: "test:health-timeout-spares-fuse；test:health-env-retry-bounded；test:health-cause-structured；test:failure-fallback-multi-project；test:sandbox-goflags-no-vcs"
     status: active
     # end D-694
+
+  - id: D-698
+    date: 2026-12-31
+    amends: D-693
+    statement: "（任务 711；事因：两次 CI 因 TestScheduledJobsDaylightSavingChangeRunsDaily 永不结束而在 10 分钟上限被取消。修改 D-693 ② 的“singleton reschedule 模式”。）D-698：同一任务不重叠改由本包在任务函数里判断，不用 gocron 的 singleton 模式：上一次还在运行时到来的时间点跳过，并在守护进程日志记一行 job <名>: still running, slot skipped；本次结果已保存即解除占用，之后才写结果日志行。原因：gocron 在任务函数返回之后才放开 singleton 名额，结果日志已出现而函数未返回时到来的时间点会被静默丢掉（测试里推进假时钟即落在这一窗口，已确定性复现）；库的 LimitModeWait 会把跳过改成补跑，事件回调也在放开名额之前执行，都不能消除该窗口。调度仍由 gocron 决定，停止时仍等待正在运行的任务。"
+    enforced_by: "test:scheduled-jobs-slot-after-result-line-runs；test:scheduled-jobs-no-overlap-and-no-blocking"
+    status: active
+    # end D-698
