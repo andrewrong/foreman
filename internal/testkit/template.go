@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -53,31 +54,68 @@ func buildTemplate(t testing.TB, src string, build func(t testing.TB, root strin
 	WriteFile(t, src+".done", "")
 }
 
-// tallyName is the file in cache that holds one byte per recorded git start.
+// tallyName is the file in the fixtures directory with one byte per git start.
 const tallyName = "git-starts"
 
-// Tally returns a function that records one git start in cache.
-func Tally(t testing.TB, cache string) (count func()) {
+// Counted is ex, or fallback when ex is nil, with every call recorded in the
+// fixtures directory that RunCounted put in the environment variable env.
+func Counted[C, R any](t testing.TB, env string, ex, fallback func(context.Context, C) (R, error)) func(context.Context, C) (R, error) {
 	t.Helper()
-	f, err := os.OpenFile(filepath.Join(cache, tallyName), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if ex == nil {
+		ex = fallback
+	}
+	f, err := os.OpenFile(filepath.Join(os.Getenv(env), tallyName), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.Close() })
-	return func() { _, _ = f.Write([]byte{'.'}) }
+	return func(ctx context.Context, c C) (R, error) {
+		_, _ = f.Write([]byte{'.'})
+		return ex(ctx, c)
+	}
 }
 
-// OverCeiling is the exit code of a test binary whose tests ended with code:
-// a passing run that recorded more git starts than ceiling fails (D-696), so a
-// fixture that goes back to init, commit and clone per case is noticed. Raise a
-// ceiling only for new cases.
-func OverCeiling(code int, cache string, ceiling int64) int {
-	fi, err := os.Stat(filepath.Join(cache, tallyName))
+// RunCounted is for TestMain: it makes the fixtures directory (templates and
+// the git tally), names it in env, runs the tests and removes it. A passing run
+// that recorded more git starts than ceiling fails (D-696), so a fixture that
+// goes back to init, commit and clone per case is noticed. Raise a ceiling only
+// for new cases.
+func RunCounted(env string, ceiling int64, run func() int) int {
+	dir, err := os.MkdirTemp(ShortRoot(), "tpl")
+	if err != nil {
+		panic(err)
+	}
+	defer os.RemoveAll(dir)
+	os.Setenv(env, dir)
+	code := run()
+	fi, err := os.Stat(filepath.Join(dir, tallyName))
 	if code != 0 || err != nil || fi.Size() <= ceiling {
 		return code
 	}
 	fmt.Fprintf(os.Stderr, "FAIL: the tests' repositories started git %d times, ceiling %d (D-696)\n", fi.Size(), ceiling)
 	return 1
+}
+
+// SeedRemote makes root/remote.git, a bare repository whose main branch holds
+// the files in one commit "seed" made in root/work, and returns its path. run
+// is the git runner of the caller.
+func SeedRemote(t testing.TB, run func(ctx context.Context, dir string, args ...string) (string, error), root string, files map[string]string) string {
+	t.Helper()
+	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
+	Mkdir(t, work)
+	git := func(dir string, args ...string) {
+		t.Helper()
+		if _, err := run(context.Background(), dir, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("", "init", "--bare", "-b", "main", remote)
+	git(work, "init", "-b", "main")
+	WriteFiles(t, work, files)
+	git(work, "add", "-A")
+	git(work, "commit", "-m", "seed")
+	git(work, "push", remote, "HEAD:refs/heads/main")
+	return remote
 }
 
 // copyTree copies src into dst and repoints what named src.

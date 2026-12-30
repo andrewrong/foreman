@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,24 +89,60 @@ func TestTestkitTemplateCopyKeepsTheSpelling(t *testing.T) {
 	}
 }
 
-// test:testkit-git-ceiling-fails-a-passing-run (D-696): more recorded starts
-// than the ceiling turn a passing run into a failing one; a failing run keeps
-// its own code.
+// test:testkit-git-ceiling-fails-a-passing-run (D-696): RunCounted gives the run
+// a fixtures directory, counts the calls of every Counted exec (the fallback
+// when none is given) and turns a passing run over the ceiling into a failure.
 func TestTestkitGitCeilingFailsAPassingRun(t *testing.T) {
-	t.Parallel()
-	cache := t.TempDir()
-	count := Tally(t, cache)
-	for range 3 {
-		count()
+	const env = "FOREMAN_TEST_TESTKIT_FIXTURES"
+	t.Setenv(env, "") // restored after the test; RunCounted sets it
+	var ran []string
+	exec := func(name string) func(context.Context, int) (int, error) {
+		return func(_ context.Context, n int) (int, error) {
+			ran = append(ran, name)
+			return n, nil
+		}
 	}
-	Tally(t, cache)() // a second runner adds to the same tally
-	if got := OverCeiling(0, cache, 4); got != 0 {
-		t.Errorf("at the ceiling: code %d", got)
+	var dir string
+	code := 0
+	run := func() int {
+		dir = os.Getenv(env)
+		ran = nil
+		Counted(t, env, nil, exec("fallback"))(context.Background(), 1)
+		if got, err := Counted(t, env, exec("given"), exec("fallback"))(context.Background(), 7); got != 7 || err != nil {
+			t.Errorf("result %d, %v", got, err)
+		}
+		return code
 	}
-	if got := OverCeiling(0, cache, 3); got != 1 {
+	if got := RunCounted(env, 2, run); got != 0 || strings.Join(ran, " ") != "fallback given" {
+		t.Errorf("at the ceiling: code %d, ran %q", got, ran)
+	}
+	if got := RunCounted(env, 1, run); got != 1 {
 		t.Errorf("over the ceiling: code %d", got)
 	}
-	if got := OverCeiling(2, cache, 3); got != 2 {
+	code = 2
+	if got := RunCounted(env, 1, run); got != 2 {
 		t.Errorf("a failed run: code %d", got)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Errorf("fixtures directory %s left behind: %v", dir, err)
+	}
+}
+
+// SeedRemote leaves a bare remote whose main holds one commit of the files.
+func TestTestkitSeedRemote(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	run := func(_ context.Context, dir string, args ...string) (string, error) {
+		if dir == "" {
+			dir = root
+		}
+		return Git(t, dir, args...), nil
+	}
+	remote := SeedRemote(t, run, root, map[string]string{"d/a.txt": "a\n"})
+	if got := Git(t, remote, "show", "main:d/a.txt"); got != "a" {
+		t.Errorf("main holds %q", got)
+	}
+	if got := Git(t, remote, "log", "--format=%s", "main"); got != "seed" {
+		t.Errorf("history %q", got)
 	}
 }

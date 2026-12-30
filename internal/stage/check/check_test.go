@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,7 +96,7 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 func seedRunner(t testing.TB, root string, ex wsgit.ExecFunc) *wsgit.Runner {
 	t.Helper()
 	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clock.NewFake(time.Unix(1_800_000_000, 0)),
-		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}, Exec: counted(t, ex)})
+		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}, Exec: testkit.Counted(t, fixturesEnv, ex, wsgit.OSExec)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,21 +109,9 @@ func buildRepos(t testing.TB, root string, seed map[string]string) {
 	t.Helper()
 	ctx := context.Background()
 	gr := seedRunner(t, root, nil)
-	must := func(_ string, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	testkit.Mkdir(t, work)
-	must(gr.Run(ctx, "", "init", "--bare", "-b", "main", remote))
-	must(gr.Run(ctx, work, "init", "-b", "main"))
-	testkit.WriteFile(t, filepath.Join(work, "go.mod"), goMod)
-	testkit.WriteFiles(t, work, seed)
-	must(gr.Run(ctx, work, "add", "-A"))
-	must(gr.Run(ctx, work, "commit", "-m", "seed"))
-	must(gr.Run(ctx, work, "push", remote, "HEAD:refs/heads/main"))
+	files := map[string]string{"go.mod": goMod}
+	maps.Copy(files, seed)
+	remote := testkit.SeedRemote(t, gr.Run, root, files)
 	m, err := session.CloneMirror(ctx, gr, session.MirrorDir(gr.Home(), "p"), remote)
 	if err != nil {
 		t.Fatal(err)
@@ -255,31 +244,6 @@ const (
 	fixturesEnv = "FOREMAN_TEST_CHECK_FIXTURES"
 	gitCeiling  = 4900
 )
-
-// counted is ex (git itself when nil) with every start recorded.
-func counted(t testing.TB, ex wsgit.ExecFunc) wsgit.ExecFunc {
-	t.Helper()
-	if ex == nil {
-		ex = wsgit.OSExec
-	}
-	count := testkit.Tally(t, os.Getenv(fixturesEnv))
-	return func(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
-		count()
-		return ex(ctx, c)
-	}
-}
-
-// runCounted runs the tests with a fixtures directory and holds them to the
-// git ceiling.
-func runCounted(run func() int) int {
-	dir, err := os.MkdirTemp(testkit.ShortRoot(), "tpl")
-	if err != nil {
-		panic(err)
-	}
-	defer os.RemoveAll(dir)
-	os.Setenv(fixturesEnv, dir)
-	return testkit.OverCeiling(run(), dir, gitCeiling)
-}
 
 func integIdentity() wsgit.Identity {
 	return wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}

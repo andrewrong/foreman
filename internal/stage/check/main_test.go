@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // sharedCacheEnv names the environment variable that carries the directory of
@@ -27,7 +28,7 @@ func TestMain(m *testing.M) {
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		os.Exit(0)
 	}
-	os.Exit(runCounted(func() int { return runWithSharedCache(m) }))
+	os.Exit(testkit.RunCounted(fixturesEnv, gitCeiling, func() int { return runWithSharedCache(m) }))
 }
 
 func runWithSharedCache(m *testing.M) int {

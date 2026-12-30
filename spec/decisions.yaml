@@ -1796,7 +1796,7 @@ decisions:
     # end D-694
   - id: D-696
     date: 2026-12-30
-    statement: "（任务 709；事因：本机测试启动 git 过多。实测（go -overlay 记录 os/exec）：e2e 全部子包 89870 次，其中被测产品代码 79327 次，夹具最多占 12%（根包 26677 次中占 20%），按任务书只报告不改；stage/check 7459 次中夹具占 49%；stage/integrate 5251 次中夹具占 66%。）D-696：① testkit.CopyTemplate 每个测试二进制每种仓库形状只建一次（init、commit、clone），之后按目录复制，并把树里指向模板的绝对路径（远端 URL、alternates、worktree 链接、符号链接，含 macOS 解析后的写法）改写到副本；stage/check 与 stage/integrate 的 world 用它，生产代码用 integrate.Open 与 session.OpenMirror 打开副本。用例名与断言不变。② 这两个包的 TestMain 对经 world 的 git 运行器启动的进程计数（testkit.Tally 每次记一个字节，不看时间），超过上限（check 4900、integrate 2600，实测约 4050 与 2050）时整包失败；只有新增用例才可调高，夹具退回逐例建仓库会超过上限。privguard 与 testkit.Git 自己启动的 git 不计入。③ 未做：产品代码里可批量的 git 调用（每提交两次 log 与 diff-tree、每文件 cat-file 加 show、每轮重算覆盖表）另立任务。"
+    statement: "（任务 709；事因：本机测试启动 git 过多。实测（go -overlay 记录 os/exec）：e2e 全部子包 89870 次，其中被测产品代码 79327 次，夹具最多占 12%（根包 26677 次中占 20%），按任务书只报告不改；stage/check 7459 次中夹具占 49%；stage/integrate 5251 次中夹具占 66%。）D-696：① testkit.CopyTemplate 每个测试二进制每种仓库形状只建一次（init、commit、clone），之后按目录复制，并把树里指向模板的绝对路径（远端 URL、alternates、worktree 链接、符号链接，含 macOS 解析后的写法）改写到副本；stage/check 与 stage/integrate 的 world 用它，生产代码用 integrate.Open 与 session.OpenMirror 打开副本。用例名与断言不变。② 这两个包的 TestMain 对经 world 的 git 运行器启动的进程计数（testkit.Counted 每次记一个字节，不看时间），超过上限（check 4900、integrate 2600，实测约 4050 与 2050）时整包失败；只有新增用例才可调高，夹具退回逐例建仓库会超过上限。privguard 与 testkit.Git 自己启动的 git 不计入。③ 未做：产品代码里可批量的 git 调用（每提交两次 log 与 diff-tree、每文件 cat-file 加 show、每轮重算覆盖表）另立任务。"
     enforced_by: "test:testkit-template-copy-is-independent；test:testkit-template-copy-keeps-the-spelling；test:testkit-git-ceiling-fails-a-passing-run"
     status: active
     # end D-696

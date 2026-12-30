@@ -296,11 +296,11 @@ func TestIntegrateStagePushesCreatesPRAndPollsL1(t *testing.T) {
 	}
 }
 
-func TestMain(m *testing.M) { os.Exit(runCounted(m.Run)) }
+func TestMain(m *testing.M) { os.Exit(testkit.RunCounted(fixturesEnv, gitCeiling, m.Run)) }
 
 func seedRunner(t testing.TB, root string, clk clock.Clock, ex wsgit.ExecFunc) *wsgit.Runner {
 	t.Helper()
-	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clk, Exec: counted(t, ex),
+	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clk, Exec: testkit.Counted(t, fixturesEnv, ex, wsgit.OSExec),
 		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
 	if err != nil {
 		t.Fatal(err)
@@ -320,14 +320,7 @@ func buildRepos(t testing.TB, root string, files map[string]string) string {
 			t.Fatal(err)
 		}
 	}
-	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	testkit.Mkdir(t, work)
-	must(gr.Run(ctx, "", "init", "--bare", "-b", "main", remote))
-	must(gr.Run(ctx, work, "init", "-b", "main"))
-	testkit.WriteFile(t, filepath.Join(work, "a.txt"), "a\n")
-	must(gr.Run(ctx, work, "add", "-A"))
-	must(gr.Run(ctx, work, "commit", "-m", "seed"))
-	must(gr.Run(ctx, work, "push", remote, "HEAD:refs/heads/main"))
+	remote := testkit.SeedRemote(t, gr.Run, root, map[string]string{"a.txt": "a\n"})
 	m, err := session.CloneMirror(ctx, gr, session.MirrorDir(gr.Home(), "p"), remote)
 	if err != nil {
 		t.Fatal(err)
@@ -366,31 +359,6 @@ const (
 	fixturesEnv = "FOREMAN_TEST_INTEGRATE_FIXTURES"
 	gitCeiling  = 2600
 )
-
-// counted is ex (git itself when nil) with every start recorded.
-func counted(t testing.TB, ex wsgit.ExecFunc) wsgit.ExecFunc {
-	t.Helper()
-	if ex == nil {
-		ex = wsgit.OSExec
-	}
-	count := testkit.Tally(t, os.Getenv(fixturesEnv))
-	return func(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
-		count()
-		return ex(ctx, c)
-	}
-}
-
-// runCounted runs the tests with a fixtures directory and holds them to the
-// git ceiling.
-func runCounted(run func() int) int {
-	dir, err := os.MkdirTemp(testkit.ShortRoot(), "tpl")
-	if err != nil {
-		panic(err)
-	}
-	defer os.RemoveAll(dir)
-	os.Setenv(fixturesEnv, dir)
-	return testkit.OverCeiling(run(), dir, gitCeiling)
-}
 
 func integIdentity() wsgit.Identity {
 	return wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}
