@@ -131,6 +131,7 @@ type Brief struct {
 	Prereqs      []Prereq // coder only: merged `after` prerequisites, already in the branch (D-512)
 	Guidance     string   // the guidance injected into the step (inject_guidance); coder and reviewer (D-594)
 	Hint         string   // both roles: the previous Run of the step went silent and was ended (D-141 2)
+	TestTime     string   // both roles: the latest check's tests ran much slower than the project's median (D-695)
 	Handoff      *Handoff // coder only: set on the first session of a repair round (D-301)
 	// Inputs and Assumptions are the draft's real samples and unverified
 	// assumptions (D-522); both roles.

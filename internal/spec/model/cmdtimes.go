@@ -32,6 +32,7 @@ type CmdTime struct {
 	DurMS   int64  `json:"d"`
 	CPUMS   int64  `json:"c,omitempty"` // user+system of the process tree it waited for; 0: unrecorded
 	Exit    int    `json:"x"`           // -1: not started or killed by a signal
+	LimitMS int64  `json:"t,omitempty"` // l0_budget.timeout of an L0 command (D-695)
 }
 
 // The phases of a check Run's commands and their categories (D-641).

@@ -14,33 +14,49 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// holdCommand is a real command that says it is running, then blocks on a
-// fifo until the test releases it, so the injected clock can pass time
-// while it runs. It returns the release function.
-func holdCommand(t *testing.T, root, name string) (script string, release func(adv func())) {
+// held is a real command that says it is running on one fifo and then waits for
+// a line on another. The test opens both read-write before the command starts,
+// so no open(2) on either side waits for the other end.
+type held struct {
+	script      string
+	ready, gate *os.File
+}
+
+func holdCommand(t *testing.T, root, name string) held {
 	t.Helper()
-	ready, gate := filepath.Join(root, name+".ready"), filepath.Join(root, name+".gate")
-	for _, f := range []string{ready, gate} {
-		if err := syscall.Mkfifo(f, 0o600); err != nil {
+	open := func(suffix string) (string, *os.File) {
+		p := filepath.Join(root, name+suffix)
+		if err := syscall.Mkfifo(p, 0o600); err != nil {
 			t.Fatal(err)
 		}
+		f, err := os.OpenFile(p, os.O_RDWR, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p, f
 	}
-	script = "echo up > " + ready + "; read x < " + gate + "; true"
-	return script, func(adv func()) {
-		f, err := os.Open(ready)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		_, _ = bufio.NewReader(f).ReadString('\n')
-		f.Close()
-		adv()
-		g, err := os.OpenFile(gate, os.O_WRONLY, 0)
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		g.Close()
+	ready, rf := open(".ready")
+	gate, gf := open(".gate")
+	t.Cleanup(func() {
+		_, _ = gf.WriteString("go\n") // a command still waiting ends
+		_ = rf.Close()
+		_ = gf.Close()
+	})
+	return held{script: "echo up > " + ready + "; read x < " + gate + "; true", ready: rf, gate: gf}
+}
+
+// runReturned ends a wait for a command the Run never got to.
+func (h held) runReturned() { _, _ = h.ready.WriteString("returned\n") }
+
+// release waits until the command runs, lets adv pass time and ends it.
+func (h held) release(t *testing.T, adv func()) {
+	t.Helper()
+	if line, err := bufio.NewReader(h.ready).ReadString('\n'); line != "up\n" {
+		t.Fatalf("Run returned before the command %q ran (%q, %v)", h.script, line, err)
+	}
+	adv()
+	if _, err := h.gate.WriteString("go\n"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -54,18 +70,20 @@ func TestCheckRecordsCommandTimes(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	fake := clock.NewFake(time.Unix(1_800_000_000, 0))
 	w.env.Clock = fake
-	l0, release := holdCommand(t, w.root, "l0")
-	acc, releaseAcc := holdCommand(t, w.root, "acc")
+	w.env.L0Timeout = time.Hour
+	l0, acc := holdCommand(t, w.root, "l0"), holdCommand(t, w.root, "acc")
 	req := w.req()
-	req.Commands = [][]string{{"sh", "-c", l0}}
-	req.Acceptance = []AcceptanceItem{{ID: "A1", Command: acc}}
+	req.Commands = [][]string{{"sh", "-c", l0.script}}
+	req.Acceptance = []AcceptanceItem{{ID: "A1", Command: acc.script}}
 	done := make(chan model.Event, 1)
 	go func() {
 		ev, _ := Run(context.Background(), w.env, req)
+		l0.runReturned()
+		acc.runReturned()
 		done <- ev
 	}()
-	release(func() { fake.Advance(7 * time.Second) })
-	releaseAcc(func() { fake.Advance(3 * time.Second) })
+	l0.release(t, func() { fake.Advance(7 * time.Second) })
+	acc.release(t, func() { fake.Advance(3 * time.Second) })
 	if ev := <-done; ev.Name != model.EventCheckPass {
 		t.Fatalf("event %+v, want pass", ev)
 	}
@@ -81,6 +99,9 @@ func TestCheckRecordsCommandTimes(t *testing.T) {
 		}
 		if c.CPUMS <= 0 || c.Kind != "other" {
 			t.Errorf("command without CPU or category: %+v", c)
+		}
+		if want := map[string]int64{"l0": time.Hour.Milliseconds()}[c.Phase]; c.LimitMS != want { // D-695: only L0 has l0_budget.timeout
+			t.Errorf("%+v: limit %d, want %d", c, c.LimitMS, want)
 		}
 		switch c.Phase {
 		case "l0":
