@@ -26,6 +26,8 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
 - 能用主流库就不自己写（含手写系统调用、解析器、协议客户端）。需要新的直接依赖时按 D-077 自查，
   并在 spec/design/modules.yaml 的 deps 登记表加一条——这是允许的 spec 改动，不需要先停下报告
 
+- 不得擅自新增常驻或定时的后台进程（launchd、登录项、cron、守护进程、常驻监控），子代理同样适用；
+  定时的事用 foremand 自己的定时，做不到才先问，owner 明确同意后才装（owner 2026-12-30）
 - launchd 启动的脚本不得执行 foreman 二进制（路径每次发版都变，macOS 会重新索要卷访问权限，D-629）
 - 项目要 SysV IPC（内嵌 Postgres）：access.sysv_ipc + tools/srt-sysv-patch.sh 生成的 srt（D-313）
 

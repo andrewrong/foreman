@@ -121,6 +121,8 @@ type Source struct {
 	ToolVersions ToolVersionsFunc
 	// Privacy is the line of the daily privacy review (D-660); nil while off.
 	Privacy func() []string
+	// Gates is the last privacy gate run of every project (D-692).
+	Gates func() []string
 	// Caches returns one line per project with the size of its warm cache
 	// (D-385); nil when none is measured yet.
 	Caches func() []string
@@ -253,6 +255,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Privacy != nil {
 		st.Privacy = s.Privacy()
+	}
+	if s.Gates != nil {
+		st.Gates = s.Gates()
 	}
 	if s.Caches != nil {
 		st.Caches = s.Caches()

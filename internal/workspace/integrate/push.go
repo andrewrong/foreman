@@ -26,6 +26,14 @@ var (
 // the caller can tell a refusal from a failure to check.
 type PushGuard func(ctx context.Context, dir, base, head string) error
 
+type pushBranchKey struct{}
+
+// PushBranch is the branch whose push a PushGuard is inspecting.
+func PushBranch(ctx context.Context) string {
+	b, _ := ctx.Value(pushBranchKey{}).(string)
+	return b
+}
+
 // UsePushGuard sets the guard every Push runs before it sends anything.
 func (d *Dir) UsePushGuard(g PushGuard) {
 	d.mu.Lock()
@@ -133,5 +141,5 @@ func (d *Dir) runGuard(ctx context.Context, branch string) error {
 	if err != nil {
 		return fmt.Errorf("integrate: push guard range: %w", err)
 	}
-	return g(ctx, d.Path, base, head)
+	return g(context.WithValue(ctx, pushBranchKey{}, branch), d.Path, base, head)
 }

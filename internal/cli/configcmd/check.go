@@ -87,5 +87,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	for _, l := range app.AdmissionLines(context.Background(), home, eff) {
 		fmt.Fprintln(stdout, l)
 	}
+	if err := schema.HeldByTerms(home, eff); err != nil {
+		fmt.Fprintln(stderr, "foreman config check:", err)
+		return schema.ExitProjectHeld
+	}
 	return 0
 }

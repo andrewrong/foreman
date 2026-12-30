@@ -71,6 +71,7 @@ type ProjectConfig struct {
 	PRBodyCheck             []string
 	Guardrails              []model.Guardrail // H6 list of this project (D-063, D-311)
 	CoderContextFiles       []string          // coder.context_files (D-224)
+	RequireTerms            bool              // require_terms (D-692)
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -107,7 +108,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, RequireTerms: c.RequireTerms, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -133,7 +134,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC, c.R1Declared = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC, pc.R1Declared
 	c.Profile = pc.Profile
-	c.RectifyUntil = pc.RectifyUntil
+	c.RectifyUntil, c.RequireTerms = pc.RectifyUntil, pc.RequireTerms
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	c.CoderContextFiles = pc.CoderContextFiles
 	c.Guardrails = pc.Guardrails
@@ -305,7 +306,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		return nil, sched.Project{}, err
 	}
 	// Every push is scanned first (D-126 1); without a guard Push sends nothing.
-	p.Integ.UsePushGuard(schema.GuardTerms(cfg.Home, privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}.Check))
+	p.Integ.UsePushGuard(a.pushGuard(cfg))
 	if cfg.GitHubToken != "" {
 		// Only foremand pushes (C-08); the token reaches git through the
 		// environment of the push process alone.
@@ -354,7 +355,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles, AttachRoot: draft.AttachRoot(cfg.Home), Shell: cfg.HeadlessShell,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true, Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}}
 	}
-	check := stages.Check{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
+	check := stages.Check{Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
 	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)

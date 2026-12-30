@@ -83,7 +83,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 			// The mirror clones the GitHub remote; repo_path is the owner's own
 			// checkout, which foremand never touches (D-050).
 			Remote: "https://github.com/" + p.GitHubRepo + ".git", Repo: ops.Repo{Owner: owner, Name: repo},
-			RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch, TargetBranch: p.TargetBranch, Share: p.Share,
+			RequireTerms: p.RequireTerms, RepoPath: p.RepoPath, DefaultBranch: p.DefaultBranch, TargetBranch: p.TargetBranch, Share: p.Share,
 			L0: p.L0, L0FullOn: p.L0FullOn, Profile: schema.ProfileOverrides(p), PRBodyMustMatch: p.PR.BodyMustMatch, PRBodyAppend: p.PR.BodyAppend, CoderContextFiles: p.Coder.ContextFiles, PRBodyCheck: p.PR.BodyCheck, LocalBind: p.Access.LocalBind, SysvIPC: p.Access.SysvIPC, R1Declared: p.Access.R1Declared, RectifyUntil: p.Admission.RectifyUntil, L0MaxProcs: p.L0Budget.GoMaxProcs, L0Timeout: p.L0Budget.Timeout.D()})
 	}
 	if len(projects) == 0 {
@@ -99,7 +99,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 	rt := eff.Runtime
 	first := projects[0]
 	return Config{
-		Home: home, Project: first.Name, Remote: first.Remote, Repo: first.Repo,
+		Home: home, Project: first.Name, RequireTerms: first.RequireTerms, Remote: first.Remote, Repo: first.Repo,
 		RepoPath: first.RepoPath, DefaultBranch: first.DefaultBranch, TargetBranch: first.TargetBranch, Share: first.Share,
 		L0: first.L0, L0FullOn: first.L0FullOn, Profile: first.Profile, Profiles: profiles, PRBodyMustMatch: first.PRBodyMustMatch, PRBodyAppend: first.PRBodyAppend, CoderContextFiles: first.CoderContextFiles, PRBodyCheck: first.PRBodyCheck, LocalBind: first.LocalBind, SysvIPC: first.SysvIPC, R1Declared: first.R1Declared, RectifyUntil: first.RectifyUntil, L0MaxProcs: first.L0MaxProcs, L0Timeout: first.L0Timeout, Guardrails: first.Guardrails, More: projects[1:],
 		Tracked: tracked, CacheTTL: eff.CacheTTLs(), Effort: eff.Efforts(), ModelEnv: rt.Models.Env(),
@@ -236,13 +236,17 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		_ = apiLn.Close()
 		return fail(err)
 	}
-	src := server.Source{Work: app.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive, Startup: app.StartupLines, Health: app.HealthLines, Issues: app.IssueLines, Caches: app.CacheLines, Privacy: func() []string { return app.Privacy.Lines(app.Stores.Global) }, Checkouts: func() []string { return window.CheckoutLines(home) }, Resources: app.ResourceStatus,
-		Breaker: app.breaker.Reason, QuotaPause: app.breaker.PausedUntil, Resume: app.Resume, Cancel: app.Cancel, Answer: app.Answer, Asks: app.Asks, ResumeAll: app.ResumeAll, WebOp: app.WebOpHook(cfg.Clock), SyncNow: func(c context.Context, source string) server.SyncNowReply { return app.SyncNow(c, cfg.Clock, source) }, Onboard: app.OnboardCommand, Rehearse: app.OnboardRehearse, L0Try: app.L0Try, OnboardLines: app.OnboardLines,
-		ReqAdd: app.AddRequirement, ReqAfter: app.ReqAfter, ReqPriority: app.ReqPriority, Tracking: app.TrackingProjects, Keeper: app.keeperHooks(notify, home, cfg.Clock), Lifecycle: app.LifecycleHooks(cfg.Clock), Config: rl.StatusLines,
-		Prod: app.ProdHooks(cfg, func(name string) (*schema.Project, bool) {
-			p, ok := rl.Current().Projects[name]
-			return &p, ok
-		})}
+	src := app.StatusViews(cfg, home)
+	src.Resume, src.Cancel, src.Answer, src.Asks, src.ResumeAll = app.Resume, app.Cancel, app.Answer, app.Asks, app.ResumeAll
+	src.WebOp = app.WebOpHook(cfg.Clock)
+	src.SyncNow = func(c context.Context, source string) server.SyncNowReply { return app.SyncNow(c, cfg.Clock, source) }
+	src.Onboard, src.Rehearse, src.L0Try = app.OnboardCommand, app.OnboardRehearse, app.L0Try
+	src.ReqAdd, src.ReqAfter, src.ReqPriority, src.Tracking = app.AddRequirement, app.ReqAfter, app.ReqPriority, app.TrackingProjects
+	src.Keeper, src.Lifecycle, src.Config = app.keeperHooks(notify, home, cfg.Clock), app.LifecycleHooks(cfg.Clock), rl.StatusLines
+	src.Prod = app.ProdHooks(cfg, func(name string) (*schema.Project, bool) {
+		p, ok := rl.Current().Projects[name]
+		return &p, ok
+	})
 	src.Notes = app.NoteHooks(notify, cfg.Clock)
 	// D-497: the web Pipeline page links to the PR; only the URL is built here.
 	src.Repo = func(name string) string { return rl.Current().Projects[name].GitHubRepo }
@@ -298,4 +302,15 @@ func trackedRepo(githubRepo string) ops.Repo {
 func userCache() string {
 	d, _ := os.UserCacheDir()
 	return d
+}
+
+// StatusViews is what `foreman status` reads of this App, as the daemon serves
+// it; the daemon adds the commands.
+func (a *App) StatusViews(cfg Config, home string) server.Source {
+	return server.Source{Work: a.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive,
+		Startup: a.StartupLines, Health: a.HealthLines, Issues: a.IssueLines, Caches: a.CacheLines,
+		Gates:     a.GateLines,
+		Privacy:   func() []string { return a.Privacy.Lines(a.Stores.Global) },
+		Checkouts: func() []string { return window.CheckoutLines(home) }, Resources: a.ResourceStatus,
+		Breaker: a.breaker.Reason, QuotaPause: a.breaker.PausedUntil, OnboardLines: a.OnboardLines}
 }

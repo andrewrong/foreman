@@ -222,6 +222,7 @@ tests:
 - {"name":"test:blueprint-opus-cap-widened-once","covers":["D-651"]}
 - {"name":"test:blueprint-owner-drop-from-every-non-terminal","covers":["D-223"]}
 - {"name":"test:blueprint-owner-intake-takes-default-flow","covers":["D-233"]}
+- {"name":"test:blueprint-privacy-gate-runs-recorded","covers":["D-692"]}
 - {"name":"test:blueprint-queued-repair-without-session-starts-fresh","covers":["D-509"]}
 - {"name":"test:blueprint-raise-above-spent","covers":["D-283"]}
 - {"name":"test:blueprint-repair-round-two-fresh-session","covers":["D-223"]}
@@ -429,10 +430,12 @@ tests:
 - {"name":"test:config-approved-image-applied-live","covers":["D-636"]}
 - {"name":"test:config-approved-image-loads","covers":["D-636"]}
 - {"name":"test:config-approved-image-malformed","covers":["D-636"]}
+- {"name":"test:config-check-held-project-does-not-block-deploy","covers":["D-692"]}
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
 - {"name":"test:config-check-names-service-with-unusable-port","covers":["D-650"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
 - {"name":"test:config-check-reports-env-file","covers":["D-461"]}
+- {"name":"test:config-check-required-terms-list","covers":["D-692"]}
 - {"name":"test:config-check-validates-candidates","covers":["D-348","D-609"]}
 - {"name":"test:config-check-validates-check-table","covers":["D-480"]}
 - {"name":"test:config-check-warns-crew-names","covers":["D-616"]}
@@ -1357,6 +1360,10 @@ tests:
 - {"name":"test:privacy-ask-answers-bare-json","covers":["D-660"]}
 - {"name":"test:privacy-ask-command","covers":["D-660","D-661"]}
 - {"name":"test:privacy-ask-refuses-anything-else","covers":["D-660"]}
+- {"name":"test:privacy-gate-panic-fails-closed","covers":["D-692"]}
+- {"name":"test:privacy-gate-required-list-missing-refuses","covers":["D-692"]}
+- {"name":"test:privacy-gate-run-is-recorded","covers":["D-692"]}
+- {"name":"test:privacy-gate-timeout-fails-closed","covers":["D-692"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
 - {"name":"test:privacy-review-attempt-limit-is-interrupted","covers":["D-660"]}
 - {"name":"test:privacy-review-config","covers":["D-660"]}
@@ -1565,6 +1572,8 @@ tests:
 - {"name":"test:req-show-command","covers":["D-363"]}
 - {"name":"test:req-verdict-judge","covers":["D-363"]}
 - {"name":"test:req-verdict-load","covers":["D-363"]}
+- {"name":"test:require-terms-reaches-project-gate","covers":["D-692"]}
+- {"name":"test:required-terms-holds-only-its-project","covers":["D-692"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
 - {"name":"test:requirement-chain-step","covers":["D-572"]}

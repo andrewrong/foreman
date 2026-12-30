@@ -74,8 +74,14 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 func (a *App) wireOnboarding(cfg Config) {
 	a.Onboard, a.obTargets = &onboard.Onboarding{DB: a.Stores.Global, Clock: cfg.Clock}, map[string]onboard.ObTarget{}
 	a.rehearseIn = a.rehearseInputs(cfg)
+	require := map[string]bool{}
+	for _, pc := range cfg.projectConfigs() {
+		require[pc.Name] = pc.RequireTerms // D-692
+	}
 	for _, p := range a.Projects {
-		a.obTargets[p.ProjectID] = a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p, "")
+		t := a.onboardTarget(cfg, p.ProjectID, p.Repo, p.Mirror, p, "")
+		t.RequireTerms = require[p.ProjectID]
+		a.obTargets[p.ProjectID] = t
 	}
 	for _, t := range a.Tracked {
 		a.obTargets[t.Name] = a.onboardTarget(cfg, t.Name, t.Repo, t.Mirror, nil, t.Branch)

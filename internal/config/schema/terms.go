@@ -1,11 +1,15 @@
 package schema
 
 import (
-	"context"
 	"errors"
+	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+
+	"github.com/andrewrong/privguard"
 )
 
 // TermsFile is the global sensitive-terms list inside Dir (CF-13).
@@ -37,12 +41,21 @@ func RequireGlobalTerms(home string) error {
 	return nil
 }
 
-// GuardTerms runs guard only while the global list of home exists.
-func GuardTerms(home string, guard func(ctx context.Context, dir, base, head string) error) func(ctx context.Context, dir, base, head string) error {
-	return func(ctx context.Context, dir, base, head string) error {
-		if err := RequireGlobalTerms(home); err != nil {
-			return err
+// ExitProjectHeld is the exit code of `foreman config check` when the config
+// loads and some project is held: the keeper's preflights accept it, so one
+// project's fault never blocks a release or an edit (D-692).
+const ExitProjectHeld = 3
+
+// HeldByTerms names every project that declares its own list (require_terms)
+// while the list is missing, unreadable or without a word. It is not a load
+// error: only that project is held (D-692).
+func HeldByTerms(home string, e *Effective) error {
+	var errs []error
+	for _, name := range slices.Sorted(maps.Keys(e.Projects)) {
+		rel := ProjectsDir + "/" + name + ProjectTermsSuffix
+		if e.Projects[name].RequireTerms && privguard.StateOfTerms(filepath.Join(home, Dir, filepath.FromSlash(rel))) != privguard.TermsFilled {
+			errs = append(errs, fmt.Errorf("项目 %s 被挂起（其他项目照常）：%s/%s%s 设了 require_terms，但 %s 缺失、读不了或没有词", name, ProjectsDir, name, projectExt, rel))
 		}
-		return guard(ctx, dir, base, head)
 	}
+	return errors.Join(errs...)
 }

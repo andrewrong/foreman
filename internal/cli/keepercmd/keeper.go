@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"time"
@@ -266,11 +267,23 @@ func NewKeeper(home string, clk clock.Clock, stdout io.Writer, all map[string]*s
 		chk.Poll(ctx, all)
 		tn.Poll(ctx, all)
 	}
-	k.DeployFailed = owner.DeployFailed                      // D-415
-	k.CheckServices = configedit.CheckServicesBin(home, bin) // D-377
+	k.DeployFailed = owner.DeployFailed                     // D-415
+	checkServices := configedit.CheckServicesBin(home, bin) // D-377
+	k.CheckServices = func(ctx context.Context, candidate []byte) error { return allowHeld(checkServices(ctx, candidate)) }
 	if self := all[deploy.SelfName]; self != nil {
 		k.SelfBin = filepath.Join(self.Dir, "current", "bin", "foreman")
-		k.ConfigCheck = deploy.ConfigCheckBin(home) // D-307
+		check := deploy.ConfigCheckBin(home) // D-307
+		k.ConfigCheck = func(ctx context.Context, bin string) error { return allowHeld(check(ctx, bin)) }
 	}
 	return k, nil
+}
+
+// allowHeld accepts a `config check` that only found a held project: the config
+// loads, and one project's fault blocks no release or edit (D-692).
+func allowHeld(err error) error {
+	var ee *exec.ExitError
+	if errors.As(err, &ee) && ee.ExitCode() == schema.ExitProjectHeld {
+		return nil
+	}
+	return err
 }
