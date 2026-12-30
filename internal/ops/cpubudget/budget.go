@@ -9,6 +9,7 @@ package cpubudget
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,6 +29,13 @@ const Poll = 2 * time.Second
 // MaxWait is how long a request waits for the slots it asked for before it
 // settles for Config.MediumSlots.
 const MaxWait = 10 * time.Minute
+
+// A waiting request says so once, again every noticeEvery, and says when it got
+// its slots if it had waited longer than slowWait.
+const (
+	noticeEvery = 10 * time.Minute
+	slowWait    = 30 * time.Second
+)
 
 // Config holds the tunable numbers; the zero Config means DefaultConfig.
 type Config struct {
@@ -55,6 +63,7 @@ type Budget struct {
 	Load   func() float64
 	Cores  func() int
 	Config Config
+	Notice io.Writer // where a wait is announced; os.Stderr when nil
 
 	seq atomic.Uint64 // makes tickets of one process distinct
 }
@@ -128,6 +137,7 @@ func (b *Budget) Acquire(ctx context.Context, n int) (*Lease, error) {
 	if err := unix.Flock(int(ticket.Fd()), unix.LOCK_EX); err != nil {
 		return nil, err
 	}
+	var told time.Time // when the wait was last announced
 	for {
 		// A request above the most the machine can ever grant would never be
 		// satisfiable, so it gets the ceiling instead of waiting out MaxWait.
@@ -135,13 +145,23 @@ func (b *Budget) Acquire(ctx context.Context, n int) (*Lease, error) {
 		if want > cfg.MediumSlots && b.Clock.Now().Sub(start) >= cfg.MaxWait {
 			want = cfg.MediumSlots
 		}
-		if isHead(qdir, name) {
-			if files, ok := b.take(want, cfg); ok {
+		ahead, held := waiting(qdir, name), 0
+		if ahead == 0 {
+			files, busy, ok := b.take(want, cfg)
+			if ok {
+				if waited := b.Clock.Now().Sub(start); waited > slowWait {
+					b.notice("foreman cpu: 拿到 %d 个 CPU 槽，共等了 %s", want, waited.Round(time.Second))
+				}
 				return &Lease{files: files}, nil
 			}
+			held = busy
 		}
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+		if now := b.Clock.Now(); told.IsZero() || now.Sub(told) >= noticeEvery {
+			b.announce(want, ahead, held, now.Sub(start), told.IsZero(), cfg)
+			told = now
 		}
 		select {
 		case <-ctx.Done():
@@ -151,12 +171,37 @@ func (b *Budget) Acquire(ctx context.Context, n int) (*Lease, error) {
 	}
 }
 
-// isHead reports whether no live ticket is ahead of name; tickets whose owner
-// died (their lock is free) are removed on the way.
-func isHead(qdir, name string) bool {
+// announce says what a waiting request is waiting for.
+func (b *Budget) announce(want, ahead, held int, waited time.Duration, first bool, cfg Config) {
+	why := fmt.Sprintf("本机已占用 %d 个槽或外部负载过高", held)
+	if ahead > 0 {
+		why = fmt.Sprintf("前面还有 %d 个请求", ahead)
+	}
+	if !first {
+		b.notice("foreman cpu: 仍在等待 CPU 槽：需要 %d 个，%s，已等 %s", want, why, waited.Round(time.Second))
+		return
+	}
+	settle := ""
+	if want > cfg.MediumSlots {
+		settle = fmt.Sprintf("；等满 %d 分钟后降为 %d 个", int(cfg.MaxWait/time.Minute), cfg.MediumSlots)
+	}
+	b.notice("foreman cpu: 等待 CPU 槽：需要 %d 个，%s%s", want, why, settle)
+}
+
+func (b *Budget) notice(format string, args ...any) {
+	w := b.Notice
+	if w == nil {
+		w = os.Stderr
+	}
+	fmt.Fprintf(w, format+"\n", args...)
+}
+
+// waiting counts the live tickets ahead of name (0: name is at the head);
+// tickets whose owner died (their lock is free) are removed on the way.
+func waiting(qdir, name string) (ahead int) {
 	ents, err := os.ReadDir(qdir)
 	if err != nil {
-		return true
+		return 0
 	}
 	var names []string
 	for _, e := range ents {
@@ -178,20 +223,20 @@ func isHead(qdir, name string) bool {
 			continue
 		}
 		f.Close()
-		return false
+		ahead++
 	}
-	return true
+	return ahead
 }
 
-// take tries once to lock want slot files within the current budget.
-func (b *Budget) take(want int, cfg Config) ([]*os.File, bool) {
+// take tries once to lock want slot files within the current budget; held is
+// the number of slots others hold.
+func (b *Budget) take(want int, cfg Config) (files []*os.File, held int, ok bool) {
 	cores := b.cores()
 	nfiles := max(cores, cfg.Floor, want)
 	if err := os.MkdirAll(b.Dir, 0o700); err != nil {
-		return nil, false
+		return nil, 0, false
 	}
 	var free []*os.File
-	held := 0
 	for i := 0; i < nfiles; i++ {
 		f, err := os.OpenFile(filepath.Join(b.Dir, fmt.Sprintf("slot-%d", i)), os.O_CREATE|os.O_RDWR, 0o600)
 		if err != nil {
@@ -210,10 +255,10 @@ func (b *Budget) take(want int, cfg Config) ([]*os.File, bool) {
 		for _, f := range free {
 			f.Close()
 		}
-		return nil, false
+		return nil, held, false
 	}
 	for _, f := range free[want:] {
 		f.Close()
 	}
-	return free[:want], true
+	return free[:want], held, true
 }
