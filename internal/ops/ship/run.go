@@ -231,35 +231,48 @@ func interrupted(ctx context.Context, pushed bool) (int, bool) {
 }
 
 // awaitVerdicts waits for CI while the slow gate runs beside it. A bad CI
-// verdict does not cancel the slow gate: both verdicts are collected and every
-// failure is reported at once (D-330). CI failure outranks a gate failure.
+// verdict does not cancel the slow gate: both verdicts are collected (D-330),
+// each reason printed once, as soon as it is known. CI failure outranks a gate
+// failure.
 func (s *Ship) awaitVerdicts(ctx context.Context, rec *Record, in GateInput, tested string, pushedAt time.Time) int {
 	var wg sync.WaitGroup
+	var mu sync.Mutex // orders the two reports
 	var ciErr, slowErr error
+	slowDone := false
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		ciErr = s.waitCI(ctx, tested, pushedAt, rec)
-		if ciErr != nil && ctx.Err() == nil {
-			s.say("CI failed: %v; waiting for the slow gate to finish", ciErr)
+		err := s.waitCI(ctx, tested, pushedAt, rec)
+		mu.Lock()
+		defer mu.Unlock()
+		ciErr = err
+		if err == nil || ctx.Err() != nil {
+			return
+		}
+		if slowDone {
+			s.say("CI failed: %v", err)
+		} else {
+			s.say("CI failed: %v; waiting for the slow gate to finish", err)
 		}
 	}()
 	go func() {
 		defer wg.Done()
-		slowErr = s.Gates.Slow(ctx, in)
+		err := s.Gates.Slow(ctx, in)
+		mu.Lock()
+		defer mu.Unlock()
+		slowErr, slowDone = err, true
+		if err != nil && ctx.Err() == nil {
+			s.say("slow gate failed: %v", err)
+		}
 	}()
 	wg.Wait()
 	if c, ok := interrupted(ctx, false); ok {
 		return c
 	}
 	if ciErr != nil {
-		if slowErr != nil {
-			s.say("slow gate also failed: %v", slowErr)
-		}
 		return ExitCI
 	}
 	if slowErr != nil {
-		s.say("slow gate failed: %v", slowErr)
 		return ExitGate
 	}
 	return ExitOK

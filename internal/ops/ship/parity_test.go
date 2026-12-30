@@ -1,9 +1,12 @@
 package ship
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -74,8 +77,8 @@ func ciFailRig(t *testing.T) *rig {
 }
 
 // test:ship-ci-fail-waits-for-slow-gate (D-330): a failed CI does not cancel the
-// slow gates; the run waits for them and reports the CI failure and the slow
-// failure together, exit 20.
+// slow gates; the run waits for them and reports both the CI failure and the
+// slow failure, exit 20.
 func TestShipCiFailWaitsForSlowGate(t *testing.T) {
 	r := ciFailRig(t)
 	r.gates.slowErr = errString("new unreachable funcs: pkg.Foo")
@@ -86,7 +89,7 @@ func TestShipCiFailWaitsForSlowGate(t *testing.T) {
 		t.Errorf("slow gate was cut short: done=%v ctxErr=%v", r.gates.slowDone, r.gates.slowCtxErr)
 	}
 	out := r.out.String()
-	for _, want := range []string{"--- FAIL: TestBoom", "CI failed: CI run 107 concluded failure", "slow gate also failed: new unreachable funcs: pkg.Foo"} {
+	for _, want := range []string{"--- FAIL: TestBoom", "CI failed: CI run 107 concluded failure", "slow gate failed: new unreachable funcs: pkg.Foo"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
@@ -106,7 +109,7 @@ func TestShipCiFailSlowPasses(t *testing.T) {
 	if !r.gates.slowDone || r.gates.slowCtxErr != nil {
 		t.Errorf("slow gate was cut short: done=%v ctxErr=%v", r.gates.slowDone, r.gates.slowCtxErr)
 	}
-	if strings.Contains(r.out.String(), "slow gate also failed") {
+	if strings.Contains(r.out.String(), "slow gate failed") {
 		t.Errorf("a passing slow gate reported as failed:\n%s", r.out)
 	}
 }
@@ -123,7 +126,7 @@ func TestShipCiTimeoutReportsSlowGate(t *testing.T) {
 		t.Fatalf("exit %d, want 20:\n%s", code, r.out)
 	}
 	out := r.out.String()
-	if !strings.Contains(out, "CI failed: "+errCITimeout.Error()) || !strings.Contains(out, "slow gate also failed: relevant tests failed") || r.gates.slowCtxErr != nil {
+	if !strings.Contains(out, "CI failed: "+errCITimeout.Error()) || !strings.Contains(out, "slow gate failed: relevant tests failed") || r.gates.slowCtxErr != nil {
 		t.Errorf("ctxErr=%v output:\n%s", r.gates.slowCtxErr, out)
 	}
 }
@@ -226,5 +229,54 @@ func TestShipCleanupPaths(t *testing.T) {
 	out, code := sweepOut(func(r *rig) { r.CleanupCmd = []string{sweepScript(t, "3")}; r.NoDeploy = true })
 	if code != 0 || !strings.Contains(out, "worktree sweep failed") {
 		t.Errorf("failing sweep: exit %d:\n%s", code, out)
+	}
+}
+
+// printed is the run's output that closes seen once it holds mark.
+type printed struct {
+	w    io.Writer
+	mark string
+	seen chan struct{}
+	once sync.Once
+}
+
+func (p *printed) Write(b []byte) (int, error) {
+	if bytes.Contains(b, []byte(p.mark)) {
+		p.once.Do(func() { close(p.seen) })
+	}
+	return p.w.Write(b)
+}
+
+// D-330: the slow gate's reason is printed as soon as the gate fails, while CI
+// is still running (CI here does not answer until it was), exactly once, and the
+// run still waits for CI and returns its usual code.
+func TestShipSlowGateReasonPrintedAtOnce(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		ci   func(r *rig) [][]Run
+		code int
+	}{
+		{"ci passes", func(r *rig) [][]Run { return [][]Run{{r.pass(7, 1)}} }, 11},
+		{"ci fails", func(r *rig) [][]Run { return [][]Run{{r.fail(7, 1)}, {r.fail(7, 2)}} }, 20},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r := newRig(t)
+			r.shipOne(t)
+			out := &printed{w: r.out, mark: "slow gate failed: advisor BLOCK: x.go drops the error", seen: make(chan struct{})}
+			r.Out = SyncWriter(out)
+			r.ci.script = c.ci(r)
+			r.ci.onPoll = func(int) { <-out.seen }
+			r.gates.slowErr = errString("advisor BLOCK: x.go drops the error")
+			t.Cleanup(drive(r.clk, 20*time.Second))
+			if code := r.run(t, "task/s"); code != c.code {
+				t.Fatalf("exit %d, want %d:\n%s", code, c.code, r.out)
+			}
+			if n := strings.Count(r.out.String(), "x.go drops the error"); n != 1 {
+				t.Errorf("reason printed %d times:\n%s", n, r.out)
+			}
+			if strings.Contains(r.out.String(), "waiting for the slow gate") {
+				t.Errorf("waits for a slow gate that already ended:\n%s", r.out)
+			}
+		})
 	}
 }
