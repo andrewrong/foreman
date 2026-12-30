@@ -239,6 +239,7 @@ tests:
 - {"name":"test:blueprint-reviewer-foreman-defect-hands-off","covers":["D-534"]}
 - {"name":"test:blueprint-reviewer-foreman-defect-row","covers":["D-534"]}
 - {"name":"test:blueprint-reviewer-retry-checks-cost","covers":["D-228"]}
+- {"name":"test:blueprint-runs-carry-skills","covers":["D-695"]}
 - {"name":"test:blueprint-same-infra-error-hands-off-early","covers":["D-368"]}
 - {"name":"test:blueprint-second-cost-breach-holds-and-asks","covers":["D-299"]}
 - {"name":"test:blueprint-session-survives-restart","covers":["D-680"]}
@@ -1874,6 +1875,7 @@ tests:
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
 - {"name":"test:slow-test-command-noted-once","covers":["D-695"]}
+- {"name":"test:slow-test-notice-reaches-context","covers":["D-695"]}
 - {"name":"test:slow-test-run-is-told","covers":["D-695"]}
 - {"name":"test:source-fetch-authenticates-clone-and-fetch","covers":["D-332"]}
 - {"name":"test:source-fetch-leaks-no-token","covers":["D-332"]}
@@ -2017,7 +2019,6 @@ tests:
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
-- {"name":"test:test-cost-rule-reaches-sessions","covers":["D-695"]}
 - {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-629"]}
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}

@@ -1798,6 +1798,6 @@ decisions:
   - id: D-695
     date: 2026-12-30
     statement: "（任务 708；owner 要求：受管项目的测试浪费要靠机制预防。事因：privguard 一个测试包每次运行启动 git 约 9000 次、重复构建自己约 60 次，直到超过 2 分钟 L0 时限、派发停了才发现。补充 D-541、D-195，只在文本里引用，F8。）D-695：① coder 与 reviewer 提示词写明：测逻辑的用例在进程内调函数，不逐例起程序或建仓库；每个包最多构建一次二进制；共享一个准备好的夹具；真实端到端少量。评审对 diff 里明显的违反给 minor finding，代码里看得出时给出每次测试运行的进程启动次数。② 需求最近一次带测试耗时的 check 的 L0 测试命令总耗时，达到同项目其他需求最近至多 20 次通过的 check 的中位数的 2 倍且多出至少 30 秒（样本至少 5 次），在 coder 与 reviewer 的 context.md 的 Test time 一节给出两个时间。只提示，不让任何 check 失败。③ 同一项目连续 3 次带测试命令的 check，每次最慢的测试命令都超过当时的 l0_budget.timeout 的一半（时限随命令耗时记入 runs.cmd_times），留一条主窗口留言（from 为 test-time:<项目>）；已有未处理的，或 7 天内留过，不再留。④ 阈值取比值加最小绝对差、中位数、连续多次，是因为本机负载使单次耗时不稳；不设配置键。"
-    enforced_by: "test:test-cost-rule-reaches-sessions；test:slow-test-run-is-told；test:slow-test-command-noted-once；test:check-records-command-times"
+    enforced_by: "test:blueprint-runs-carry-skills；test:slow-test-notice-reaches-context；test:slow-test-run-is-told；test:slow-test-command-noted-once；test:check-records-command-times"
     status: active
     # end D-695
