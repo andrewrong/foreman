@@ -161,17 +161,6 @@ func markAliases(byTool map[string]*ToolUse) {
 
 type cmdTool struct{ tool, via string }
 
-// shellBuiltins are first words that need no program of the project's own.
-func shellBuiltins() map[string]bool {
-	out := map[string]bool{}
-	for _, w := range strings.Fields(". : [ [[ alias bg break cd command continue declare echo eval exec exit export false fg " +
-		"getopts hash jobs kill let local printf pwd read readonly return set shift source test times trap true type " +
-		"typeset ulimit umask unalias unset wait do done fi for if then while bash sh mise env tee") {
-		out[w] = true
-	}
-	return out
-}
-
 var (
 	assignmentRE  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
 	placeholderRE = regexp.MustCompile(`^\{[a-z_]+\}$`) // {pm}, {root}, {files} of a profile command
@@ -204,7 +193,7 @@ func commandTools(argv []string) []cmdTool {
 	case "env":
 		return via(head+" exec", commandTools(afterEnvOptions(argv[1:])))
 	}
-	if head == "" || strings.HasPrefix(head, "-") || strings.Contains(head, "/") || placeholderRE.MatchString(head) || shellBuiltins()[head] {
+	if head == "" || strings.HasPrefix(head, "-") || strings.Contains(head, "/") || placeholderRE.MatchString(head) || model.IsShellBuiltin(head) || head == "tee" {
 		return nil
 	}
 	return []cmdTool{{head, head}}

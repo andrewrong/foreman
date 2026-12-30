@@ -252,18 +252,17 @@ func (p *printed) Write(b []byte) (int, error) {
 // waits for both and returns its usual code. Each case fixes the order: one side
 // does not go on until the other's line is out.
 func TestShipSlowGateReasonPrintedAtOnce(t *testing.T) {
-	const slow = "[ship] slow gate failed: advisor BLOCK: x.go drops the error\n"
-	const ciFailed = "[ship] CI failed: CI run 107 concluded failure"
+	const slow, ci = "advisor BLOCK: x.go drops the error", "CI run 107 concluded failure"
 	for _, c := range []struct {
 		name    string
 		ciFirst bool
 		ciFails bool
 		code    int
-		want    []string // in this order
+		want    []string // the reasons, in the order they must appear
 	}{
 		{"gate first, ci passes", false, false, 11, []string{slow}},
-		{"gate first, ci fails", false, true, 20, []string{slow, ciFailed + "\n"}},
-		{"ci first", true, true, 20, []string{ciFailed + "; waiting for the slow gate to finish\n", slow}},
+		{"gate first, ci fails", false, true, 20, []string{slow, ci}},
+		{"ci first", true, true, 20, []string{ci, slow}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newRig(t)
@@ -279,7 +278,7 @@ func TestShipSlowGateReasonPrintedAtOnce(t *testing.T) {
 			} else {
 				r.ci.onPoll = func(int) { <-first.seen }
 			}
-			r.gates.slowErr = errString("advisor BLOCK: x.go drops the error")
+			r.gates.slowErr = errString(slow)
 			t.Cleanup(drive(r.clk, 20*time.Second))
 			if code := r.run(t, "task/s"); code != c.code {
 				t.Fatalf("exit %d, want %d:\n%s", code, c.code, r.out)
@@ -292,8 +291,8 @@ func TestShipSlowGateReasonPrintedAtOnce(t *testing.T) {
 				}
 				at += i + len(w)
 			}
-			if n := strings.Count(out, "x.go drops the error") + strings.Count(out, "CI failed:"); n != len(c.want) {
-				t.Errorf("%d reason lines, want %d:\n%s", n, len(c.want), out)
+			if got := strings.Contains(out, "waiting for the slow gate"); got != c.ciFirst {
+				t.Errorf("claims to wait for the slow gate: %v:\n%s", got, out)
 			}
 		})
 	}

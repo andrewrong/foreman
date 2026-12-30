@@ -38,11 +38,12 @@ func (g GitVersions) Check(ctx context.Context, daemonBin, sandboxPath string) [
 func (g GitVersions) check(ctx context.Context, name, bin, effect string) recover.Check {
 	version, ok, err := wsgit.Version(ctx, bin)
 	c := recover.Check{Name: name, OK: ok, Detail: bin + " " + version}
+	need := "需要 >= " + wsgit.MinVersion + "（diff 用到 --attr-source）"
 	switch {
 	case err != nil:
-		c.Detail = fmt.Sprintf("读不出 git 版本（需要 >= %s，diff 用到 --attr-source），%s：%v", wsgit.MinVersion, effect, err)
+		c.Detail = fmt.Sprintf("读不出 git 版本（%s），%s：%v", need, effect, err)
 	case !ok:
-		c.Detail = fmt.Sprintf("git 版本太旧：%s 是 %s，需要 >= %s（diff 用到 --attr-source），%s；请升级 git 后重启 foremand", bin, version, wsgit.MinVersion, effect)
+		c.Detail = fmt.Sprintf("git 版本太旧：%s 是 %s，%s，%s；请升级 git 后重启 foremand", bin, version, need, effect)
 	}
 	if c.OK {
 		return c

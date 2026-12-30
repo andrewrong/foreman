@@ -3,8 +3,9 @@ package git
 import (
 	"context"
 	"fmt"
-	"strconv"
 	"strings"
+
+	"golang.org/x/mod/semver"
 )
 
 // MinVersion is the oldest git that has --attr-source (SeeAll, D-701).
@@ -25,14 +26,11 @@ func Version(ctx context.Context, bin string) (version string, ok bool, err erro
 	if res.ExitCode != 0 || len(f) < 3 {
 		return "", false, fmt.Errorf("git: %s --version: exit %d: %q", bin, res.ExitCode, res.Stdout)
 	}
-	nums := strings.Split(f[2], ".")
-	if len(nums) < 2 {
+	// Major.minor alone: distributions add parts semver rejects (2.41.0.windows.1).
+	nums := strings.SplitN(f[2]+"..", ".", 3)
+	v := "v" + nums[0] + "." + nums[1]
+	if !semver.IsValid(v) {
 		return "", false, fmt.Errorf("git: %s: version %q", bin, f[2])
 	}
-	major, err1 := strconv.Atoi(nums[0])
-	minor, err2 := strconv.Atoi(nums[1])
-	if err1 != nil || err2 != nil {
-		return "", false, fmt.Errorf("git: %s: version %q", bin, f[2])
-	}
-	return f[2], major > 2 || major == 2 && minor >= 41, nil
+	return f[2], semver.Compare(v, "v"+MinVersion) >= 0, nil
 }

@@ -7,10 +7,12 @@ import (
 	"mvdan.cc/sh/v3/syntax"
 )
 
-// shellBuiltins are first words that never need a program on the PATH (D-309).
-func isShellBuiltin(w string) bool {
+// IsShellBuiltin reports first words that never need a program on the PATH (D-309).
+func IsShellBuiltin(w string) bool {
 	switch w {
 	case "cd", "test", "[", "[[", "true", "false", ":", "export", "echo", "set", "unset", "exit", "read",
+		"alias", "bg", "break", "continue", "declare", "fg", "getopts", "hash", "jobs", "kill", "let", "local",
+		"readonly", "return", "times", "typeset", "ulimit", "unalias",
 		"source", ".", "printf", "pwd", "eval", "exec", "type", "command", "wait", "umask", "shift", "trap":
 		return true
 	}
@@ -30,7 +32,8 @@ func AcceptancePrograms(cmd string) []string {
 // a pure assignment has no command name but its substitutions are walked. Words
 // that are not plain literals ($tool, names built from expansions), shell
 // builtins and words that are paths (./run.sh, /usr/bin/x), whose lookup is not
-// the PATH's, are skipped, as are calls of functions the line defines. Each program appears once, in order of first use. The
+// the PATH's, are skipped, as are calls of functions the line defines. Each
+// program appears once, in order of first use. The
 // error is the parser's reason when the line is not valid shell.
 func ParseAcceptancePrograms(cmd string) ([]string, error) {
 	calls, err := ShellCalls(cmd, "acceptance")
@@ -41,7 +44,7 @@ func ParseAcceptancePrograms(cmd string) ([]string, error) {
 	seen := map[string]bool{}
 	for _, argv := range calls {
 		p := argv[0]
-		if p == "" || isShellBuiltin(p) || strings.Contains(p, "/") || seen[p] {
+		if p == "" || IsShellBuiltin(p) || strings.Contains(p, "/") || seen[p] {
 			continue
 		}
 		seen[p] = true

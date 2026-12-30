@@ -249,11 +249,11 @@ func (s *Ship) awaitVerdicts(ctx context.Context, rec *Record, in GateInput, tes
 		if err == nil || ctx.Err() != nil {
 			return
 		}
-		if slowDone {
-			s.say("CI failed: %v", err)
-		} else {
-			s.say("CI failed: %v; waiting for the slow gate to finish", err)
+		wait := ""
+		if !slowDone {
+			wait = "; waiting for the slow gate to finish"
 		}
+		s.say("CI failed: %v%s", err, wait)
 	}()
 	go func() {
 		defer wg.Done()

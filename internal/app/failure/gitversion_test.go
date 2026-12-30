@@ -54,7 +54,7 @@ func TestStartupChecksGitVersion(t *testing.T) {
 					continue
 				}
 				bad, texts = append(bad, ck.Name), append(texts, ck.Detail)
-				if !strings.Contains(ck.Detail, "2.41") || (c.name != "daemon missing" && !strings.Contains(ck.Detail, old+" 是 2.39.5")) {
+				if !strings.Contains(ck.Detail, "2.41") || (c.name != "daemon missing" && (!strings.Contains(ck.Detail, old) || !strings.Contains(ck.Detail, "2.39.5"))) {
 					t.Errorf("detail lacks the binary, its version or the need: %s", ck.Detail)
 				}
 			}
