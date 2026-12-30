@@ -28,6 +28,7 @@ type rig struct {
 	jobs   []schema.Job
 	ctx    context.Context
 	wg     sync.WaitGroup
+	mu     sync.Mutex // jobs log from their own goroutines
 	log    []string
 }
 
@@ -53,7 +54,11 @@ func (r *rig) job(name, script string) *schema.Job {
 }
 
 func (r *rig) tick() {
-	r.run.Tick(r.ctx, r.jobs, r.dir, r.stores.Global, r.stores.Work, r.clk, &r.wg, func(s string) { r.log = append(r.log, s) })
+	r.run.Tick(r.ctx, r.jobs, r.dir, r.stores.Global, r.stores.Work, r.clk, &r.wg, func(s string) {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.log = append(r.log, s)
+	})
 }
 
 // pass moves the clock, ticks and waits for what that started.
