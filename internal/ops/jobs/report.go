@@ -14,8 +14,10 @@ import (
 
 // tell leaves the owner a note from the job unless one of its notes is still
 // open. It reports whether the owner now has one.
-func (e env) tell(ctx context.Context, j schema.Job, text string) bool {
-	s := note.Store{DB: e.work, Clock: e.clk}
+func (r *Runner) tell(ctx context.Context, j schema.Job, text string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	s := note.Store{DB: r.env.work, Clock: r.env.clk}
 	from := "job:" + j.Name
 	open, err := s.Open(ctx)
 	if err == nil {
@@ -25,7 +27,7 @@ func (e env) tell(ctx context.Context, j schema.Job, text string) bool {
 		_, err = s.Add(ctx, from, text)
 	}
 	if err != nil {
-		e.log("job " + j.Name + ": note not written: " + err.Error())
+		r.env.log("job " + j.Name + ": note not written: " + err.Error())
 	}
 	return err == nil
 }
@@ -68,10 +70,10 @@ func failureText(j schema.Job, st state, o outcome) string {
 	return text
 }
 
-func staleText(j schema.Job, st state, busy bool) string {
+func staleText(j schema.Job, st state) string {
 	loc := st.Since.Location()
 	now := "没有在运行"
-	if busy {
+	if st.Running {
 		now = "仍在运行（开始于 " + stamp(st.Start, loc) + "）"
 	}
 	return fmt.Sprintf("定时任务 %s 超过两个周期没有成功。上次成功：%s，当前%s。", j.Name, stamp(st.Success, loc), now)
@@ -80,11 +82,12 @@ func staleText(j schema.Job, st state, busy bool) string {
 // Lines is each job's last run, result and next time, for "foreman status".
 func (r *Runner) Lines(meta *sqlite.DB) []string {
 	r.mu.Lock()
-	defer r.mu.Unlock()
+	cfg := r.cfg
+	r.mu.Unlock()
 	var out []string
-	for _, j := range r.cfg {
-		now := r.clk.Now()
-		loc := now.Location()
+	for _, j := range cfg {
+		_, next := r.next(j.Name)
+		loc := r.env.clk.Now().Location()
 		var st state
 		if err := meta.LoadMeta(context.Background(), metaPrefix+j.Name, &st); err != nil {
 			out = append(out, j.Name+"：记录读取失败")
@@ -92,12 +95,11 @@ func (r *Runner) Lines(meta *sqlite.DB) []string {
 		}
 		last := "尚未运行"
 		switch {
-		case r.busy[j.Name]:
+		case st.Running:
 			last = "运行中（开始于 " + stamp(st.Start, loc) + "）"
 		case st.Result != "":
 			last = "上次 " + stamp(st.Start, loc) + " " + verdict(st)
 		}
-		next := lastSlot(j, now).AddDate(0, 0, period(j))
 		out = append(out, fmt.Sprintf("%s：%s；下次 %s", j.Name, last, stamp(next, loc)))
 	}
 	return out

@@ -3,12 +3,14 @@ package jobs
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 )
 
@@ -77,24 +79,46 @@ type outcome struct {
 
 // execute runs the job until it ends or run is over. daemon is the context that
 // ends with the daemon.
+//
+// The output pipe is ours, not exec's: a child that a group kill missed, because
+// the script was just forking it, holds the pipe open. Waiting for the script
+// and then killing the group again ends such a child at once.
 func execute(daemon, run context.Context, j schema.Job) outcome {
-	var out tail
 	cmd := exec.CommandContext(run, j.Program, j.Args...)
 	OwnGroup(cmd)
 	cmd.Env, cmd.Dir = environment(j.Env), os.Getenv("HOME")
-	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := cmd.Start(); err != nil {
+	read, write, err := os.Pipe()
+	if err != nil {
+		return outcome{result: resultUnstarted, problem: err.Error()}
+	}
+	defer func() { _ = read.Close() }()
+	cmd.Stdout, cmd.Stderr = write, write
+	err = cmd.Start()
+	_ = write.Close()
+	if err != nil {
 		if daemon.Err() != nil {
 			return outcome{result: resultInterrupted}
 		}
 		return outcome{result: resultUnstarted, problem: err.Error()}
 	}
-	err := cmd.Wait()
+	var out tail
+	copied := make(chan struct{})
+	go func() {
+		defer close(copied)
+		_, _ = io.Copy(&out, read)
+	}()
+	err = cmd.Wait()
 	// Nothing the job started outlives it.
 	_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	select {
+	case <-copied:
+	case <-clock.Real().After(cmd.WaitDelay): // a process that left the group
+		_ = read.Close()
+		<-copied
+	}
 	o := outcome{result: resultOK, output: out.bytes(), code: cmd.ProcessState.ExitCode()}
 	switch {
-	case err == nil || errors.Is(err, exec.ErrWaitDelay) && cmd.ProcessState.Success():
+	case err == nil:
 	case daemon.Err() != nil:
 		o.result = resultInterrupted
 	case errors.Is(context.Cause(run), context.DeadlineExceeded):

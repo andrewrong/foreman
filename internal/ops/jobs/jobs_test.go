@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -20,27 +21,39 @@ import (
 )
 
 type rig struct {
-	t      *testing.T
-	dir    string
-	clk    *clock.Fake
-	stores *sqlite.Stores
-	run    *Runner
-	jobs   []schema.Job
-	ctx    context.Context
-	wg     sync.WaitGroup
-	mu     sync.Mutex // jobs log from their own goroutines
-	log    []string
+	t       *testing.T
+	dir     string
+	clk     *clock.Fake
+	stores  *sqlite.Stores
+	run     *Runner
+	jobs    []schema.Job
+	ctx     context.Context
+	results chan string // one per finished run
+	checked chan struct{}
+	every   time.Duration
+	mu      sync.Mutex // jobs log from their own goroutines
+	log     []string
 }
 
 func newRig(t *testing.T) *rig {
+	return newRigAt(t, time.Date(2026, 12, 27, 10, 0, 0, 0, time.Local)) // a Sunday
+}
+
+func newRigAt(t *testing.T, start time.Time) *rig {
 	t.Helper()
-	start := time.Date(2026, 12, 27, 10, 0, 0, 0, time.Local) // a Sunday
-	r := &rig{t: t, dir: t.TempDir(), clk: clock.NewFake(start), run: &Runner{}, ctx: context.Background()}
-	s, err := sqlite.Open(r.ctx, filepath.Join(t.TempDir(), "db"), r.clk)
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &rig{t: t, dir: t.TempDir(), clk: clock.NewFake(start), ctx: ctx, results: make(chan string, 100), checked: make(chan struct{}, 1000)}
+	s, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), r.clk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { r.wg.Wait(); _ = s.Close() })
+	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { // runs first: nothing is left running
+		cancel()
+		if r.run != nil {
+			r.run.Stop()
+		}
+	})
 	r.stores = s
 	return r
 }
@@ -53,22 +66,67 @@ func (r *rig) job(name, script string) *schema.Job {
 	return &r.jobs[len(r.jobs)-1]
 }
 
-func (r *rig) tick() {
-	r.run.Tick(r.ctx, r.jobs, r.dir, r.stores.Global, r.stores.Work, r.clk, &r.wg, func(s string) {
+// start is a daemon starting: a new Runner over the same state.
+func (r *rig) start() {
+	r.run = &Runner{every: r.every, checked: func() {
+		select {
+		case r.checked <- struct{}{}:
+		default: // only one test counts the looks
+		}
+	}}
+	r.run.Start(r.ctx, r.jobs, r.dir, r.stores.Global, r.stores.Work, r.clk, func(s string) {
 		r.mu.Lock()
-		defer r.mu.Unlock()
 		r.log = append(r.log, s)
+		r.mu.Unlock()
+		for _, result := range []string{resultOK, resultFailed, resultTimeout, resultUnstarted, resultInterrupted} {
+			if name, ok := strings.CutSuffix(s, ": "+result); ok {
+				r.results <- strings.TrimPrefix(name, "job ")
+			}
+		}
 	})
 }
 
-// pass moves the clock, ticks and waits for what that started.
-func (r *rig) pass(d time.Duration) {
-	r.clk.Advance(d)
-	r.tick()
-	r.wg.Wait()
+func (r *rig) restart() {
+	r.run.Stop()
+	r.start()
 }
 
-func (r *rig) restart() { r.run = &Runner{} }
+// armed waits until gocron has a timer for the job's next slot, so that moving
+// the clock reaches it. A run re-arms on gocron's own goroutine.
+func (r *rig) armed(name string) {
+	r.run.mu.Lock()
+	job := r.run.jobs[name]
+	r.run.mu.Unlock()
+	for {
+		at, err := job.NextRun()
+		if err != nil {
+			r.t.Fatal(err)
+		}
+		if at.After(r.clk.Now()) {
+			return
+		}
+		runtime.Gosched()
+	}
+}
+
+// ran waits for n runs to finish and for their next slots to be armed.
+func (r *rig) ran(n int) {
+	for range n {
+		r.armed(<-r.results)
+	}
+}
+
+// pass moves the clock and waits for the n runs that starts.
+func (r *rig) pass(d time.Duration, n int) {
+	r.clk.Advance(d)
+	r.ran(n)
+}
+
+func (r *rig) logged(part string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return strings.Contains(strings.Join(r.log, "\n"), part)
+}
 
 func (r *rig) read(name string) string {
 	b, _ := os.ReadFile(filepath.Join(r.dir, name))
@@ -115,6 +173,7 @@ func (r *rig) hold(name string) (*schema.Job, func() *bufio.Reader) {
 		if _, err := rd.ReadString('\n'); err != nil {
 			r.t.Fatal(err)
 		}
+		r.armed(name)
 		return rd
 	}
 }
@@ -129,19 +188,22 @@ func allDead(t *testing.T, rd *bufio.Reader) {
 func TestScheduledJobsRunsOncePerSlot(t *testing.T) {
 	r := newRig(t)
 	r.job("backup", "echo \"$1\" >>ran\n").Args = []string{"with space"}
-	r.pass(0) // first sight: today's 11:00 has not come
-	r.pass(59 * time.Minute)
-	if got := r.read("ran"); got != "" {
-		t.Fatalf("ran before its time: %q", got)
+	r.start()
+	if want := "下次 2026-12-27 11:00"; !strings.Contains(r.status(), want) {
+		t.Fatalf("status = %q, want %q", r.status(), want)
 	}
-	r.pass(time.Minute)
-	r.pass(time.Minute)
+	r.pass(59*time.Minute, 0)
+	r.pass(time.Minute, 1)
+	r.pass(time.Minute, 0)
 	r.restart()
-	r.pass(time.Hour)
+	if r.logged("slot missed") {
+		t.Fatalf("the slot ran again after a restart: %q", r.log)
+	}
+	r.pass(time.Hour, 0)
 	if got := r.read("ran"); got != "with space\n" {
 		t.Fatalf("ran = %q, want one run", got)
 	}
-	r.pass(24 * time.Hour)
+	r.pass(24*time.Hour, 1)
 	if got := r.read("ran"); got != "with space\nwith space\n" {
 		t.Fatalf("ran = %q, want the next day's run", got)
 	}
@@ -154,79 +216,99 @@ func TestScheduledJobsNewJobWaitsForItsNextSlot(t *testing.T) {
 	r := newRig(t)
 	r.clk.Advance(3 * time.Hour) // 13:00: today's slot passed before the job existed
 	r.job("backup", "echo x >>ran\n")
-	r.pass(0)
-	if got := r.read("ran"); got != "" {
-		t.Fatalf("a newly configured job ran at once: %q", got)
+	r.start()
+	if r.logged("slot missed") || !strings.Contains(r.status(), "尚未运行；下次 2026-12-28 11:00") {
+		t.Fatalf("status = %q, log = %q", r.status(), r.log)
 	}
 }
 
 func TestScheduledJobsMissedSlotRunsOnce(t *testing.T) {
 	r := newRig(t)
 	r.job("backup", "echo x >>ran\n")
-	r.pass(0)
+	r.start()
+	r.run.Stop()
+	r.clk.Advance(75 * time.Hour) // down across three slots
+	r.start()
+	r.ran(1)
 	r.restart()
-	r.pass(75 * time.Hour) // down across three slots
-	r.pass(time.Minute)
+	r.run.Stop()
 	if got := r.read("ran"); got != "x\n" {
 		t.Fatalf("ran = %q, want one catch-up run", got)
+	}
+}
+
+// The clock can move past several slots at once while the daemon runs.
+func TestScheduledJobsClockJumpRunsOnce(t *testing.T) {
+	r := newRig(t)
+	r.job("backup", "echo x >>ran\n")
+	r.start()
+	r.pass(75*time.Hour, 1)
+	status := r.status()
+	r.run.Stop() // waits for any run the jump started
+	if got := r.read("ran"); got != "x\n" || !strings.Contains(status, "下次 2026-12-31 11:00") {
+		t.Fatalf("ran = %q, status = %q", got, status)
+	}
+}
+
+func TestScheduledJobsDaylightSavingChangeRunsDaily(t *testing.T) {
+	newYork, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRigAt(t, time.Date(2027, 3, 13, 12, 0, 0, 0, newYork))
+	r.job("backup", "echo x >>ran\n").At = "02:30" // does not exist on 2027-03-14
+	r.start()
+	r.pass(24*time.Hour, 1)
+	r.pass(24*time.Hour, 1)
+	if got := r.read("ran"); got != "x\nx\n" || !strings.Contains(r.status(), "下次 2027-03-16 02:30") {
+		t.Fatalf("ran = %q, status = %q", got, r.status())
 	}
 }
 
 func TestScheduledJobsWeekly(t *testing.T) {
 	r := newRig(t)
 	r.job("backup", "echo x >>ran\n").Weekday = "sunday"
-	r.pass(0)
-	r.pass(time.Hour) // Sunday 11:00
+	r.start()
+	r.pass(time.Hour, 1) // Sunday 11:00
 	for range 6 {
-		r.pass(24 * time.Hour)
-	}
-	if got := r.read("ran"); got != "x\n" {
-		t.Fatalf("ran = %q, want only Sunday's run", got)
+		r.pass(24*time.Hour, 0)
 	}
 	if want := "下次 2027-01-03 11:00"; !strings.Contains(r.status(), want) {
 		t.Errorf("status = %q, want %q", r.status(), want)
 	}
-	r.pass(24 * time.Hour)
+	r.pass(24*time.Hour, 1)
 	if got := r.read("ran"); got != "x\nx\n" {
-		t.Fatalf("ran = %q, want the next Sunday's run", got)
+		t.Fatalf("ran = %q, want the two Sundays' runs", got)
 	}
 }
 
 func TestScheduledJobsNoOverlapAndNoBlocking(t *testing.T) {
 	r := newRig(t)
-	ctx, stop := context.WithCancel(r.ctx)
-	r.ctx = ctx
 	j, running := r.hold("slow")
 	j.Timeout = schema.Duration(1000 * time.Hour)
-	quick := r.fifo("quick.done")
-	r.job("quick", "echo x >>quick.ran\necho ok >quick.done\n")
-	r.tick()
-	r.clk.Advance(time.Hour)
-	r.tick() // returns although slow blocks
+	r.job("quick", "echo x >>quick.ran\n")
+	r.start()
+	r.pass(time.Hour, 1) // quick finishes although slow blocks
 	running()
-	if _, err := os.ReadFile(quick); err != nil { // the other job ran meanwhile
-		t.Fatal(err)
-	}
-	r.clk.Advance(24 * time.Hour)
-	r.tick()
+	r.pass(24*time.Hour, 1)
 	if got := r.read("slow.ran"); got != "run\n" {
 		t.Errorf("the running job was started again: %q", got)
 	}
-	stop()
-	r.wg.Wait()
+	if got := r.read("quick.ran"); got != "x\nx\n" {
+		t.Errorf("the other job ran %q", got)
+	}
 }
 
 func TestScheduledJobsTimeoutKillsProcessGroup(t *testing.T) {
 	r := newRig(t)
 	j, running := r.hold("slow")
 	j.Timeout = schema.Duration(10 * time.Minute)
-	r.tick()
-	r.clk.Advance(time.Hour)
-	r.tick()
+	r.start()
+	r.pass(time.Hour, 0)
 	rd := running()
 	r.clk.Advance(10 * time.Minute)
 	allDead(t, rd)
-	r.wg.Wait()
+	r.ran(1)
 	n := r.notes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "slow") || !strings.Contains(n[0].Text, "超时") {
 		t.Fatalf("notes = %+v", n)
@@ -239,9 +321,9 @@ func TestScheduledJobsTimeoutKillsProcessGroup(t *testing.T) {
 func TestScheduledJobsFailureLeavesOneOpenNote(t *testing.T) {
 	r := newRig(t)
 	r.job("backup", "i=0; while [ $i -lt 30 ]; do echo line-$i; i=$((i+1)); done; echo boom-stderr >&2\nexit 3\n")
-	r.pass(0)
-	r.pass(time.Hour)
-	r.pass(24 * time.Hour)
+	r.start()
+	r.pass(time.Hour, 1)
+	r.pass(24*time.Hour, 1)
 	n := r.notes()
 	if len(n) != 1 {
 		t.Fatalf("notes = %+v, want one open note", n)
@@ -258,7 +340,7 @@ func TestScheduledJobsFailureLeavesOneOpenNote(t *testing.T) {
 		t.Errorf("status = %q", r.status())
 	}
 	r.done(n[0].ID)
-	r.pass(24 * time.Hour)
+	r.pass(24*time.Hour, 1)
 	if n := r.notes(); len(n) != 1 {
 		t.Errorf("after the note was done, a new failure left %d notes", len(n))
 	}
@@ -267,8 +349,8 @@ func TestScheduledJobsFailureLeavesOneOpenNote(t *testing.T) {
 func TestScheduledJobsProgramThatCannotStart(t *testing.T) {
 	r := newRig(t)
 	r.jobs = []schema.Job{{Name: "gone", Program: filepath.Join(r.dir, "missing"), At: "11:00"}}
-	r.pass(0)
-	r.pass(time.Hour)
+	r.start()
+	r.pass(time.Hour, 1)
 	n := r.notes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "无法启动") || !strings.Contains(n[0].Text, "missing") {
 		t.Fatalf("notes = %+v", n)
@@ -278,83 +360,101 @@ func TestScheduledJobsProgramThatCannotStart(t *testing.T) {
 	}
 }
 
+// gocron runs the watch every hour.
+func TestScheduledJobsWatchIsScheduled(t *testing.T) {
+	r := newRig(t)
+	r.job("backup", "exit 0\n")
+	r.start()
+	at, err := r.run.jobs[watchName].NextRun()
+	if err != nil || !at.Equal(r.clk.Now().Add(time.Hour)) {
+		t.Fatalf("next look at %v, %v", at, err)
+	}
+	r.clk.Advance(time.Hour)
+	<-r.checked
+}
+
 func TestScheduledJobsStaleSuccessIsNoted(t *testing.T) {
 	r := newRig(t)
-	ctx, stop := context.WithCancel(r.ctx)
-	r.ctx = ctx
+	r.every = 100000 * time.Hour // the test looks itself
 	j, running := r.hold("slow")
 	j.Timeout = schema.Duration(1000 * time.Hour)
-	r.tick()
-	r.clk.Advance(time.Hour)
-	r.tick()
+	r.start()
+	r.pass(time.Hour, 0)
 	running()
-	r.clk.Advance(46 * time.Hour) // not yet two days since it was configured
-	r.tick()
-	if n := r.notes(); len(n) != 0 {
+	look := func(d time.Duration) []note.Note {
+		r.clk.Advance(d)
+		r.run.watch(r.ctx)
+		return r.notes()
+	}
+	if n := look(46 * time.Hour); len(n) != 0 { // not yet two days since it was configured
 		t.Fatalf("notes before two periods: %+v", n)
 	}
-	r.clk.Advance(2 * time.Hour)
-	r.tick()
-	r.tick()
-	n := r.notes()
+	n := look(2 * time.Hour)
 	if len(n) != 1 || !strings.Contains(n[0].Text, "slow") || !strings.Contains(n[0].Text, "超过两个周期") {
 		t.Fatalf("notes = %+v", n)
 	}
 	r.done(n[0].ID)
-	r.tick()
-	if n := r.notes(); len(n) != 0 {
-		t.Errorf("the note came back within the same slot: %+v", n)
+	if n := look(23 * time.Hour); len(n) != 0 {
+		t.Errorf("the note came back within the same period: %+v", n)
 	}
-	stop()
-	r.wg.Wait()
+	if n := look(time.Hour); len(n) != 1 {
+		t.Errorf("after a period, %d notes", len(n))
+	}
+}
+
+// What a script leaves running ends with it.
+func TestScheduledJobsLeftoverChildIsKilled(t *testing.T) {
+	r := newRig(t)
+	p := r.fifo("child.alive")
+	r.job("leaves", "exec 3>child.alive\nsleep 600 &\necho left\n")
+	r.start()
+	r.clk.Advance(time.Hour)
+	f, err := os.Open(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	allDead(t, bufio.NewReader(f))
+	r.ran(1)
+	if n := r.notes(); len(n) != 0 || !strings.Contains(r.read("logs/jobs/leaves.log"), "left") {
+		t.Errorf("a script that exited 0: notes %+v, status %q", n, r.status())
+	}
 }
 
 func TestScheduledJobsShutdownIsNoted(t *testing.T) {
 	r := newRig(t)
-	ctx, stop := context.WithCancel(r.ctx)
-	r.ctx = ctx
 	_, running := r.hold("slow")
-	r.tick()
-	r.clk.Advance(time.Hour)
-	r.tick()
+	r.start()
+	r.pass(time.Hour, 0)
 	rd := running()
-	stop()
+	r.run.Stop() // waits for the run
 	allDead(t, rd)
-	r.wg.Wait()
 	n := r.notes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "被中断") {
 		t.Fatalf("notes = %+v", n)
 	}
-	r.ctx = context.Background()
-	r.restart()
-	r.pass(time.Minute)
-	if got := r.read("slow.ran"); got != "run\n" {
-		t.Errorf("the interrupted slot ran again: %q", got)
-	}
-	if !strings.Contains(r.status(), "被中断") {
-		t.Errorf("status = %q", r.status())
+	r.start()
+	if r.logged("slot missed") || !strings.Contains(r.status(), "被中断") {
+		t.Errorf("status = %q, log = %q", r.status(), r.log)
 	}
 }
 
 // A daemon that died without stopping leaves the run marked as running.
 func TestScheduledJobsCrashLeftoverIsNoted(t *testing.T) {
 	r := newRig(t)
-	ctx, stop := context.WithCancel(r.ctx)
-	defer stop()
-	r.ctx = ctx
 	_, running := r.hold("slow")
-	r.tick()
-	r.clk.Advance(time.Hour)
-	r.tick()
+	r.start()
+	r.pass(time.Hour, 0)
 	running()
-	r.restart()
-	r.tick()
+	dead := r.run
+	t.Cleanup(dead.Stop)
+	r.start()
 	n := r.notes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "被中断") {
 		t.Fatalf("notes = %+v", n)
 	}
-	if got := r.read("slow.ran"); got != "run\n" {
-		t.Errorf("the slot ran again: %q", got)
+	if r.logged("slot missed") {
+		t.Errorf("the slot ran again: %q", r.log)
 	}
 }
 
@@ -362,8 +462,8 @@ func TestScheduledJobsEnvironment(t *testing.T) {
 	t.Setenv("FOREMAN_TEST_SECRET", "not-for-jobs")
 	r := newRig(t)
 	r.job("env", "echo \"secret=$FOREMAN_TEST_SECRET home=$HOME extra=$EXTRA\" >env.out\n").Env = map[string]string{"EXTRA": "yes-please"}
-	r.pass(0)
-	r.pass(time.Hour)
+	r.start()
+	r.pass(time.Hour, 1)
 	want := "secret= home=" + os.Getenv("HOME") + " extra=yes-please\n"
 	if got := r.read("env.out"); got != want {
 		t.Errorf("env = %q, want %q", got, want)
@@ -373,8 +473,8 @@ func TestScheduledJobsEnvironment(t *testing.T) {
 func TestScheduledJobsOutputStaysLocalAndCapped(t *testing.T) {
 	r := newRig(t)
 	r.job("loud", "echo first-line\nhead -c 300000 /dev/zero | tr '\\0' 'a'\necho\necho last-line\nexit 1\n")
-	r.pass(0)
-	r.pass(time.Hour)
+	r.start()
+	r.pass(time.Hour, 1)
 	p := filepath.Join(r.dir, "logs", "jobs", "loud.log")
 	st, err := os.Stat(p)
 	if err != nil {

@@ -77,6 +77,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 	defer beat.Stop()
 	a.beat(cfg, o.Out) // a fresh daemon is alive from its first moment
 	var lastErr string
+	a.jobs.Start(ctx, cfg.Jobs, cfg.Home, a.Stores.Global, a.Stores.Work, clk, func(l string) { a.say(o.Out, l) })
 	var lastSweep time.Time // zero: the startup sweep of runs-failed/ (D-108)
 	for {
 		select {
@@ -85,6 +86,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.waitTools()
 			a.healthWG.Wait() // a health check in flight is cancelled by ctx and records nothing
 			a.WaitRewarm()    // and so is a re-warm (D-687)
+			a.jobs.Stop()     // a scheduled job is killed and noted (D-693)
 			a.say(o.Out, "shutdown: signal received, sessions left running")
 			return nil
 		case <-beat.C():
@@ -124,7 +126,6 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.Privacy.Tick(ctx, cfg.PrivacyReview, cfg.Home, a.Stores.Global, clk, &a.healthWG, privreview.Owner{Limit: note.MaxText,
 				Note: func(c context.Context, s string) error { return a.addMainNote(c, clk, s) },
 				Log:  func(l string) { a.say(o.Out, l) }})
-			a.jobs.Tick(ctx, cfg.Jobs, cfg.Home, a.Stores.Global, a.Stores.Work, clk, &a.healthWG, func(l string) { a.say(o.Out, l) }) // D-693
 			a.windows.Start(cfg.OwnerHome, clk.Now(), &a.healthWG, func(l string) { a.say(o.Out, l) })
 			life.Ticked()
 			tick.Reset(o.Tick)

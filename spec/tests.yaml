@@ -1690,11 +1690,14 @@ tests:
 - {"name":"test:sandbox-read-allowlist","covers":["D-080","D-090"]}
 - {"name":"test:sandbox-sdk-root-default-on-darwin","covers":["D-366"]}
 - {"name":"test:sched-observes-quota-windows","covers":["D-515"]}
+- {"name":"test:scheduled-jobs-clock-jump-runs-once","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-config","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-crash-leftover-is-noted","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-daemon-loop","covers":["D-693"]}
+- {"name":"test:scheduled-jobs-daylight-saving-change-runs-daily","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-environment","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-failure-leaves-one-open-note","covers":["D-693"]}
+- {"name":"test:scheduled-jobs-leftover-child-is-killed","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-missed-slot-runs-once","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-new-job-waits-for-its-next-slot","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-no-overlap-and-no-blocking","covers":["D-693"]}
@@ -1705,6 +1708,7 @@ tests:
 - {"name":"test:scheduled-jobs-stale-success-is-noted","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-stopped-before-start-is-interrupted","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-timeout-kills-process-group","covers":["D-693"]}
+- {"name":"test:scheduled-jobs-watch-is-scheduled","covers":["D-693"]}
 - {"name":"test:scheduled-jobs-weekly","covers":["D-693"]}
 - {"name":"test:scheduler-drain-leaves-run-pending","covers":["D-148"]}
 - {"name":"test:scheduler-starts-nothing-while-draining","covers":["D-140","D-148"]}

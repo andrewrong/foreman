@@ -27,9 +27,17 @@ import (
 func TestScheduledJobsDaemonLoop(t *testing.T) {
 	dir := t.TempDir()
 	program, release := filepath.Join(dir, "backup.sh"), filepath.Join(dir, "release")
-	testkit.WriteFileMode(t, program, "#!/bin/sh\nread x <'"+release+"'\necho disk-full\nexit 3\n", 0o700)
-	if err := syscall.Mkfifo(release, 0o600); err != nil {
-		t.Fatal(err)
+	started := filepath.Join(dir, "started")
+	testkit.WriteFileMode(t, program, "#!/bin/sh\necho s >'"+started+"'\nread x <'"+release+"'\necho disk-full\nexit 3\n", 0o700)
+	for _, fifo := range []string{release, started} {
+		if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running := func() { // blocks until the script runs
+		if _, err := os.ReadFile(started); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var at string
 	s := NewScenarioTuned(t, NoSeed, func(c *app.Config) {
@@ -39,7 +47,7 @@ func TestScheduledJobsDaemonLoop(t *testing.T) {
 	ticks, done := make(chan struct{}, 100), make(chan error, 1)
 	ctx, stop := context.WithCancel(context.Background())
 	t.Cleanup(stop)
-	out := &SyncBuf{}
+	out := &jobLog{failed: make(chan struct{}, 10)}
 	go func() {
 		done <- s.App.Serve(ctx, s.Cfg, app.LoopOptions{Tick: time.Hour, Out: out, OnTick: func(bool, error) { ticks <- struct{}{} }})
 	}()
@@ -77,6 +85,7 @@ func TestScheduledJobsDaemonLoop(t *testing.T) {
 
 	<-ticks
 	next(time.Hour) // the job starts and blocks
+	running()
 	next(time.Hour) // and the loop goes on
 	if got := status(); !strings.Contains(got, "定时任务\n  backup：运行中") {
 		t.Fatalf("status:\n%s", got)
@@ -84,7 +93,7 @@ func TestScheduledJobsDaemonLoop(t *testing.T) {
 	if err := os.WriteFile(release, []byte("go\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s.App.WaitBackground()
+	<-out.failed // everything of the run is saved
 	n := jobNotes()
 	if len(n) != 1 || !strings.Contains(n[0].Text, "退出码 3") || !strings.Contains(n[0].Text, "disk-full") {
 		t.Fatalf("notes = %+v", n)
@@ -100,11 +109,26 @@ func TestScheduledJobsDaemonLoop(t *testing.T) {
 		t.Fatal(err)
 	}
 	next(24 * time.Hour) // the next slot: the job blocks again
-	stop()               // the daemon stops
+	running()
+	stop() // the daemon stops
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
 	if n := jobNotes(); len(n) != 1 || !strings.Contains(n[0].Text, "被中断") {
 		t.Fatalf("notes after the stop = %+v", n)
 	}
+}
+
+// jobLog is the daemon's output; it says when the failed run is over.
+type jobLog struct {
+	SyncBuf
+	failed chan struct{}
+}
+
+func (l *jobLog) Write(p []byte) (int, error) {
+	n, err := l.SyncBuf.Write(p)
+	if strings.Contains(string(p), "job backup: failed") {
+		l.failed <- struct{}{}
+	}
+	return n, err
 }
