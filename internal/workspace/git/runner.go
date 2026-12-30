@@ -205,7 +205,7 @@ func (r *Runner) Argv(args ...string) []string {
 	if id := r.cfg.Ident; id != nil {
 		argv = append(argv, "-c", "user.name="+id.Name, "-c", "user.email="+id.Email)
 	}
-	return append(argv, args...)
+	return append(argv, SeeAll(args...)...)
 }
 
 // Run executes git args with cwd dir (Home when empty) and returns stdout.
