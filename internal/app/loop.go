@@ -124,6 +124,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.Privacy.Tick(ctx, cfg.PrivacyReview, cfg.Home, a.Stores.Global, clk, &a.healthWG, privreview.Owner{Limit: note.MaxText,
 				Note: func(c context.Context, s string) error { return a.addMainNote(c, clk, s) },
 				Log:  func(l string) { a.say(o.Out, l) }})
+			a.jobs.Tick(ctx, cfg.Jobs, cfg.Home, a.Stores.Global, a.Stores.Work, clk, &a.healthWG, func(l string) { a.say(o.Out, l) }) // D-693
 			a.windows.Start(cfg.OwnerHome, clk.Now(), &a.healthWG, func(l string) { a.say(o.Out, l) })
 			life.Ticked()
 			tick.Reset(o.Tick)

@@ -81,6 +81,7 @@ var keyTable = []keyRow{
 	{"privacy_review.program", "runtime.toml", "string", "unset", "D-660", ""},
 	{"privacy_review.home", "runtime.toml", "string", "unset", "D-660", ""},
 	{"tools.post_install", "runtime.toml", "string_list", "unset", "D-536", ""},
+	{"jobs", "runtime.toml", "table_list", "unset", "D-693", ""},
 	{"models.opus", "runtime.toml", "string", "unset", "D-582", ""},
 	{"models.sonnet", "runtime.toml", "string", "unset", "D-582", ""},
 	{"models.haiku", "runtime.toml", "string", "unset", "D-582", ""},

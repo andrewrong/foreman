@@ -108,7 +108,7 @@ func configFromFiles(home, ownerHome string, eff *schema.Effective) (Config, err
 		SessionLimits: launch.Limits{Nice: rt.Sandbox.SessionNice, CPUPercent: rt.Sandbox.CPUWatchPercent, CPUAfter: rt.Sandbox.CPUWatchAfter.D()},
 		ReadPaths:     rt.Sandbox.ReadPaths, HeadlessShell: rt.Sandbox.HeadlessShell, DenyRoots: rt.Sandbox.DenyRoots, OwnerHome: ownerHome,
 		SessionGit:     wsgit.Identity{Name: rt.SessionGit.Name, Email: rt.SessionGit.Email},
-		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, PrivacyReview: rt.PrivacyReview, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), LoopbackAddrs: schema.LoopbackAddrs(eff), Workers: rt.Parallel.Workers, ModelQuotaFloorPct: rt.Resources.QuotaFloorPercent, ModelQuotaWarnPct: rt.Resources.QuotaWarnPercent, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
+		ReviewMaxTurns: eff.Roles["reviewer"].MaxTurns, Run: rt.Run, CacheCapBytes: int64(rt.Resources.CacheMaxGiB) << 30, Deadlines: rt.Deadlines, Pipeline: &rt.Pipeline, WorktreeSweep: rt.Sweep, PrivacyReview: rt.PrivacyReview, Jobs: rt.Jobs, SecretsDir: rt.SecretsDir, TmpRoot: rt.TmpRoot, ProdSecretDirs: schema.ProdSecretDirs(eff.Projects, rt.SecretsDir), LoopbackAddrs: schema.LoopbackAddrs(eff), Workers: rt.Parallel.Workers, ModelQuotaFloorPct: rt.Resources.QuotaFloorPercent, ModelQuotaWarnPct: rt.Resources.QuotaWarnPercent, Notify: eff.Notify, LiveNoDeploy: liveNoDeploy(eff),
 		Path: withMiseDir(wsgit.SystemPath()), Mise: miseData(), Ledger: ledger.New(),
 		Toolchain: launch.Mise{EmptyConfig: filepath.Join(home, "githome", "mise", "config.toml"), ToolEnv: model.ToolEnv(profiles)},
 	}, nil
@@ -312,5 +312,5 @@ func (a *App) StatusViews(cfg Config, home string) server.Source {
 		Gates:     a.GateLines,
 		Privacy:   func() []string { return a.Privacy.Lines(a.Stores.Global) },
 		Checkouts: func() []string { return window.CheckoutLines(home) }, Resources: a.ResourceStatus,
-		Breaker: a.breaker.Reason, QuotaPause: a.breaker.PausedUntil, OnboardLines: a.OnboardLines}
+		Jobs: func() []string { return a.jobs.Lines(a.Stores.Global) }, Breaker: a.breaker.Reason, QuotaPause: a.breaker.PausedUntil, OnboardLines: a.OnboardLines}
 }

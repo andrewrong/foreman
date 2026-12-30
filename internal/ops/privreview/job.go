@@ -5,9 +5,6 @@ package privreview
 import (
 	"cmp"
 	"context"
-	"database/sql"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -343,27 +340,11 @@ func (d *Daily) Lines(db *sqlite.DB) []string {
 }
 
 func load(ctx context.Context, db *sqlite.DB) (state, error) {
-	var v string
-	err := db.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, `SELECT value FROM meta WHERE key = ?`, metaKey).Scan(&v)
-	})
 	var st state
-	if errors.Is(err, sql.ErrNoRows) {
-		return st, nil
-	}
-	if err != nil {
-		return st, err
-	}
-	return st, json.Unmarshal([]byte(v), &st)
+	err := db.LoadMeta(ctx, metaKey, &st)
+	return st, err
 }
 
 func save(ctx context.Context, db *sqlite.DB, st state) error {
-	v, err := json.Marshal(st)
-	if err != nil {
-		return err
-	}
-	return db.Write(ctx, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO meta (key,value) VALUES (?,?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, metaKey, string(v))
-		return err
-	})
+	return db.SaveMeta(ctx, metaKey, st)
 }
