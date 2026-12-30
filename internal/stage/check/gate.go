@@ -22,9 +22,11 @@ type GateRun struct {
 	Result                     string // clean, refused or error
 	Version                    string // of privguard
 	GlobalWords, ProjectWords  int
-	Rules                      string // private: with the word lists; public: built-in rules only
-	Duration                   time.Duration
-	At                         time.Time
+	// Rules is what was loaded: word-lists, builtin-only, or not-run when
+	// the gate refused before loading anything.
+	Rules    string
+	Duration time.Duration
+	At       time.Time
 }
 
 // GateProof is what makes a gate run provable.
@@ -48,15 +50,17 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 	}
 	start := clk.Now()
 	run := GateRun{Project: p.Project, Requirement: requirement, Step: step, Commit: head, Result: "clean",
-		Version: privguardVersion(), Rules: "private", At: start}
+		Version: privguardVersion(), Rules: "word-lists", At: start}
 	if gate.BuiltinOnly {
-		run.Rules = "public"
+		run.Rules = "builtin-only"
 	} else {
 		run.GlobalWords, run.ProjectWords = wordCount(gate.TermsPath), wordCount(gate.ProjectTermsPath)
 	}
 	err := p.allowed(gate)
 	if err == nil {
 		err = bounded(ctx, clk, func(ctx context.Context) error { return gate.Check(ctx, dir, base, head) })
+	} else {
+		run.Rules = "not-run"
 	}
 	var refused *privguard.Refusal
 	switch {

@@ -430,6 +430,7 @@ tests:
 - {"name":"test:config-approved-image-applied-live","covers":["D-636"]}
 - {"name":"test:config-approved-image-loads","covers":["D-636"]}
 - {"name":"test:config-approved-image-malformed","covers":["D-636"]}
+- {"name":"test:config-check-held-project-does-not-block-deploy","covers":["D-692"]}
 - {"name":"test:config-check-judges-services-candidate","covers":["D-377"]}
 - {"name":"test:config-check-names-service-with-unusable-port","covers":["D-650"]}
 - {"name":"test:config-check-rejects-unknown-section","covers":["D-307"]}
@@ -1572,6 +1573,7 @@ tests:
 - {"name":"test:req-verdict-judge","covers":["D-363"]}
 - {"name":"test:req-verdict-load","covers":["D-363"]}
 - {"name":"test:require-terms-reaches-project-gate","covers":["D-692"]}
+- {"name":"test:required-terms-holds-only-its-project","covers":["D-692"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
 - {"name":"test:requirement-chain-step","covers":["D-572"]}

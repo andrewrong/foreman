@@ -243,9 +243,6 @@ func LoadWith(home string, candidates map[string][]byte) (*Effective, error) {
 	sort.Strings(names)
 	for _, n := range names {
 		missing = append(missing, missingOwnerKeys(e, KindProject, ProjectsDir+"/"+n+projectExt, n)...)
-		if err := requiredTerms(root, e.Projects[n]); err != nil {
-			errs = append(errs, err)
-		}
 	}
 	if err := ownerKeysError(missing); err != nil {
 		errs = append(errs, err)

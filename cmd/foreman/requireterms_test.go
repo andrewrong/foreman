@@ -10,8 +10,9 @@ import (
 )
 
 // TestConfigCheckRequiredTermsList: a project that declares its word list
-// (require_terms) fails `foreman config check` while the list is missing,
-// misnamed or has no word; without the declaration nothing changes (D-692).
+// (require_terms) makes `foreman config check` exit 3 and name it while the
+// list is missing, misnamed or has no word; the config itself still loads, and
+// without the declaration nothing changes (D-692).
 func TestConfigCheckRequiredTermsList(t *testing.T) {
 	home := keeperHome(t, "")
 	t.Setenv("FOREMAN_HOME", home)
@@ -29,7 +30,7 @@ func TestConfigCheckRequiredTermsList(t *testing.T) {
 	refused := func(state string) {
 		t.Helper()
 		code, errs := check()
-		if code == 0 || !strings.Contains(errs, "require_terms") || !strings.Contains(errs, "projects/foreman.terms.txt") {
+		if code != 3 || !strings.Contains(errs, "项目 foreman") || !strings.Contains(errs, "require_terms") || !strings.Contains(errs, "projects/foreman.terms.txt") {
 			t.Errorf("%s: exit %d: %q", state, code, errs)
 		}
 	}

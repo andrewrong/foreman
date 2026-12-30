@@ -69,7 +69,7 @@ func writeList(t *testing.T, path, content string) {
 }
 
 // statusText is `foreman status` against the daemon's API over this App.
-func statusText(t *testing.T, a *app.App, clk clock.Clock) string {
+func statusText(t *testing.T, a *app.App, cfg app.Config, clk clock.Clock) string {
 	t.Helper()
 	home := testkit.ShortDir(t, "pg")
 	if err := os.MkdirAll(filepath.Join(home, "db"), 0o700); err != nil {
@@ -79,7 +79,7 @@ func statusText(t *testing.T, a *app.App, clk clock.Clock) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := server.Source{Work: a.Stores.Work, Clock: clk, Home: home, Alive: stages.ProcAlive, Gates: a.GateLines}
+	src := a.StatusViews(cfg, home) // what the daemon serves status from
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(ctx, ln, src.Handler()) }()
@@ -96,7 +96,7 @@ func statusText(t *testing.T, a *app.App, clk clock.Clock) string {
 func TestPrivacyGateRunIsRecorded(t *testing.T) {
 	t.Parallel()
 	a, cfg, clk, log := composeGated(t, nil)
-	if got := statusText(t, a, clk); !strings.Contains(got, "隐私门禁\n  p：没有运行记录") {
+	if got := statusText(t, a, cfg, clk); !strings.Contains(got, "隐私门禁\n  p：没有运行记录") {
 		t.Errorf("status before any run:\n%s", got)
 	}
 	writeList(t, app.TermsPath(cfg.Home), "# c\nzebrafish\nquokka\nnumbat\n")
@@ -109,13 +109,13 @@ func TestPrivacyGateRunIsRecorded(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := regexp.MustCompile(`^privacy gate: project=p requirement=r1 step= commit=` + strings.TrimSpace(string(head)) +
-		` result=clean version=v\d+\.\d+\.\d+ global_words=3 project_words=2 rules=private duration=\S+$`)
+		` result=clean version=v\d+\.\d+\.\d+ global_words=3 project_words=2 rules=word-lists duration=\S+$`)
 	if !want.MatchString(log.last()) {
 		t.Errorf("clean record = %q", log.last())
 	}
-	got := statusText(t, a, clk)
+	got := statusText(t, a, cfg, clk)
 	at := clk.Now().Local().Format("2006-01-02 15:04 -0700")
-	for _, w := range []string{"隐私门禁\n  p：上次运行 " + at, "通过", "全局词 3 个", "项目词 2 个"} {
+	for _, w := range []string{"隐私门禁\n  p：上次运行 " + at, "通过", "全局词 3 个", "项目词 2 个", "内置规则+词表"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("status lacks %q:\n%s", w, got)
 		}
@@ -127,7 +127,7 @@ func TestPrivacyGateRunIsRecorded(t *testing.T) {
 	if l := log.last(); !strings.Contains(l, "requirement=r2 ") || !strings.Contains(l, "result=refused") {
 		t.Errorf("refused record = %q", l)
 	}
-	got = statusText(t, a, clk)
+	got = statusText(t, a, cfg, clk)
 	if !strings.Contains(got, "拒绝") {
 		t.Errorf("status after a refusal:\n%s", got)
 	}
@@ -144,8 +144,11 @@ func TestPrivacyGateRunIsRecorded(t *testing.T) {
 	if err := commitAndPush(t, a, "r3", map[string]string{"a.txt": "three\n"}); err == nil {
 		t.Fatal("push without the global list accepted")
 	}
-	if l := log.last(); !strings.Contains(l, "requirement=r3 ") || !strings.Contains(l, "result=error") {
+	if l := log.last(); !strings.Contains(l, "requirement=r3 ") || !strings.Contains(l, "result=error") || !strings.Contains(l, "rules=not-run") {
 		t.Errorf("error record = %q", l)
+	}
+	if got := statusText(t, a, cfg, clk); !strings.Contains(got, "结果出错，未扫描") {
+		t.Errorf("status after a gate that never scanned:\n%s", got)
 	}
 }
 

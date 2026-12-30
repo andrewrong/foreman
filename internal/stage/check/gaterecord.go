@@ -50,6 +50,7 @@ func GateLine(global metaDB, project string) string {
 		return project + "：没有运行记录"
 	}
 	result := map[string]string{"clean": "通过", "refused": "拒绝", "error": "出错"}[r.Result]
-	return fmt.Sprintf("%s：上次运行 %s，结果%s，全局词 %d 个，项目词 %d 个（privguard %s）",
-		project, r.At.Local().Format("2006-01-02 15:04 -0700"), result, r.GlobalWords, r.ProjectWords, r.Version)
+	rules := map[string]string{"word-lists": "内置规则+词表", "builtin-only": "仅内置规则", "not-run": "未扫描"}[r.Rules]
+	return fmt.Sprintf("%s：上次运行 %s，结果%s，%s，全局词 %d 个，项目词 %d 个（privguard %s）",
+		project, r.At.Local().Format("2006-01-02 15:04 -0700"), result, rules, r.GlobalWords, r.ProjectWords, r.Version)
 }

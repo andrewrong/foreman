@@ -119,7 +119,7 @@ func TestR1DeclaredHostsReachSandbox(t *testing.T) {
 // D-692: require_terms of a project file reaches that project's gate.
 func TestRequireTermsReachesProjectGate(t *testing.T) {
 	t.Parallel()
-	_, cfg, err := projectsConfig(t, "", map[string]string{"a": "require_terms = true\n", "b": "require_terms = true\n", "c": ""}, "projects/a.terms.txt", "projects/b.terms.txt")
+	_, cfg, err := projectsConfig(t, "", map[string]string{"a": "require_terms = true\n", "b": "require_terms = true\n", "c": ""}, "projects/a.terms.txt") // b has no list: it still loads
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -62,6 +62,9 @@ type ObTarget struct {
 	Tracking bool
 	// GlobalTerms and ProjectTerms are the terms files (CF-13, D-127 2).
 	GlobalTerms, ProjectTerms string
+	// RequireTerms: the project declares its list, which must hold a word
+	// for the project to be served (D-692).
+	RequireTerms bool
 	// Workflows reads the files of .github/workflows at the branch the project works on
 	// (OB-7, D-145); nil or an error fails the check.
 	Workflows func(ctx context.Context) (map[string]string, error)
@@ -97,6 +100,7 @@ type obState struct {
 	refuse, deadline string
 	findings         []model.AdmissionFinding // the admission findings the development window is told
 	results          []ObResult
+	required         string // the declared word list judged by current; "" without one
 	baseline         *privguard.Baseline
 	at               time.Time
 	langs            *LangFacts // OB-18: what was detected (nil when not checked)
@@ -143,6 +147,9 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 		res = append(res, r8)
 	}
 	st := &obState{baseline: base, at: o.Clock.Now()}
+	if t.RequireTerms {
+		st.required = t.ProjectTerms
+	}
 	res = append(res, langItems(ctx, t, st)...)
 	if st.langs != nil && !t.Tracking {
 		ars := admissionItems(ctx, t, *st.langs)
@@ -165,6 +172,7 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 	o.state[t.Project] = st
 	o.mu.Unlock()
 	err := o.save(ctx, t.Project, st)
+	res = st.current(t.Project)
 	if len(failed(res)) == 0 {
 		if merr := o.markOnboarded(ctx, t.Project, st.at); err == nil {
 			err = merr
@@ -324,7 +332,7 @@ func (o *Onboarding) Served(project string) bool {
 	if st == nil {
 		return false
 	}
-	return len(failed(st.results)) == 0
+	return len(failed(st.current(project))) == 0
 }
 
 // Due reports whether the project should be checked again at now.
@@ -362,7 +370,7 @@ func (o *Onboarding) Lines() []string {
 	var out []string
 	for _, n := range names {
 		st := o.get(n)
-		for _, r := range st.results {
+		for _, r := range st.current(n) {
 			switch r.Status {
 			case ObFail:
 				out = append(out, fmt.Sprintf("%s：不服务（未通过接入检查）%s 未通过：%s（由 %s 处理）", n, r.ID, r.Detail, r.Actor))
