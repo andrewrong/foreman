@@ -29,7 +29,7 @@ func AcceptancePrograms(cmd string) []string {
 // a pure assignment has no command name but its substitutions are walked. Words
 // that are not plain literals ($tool, names built from expansions), shell
 // builtins and words that are paths (./run.sh, /usr/bin/x), whose lookup is not
-// the PATH's, are skipped. Each program appears once, in order of first use. The
+// the PATH's, are skipped, as are calls of functions the line defines. Each program appears once, in order of first use. The
 // error is the parser's reason when the line is not valid shell.
 func ParseAcceptancePrograms(cmd string) ([]string, error) {
 	file, err := syntax.NewParser().Parse(strings.NewReader(cmd), "acceptance")
@@ -38,13 +38,20 @@ func ParseAcceptancePrograms(cmd string) ([]string, error) {
 	}
 	var out []string
 	seen := map[string]bool{}
+	funcs := map[string]bool{} // defined by the line itself: not programs
+	syntax.Walk(file, func(n syntax.Node) bool {
+		if f, ok := n.(*syntax.FuncDecl); ok && f.Name != nil {
+			funcs[f.Name.Value] = true
+		}
+		return true
+	})
 	syntax.Walk(file, func(n syntax.Node) bool {
 		call, ok := n.(*syntax.CallExpr)
 		if !ok || len(call.Args) == 0 {
 			return true
 		}
 		p, ok := literalWord(call.Args[0])
-		if !ok || p == "" || isShellBuiltin(p) || strings.Contains(p, "/") || seen[p] {
+		if !ok || p == "" || isShellBuiltin(p) || funcs[p] || strings.Contains(p, "/") || seen[p] {
 			return true
 		}
 		seen[p] = true
