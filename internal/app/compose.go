@@ -426,6 +426,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 		_ = stores.Close()
 		return nil, err
 	}
+	app.Startup = append(app.Startup, failure.GitVersions{Work: stores.Work, Clock: cfg.Clock, Logf: cfg.Logf}.Check(ctx, app.Git.Bin(), cfg.Path)...)
 	app.Sched.AdoptLeases(rep.Leases)
 	// D-127: a project is served only after its privacy items passed; GitHub
 	// being unreachable counts as failing (rechecked every few minutes). D-364:

@@ -233,6 +233,9 @@ func TestUnreadableTermsListStopsProject(t *testing.T) {
 	if !a.Onboard.Served("p") {
 		t.Fatalf("baseline setup: unserved: %v", failedIDs(a))
 	}
+	if l := strings.Join(a.StartupLines(), "\n"); !strings.Contains(l, "git-version-sandbox: ok") { // D-701
+		t.Errorf("startup checks: %s", l)
+	}
 	if err := os.Chmod(ProjectTermsPath(home, "p"), 0); err != nil {
 		t.Fatal(err)
 	}

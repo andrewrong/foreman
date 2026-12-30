@@ -220,9 +220,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 		return fail(err)
 	}
 	app.Startup = append(app.Startup, nc)
-	for _, c := range app.Startup {
-		log.Info(c.String(), "check", c.Name, "ok", c.OK)
-	}
+	logging.Checks(ctx, log, app.Startup)
 	apiLn, err := server.Listen(home)
 	if err != nil {
 		return fail(err)
