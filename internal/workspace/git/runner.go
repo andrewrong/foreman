@@ -62,6 +62,8 @@ type Command struct {
 	Args []string
 	Dir  string
 	Env  []string
+	// Stdin is the whole input of the process; nil reads nothing.
+	Stdin []byte
 }
 
 // Result is the captured outcome of a Command. ExitCode is non-zero when the
@@ -84,6 +86,9 @@ func OSExec(ctx context.Context, c Command) (Result, error) {
 	cmd := exec.CommandContext(ctx, c.Path, c.Args...)
 	cmd.Dir = c.Dir
 	cmd.Env = c.Env
+	if c.Stdin != nil {
+		cmd.Stdin = bytes.NewReader(c.Stdin)
+	}
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	// A killed git whose child (git-remote-https, a detached gc) keeps the pipes
@@ -206,10 +211,16 @@ func (r *Runner) Argv(args ...string) []string {
 // Run executes git args with cwd dir (Home when empty) and returns stdout.
 // A non-zero exit yields *Error.
 func (r *Runner) Run(ctx context.Context, dir string, args ...string) (string, error) {
+	return r.RunInput(ctx, dir, nil, args...)
+}
+
+// RunInput is Run with stdin fed to git (the --batch commands). The process
+// reads it to its end and exits within the call.
+func (r *Runner) RunInput(ctx context.Context, dir string, stdin []byte, args ...string) (string, error) {
 	if dir == "" {
 		dir = r.cfg.Home
 	}
-	res, err := r.exec(ctx, Command{Path: r.cfg.GitBin, Args: r.Argv(args...), Dir: dir, Env: r.Env()})
+	res, err := r.exec(ctx, Command{Path: r.cfg.GitBin, Args: r.Argv(args...), Dir: dir, Env: r.Env(), Stdin: stdin})
 	if err != nil {
 		return "", err
 	}

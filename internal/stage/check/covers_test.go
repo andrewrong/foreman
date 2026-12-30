@@ -3,9 +3,11 @@ package check
 import (
 	"context"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
@@ -65,6 +67,42 @@ func TestRedGreenTableRows(t *testing.T) {
 	if sha := strings.Fields(first)[1]; !strings.Contains(table, sha[:7]) { // [0] is the seed commit
 		t.Errorf("table lacks the adding commit %s of A1:\n%s", sha[:7], table)
 	}
+}
+
+// One git log reads the range and one cat-file batch each commit's test files
+// and the head's (D-697).
+func TestCoversReadsInBatches(t *testing.T) {
+	t.Parallel()
+	var starts atomic.Int64
+	w := newWorldExec(t, func(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
+		starts.Add(1)
+		return wsgit.OSExec(ctx, c)
+	})
+	w.commit(map[string]string{"sum_test.go": coveredSumTest, "diff_test.go": coveredDiffTest})
+	w.commit(map[string]string{"sum.go": sumGo("a + b")})
+	w.commit(map[string]string{"sum_test.go": coveredSumTest + "\n// touched\n", "diff_test.go": coveredDiffTest + "\n// touched\n"})
+	head, base := w.coversRange(t)
+	starts.Store(0)
+	table, err := CoverageTable(context.Background(), w.integ, base, head, []CoverItem{{ID: "A1"}, {ID: "A2"}})
+	if err != nil || !strings.Contains(table, "TestSum") || !strings.Contains(table, "TestDiff") {
+		t.Fatalf("table: %v\n%s", err, table)
+	}
+	if n := starts.Load(); n != 4 {
+		t.Errorf("%d git processes, want 4: the log, two commits with test files, the head", n)
+	}
+}
+
+func (w *world) coversRange(t *testing.T) (head, base string) {
+	t.Helper()
+	ctx := context.Background()
+	head, err := w.integ.FetchFromSession(ctx, w.sess.Dir, w.sess.Branch, integrate.StepRefPrefix+"steps/r1/S1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base, err = w.integ.MergeBase(ctx, head); err != nil {
+		t.Fatal(err)
+	}
+	return head, base
 }
 
 // test:red-green-head-covers-decide (D-295): the covers markers at the head

@@ -70,18 +70,6 @@ func isObjectID(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
 }
 
-// FileAt is the content of path at rev; ok is false when rev has no such file.
-func (d *Dir) FileAt(ctx context.Context, rev, path string) (content string, ok bool, err error) {
-	if _, err := d.r.Run(ctx, d.Path, "cat-file", "-e", rev+":"+path); err != nil {
-		return "", false, nil
-	}
-	out, err := d.r.Run(ctx, d.Path, "show", rev+":"+path)
-	if err != nil {
-		return "", false, err
-	}
-	return out, true, nil
-}
-
 // FilesAt lists every file of the tree at rev.
 func (d *Dir) FilesAt(ctx context.Context, rev string) ([]string, error) {
 	out, err := d.r.Run(ctx, d.Path, "ls-tree", "-r", "--name-only", "-z", rev)
