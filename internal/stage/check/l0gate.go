@@ -112,8 +112,10 @@ func gitOut(ctx context.Context, repo string, args ...string) string {
 
 // changedFiles are the files the session has changed relative to base:
 // committed, staged or edited (git diff against base) and new untracked ones.
+// The repository's own "ignore" setting must not drop a moved submodule pointer
+// (see workspace/git.SeeAll, which this session-side git does not go through).
 func changedFiles(ctx context.Context, repo, base string) ([]string, error) {
-	diff, err := git(ctx, repo, nil, "diff", "--name-only", "--no-renames", "-z", base)
+	diff, err := git(ctx, repo, nil, "diff", "--ignore-submodules=none", "--name-only", "--no-renames", "-z", base)
 	if err != nil {
 		return nil, err
 	}
