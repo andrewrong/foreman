@@ -146,6 +146,14 @@ func TreeHash(ctx context.Context, repo, scratch string) (string, error) {
 	if _, err := git(ctx, repo, env, "add", "-A", "--", "."); err != nil {
 		return "", err
 	}
+	// "add -A" leaves a moved submodule pointer out under "ignore = all" (D-701).
+	moved, err := git(ctx, repo, env, "diff-files", "-z", "--name-only", "--ignore-submodules=dirty")
+	if err == nil && len(moved) > 0 {
+		_, err = git(ctx, repo, env, append([]string{"update-index", "--add", "--remove", "--"}, strings.Split(strings.TrimSuffix(string(moved), "\x00"), "\x00")...)...)
+	}
+	if err != nil {
+		return "", err
+	}
 	out, err := git(ctx, repo, env, "write-tree")
 	return strings.TrimSpace(string(out)), err
 }

@@ -60,17 +60,22 @@ func planLangSteps(ctx context.Context, env Env, pol policy.Policy, repo string,
 	if err != nil {
 		return nil, fmt.Errorf("check: list checkout: %w", err)
 	}
-	attrs, _ := os.ReadFile(filepath.Join(repo, ".gitattributes")) // none is fine
-	det := model.Detect(r.Profiles, files, string(attrs))
-	roots := det.Roots
-	if o, ok := r.Override["go"]; ok && o.L0 != nil && len(roots) == 0 {
-		roots = []model.Root{{Lang: "go", Dir: "."}} // a project with its own go l0 and no go.mod: legacy
-	}
 	var changed []string
 	if !r.All {
 		if changed, err = r.changedFiles(ctx, env); err != nil {
 			return nil, fmt.Errorf("check: list changed files: %w", err)
 		}
+	}
+	// A change that edits .gitattributes does not get to mark files generated
+	// and so switch off their checks (D-701).
+	var attrs []byte
+	if !slices.Contains(changed, ".gitattributes") {
+		attrs, _ = os.ReadFile(filepath.Join(repo, ".gitattributes")) // none is fine
+	}
+	det := model.Detect(r.Profiles, files, string(attrs))
+	roots := det.Roots
+	if o, ok := r.Override["go"]; ok && o.L0 != nil && len(roots) == 0 {
+		roots = []model.Root{{Lang: "go", Dir: "."}} // a project with its own go l0 and no go.mod: legacy
 	}
 	plan := model.PlanL0(model.L0Spec{
 		Profiles: r.Profiles, Roots: roots, Changed: changed, All: r.All, Override: r.Override, LegacyFullOn: r.FullOn,

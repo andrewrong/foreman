@@ -68,7 +68,7 @@ func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int)
 	}
 	p.Range = sha(base) + "..." + sha(head)
 	git := func(args ...string) (string, error) {
-		return d.r.Run(ctx, d.Path, append([]string{"diff", "--no-color", "--no-ext-diff", "--no-renames"}, append(args, rng)...)...)
+		return d.r.Run(ctx, d.Path, append([]string{"diff", "--no-color", "--no-renames"}, append(args, rng)...)...)
 	}
 	if out, err := git("--stat=100"); err == nil {
 		p.Stat = clipTo(strings.TrimRight(out, "\n"), statBytes)
@@ -80,6 +80,7 @@ func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int)
 	if err != nil {
 		return p
 	}
+	full = d.NameBinaries(ctx, full)
 	p.DiffBytes = len(full)
 	if len(full) <= maxBytes {
 		p.Diff = full
@@ -89,6 +90,30 @@ func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int)
 	p.Diff, p.Omitted = cutFiles(full, numstat(nums), maxBytes)
 	p.Truncated = true
 	return p
+}
+
+// NameBinaries follows each binary file of a diff, whose content is not shown,
+// with its size and blob hash (D-701).
+func (d *Dir) NameBinaries(ctx context.Context, diff string) string {
+	var out strings.Builder
+	for _, part := range splitFiles(diff) {
+		out.WriteString(part)
+		_, after, ok := strings.Cut(part, "\nindex ")
+		if !ok || !strings.Contains(part, "\nBinary files ") {
+			continue
+		}
+		ids, _, _ := strings.Cut(after, "\n")
+		ids, _, _ = strings.Cut(ids, " ") // the mode
+		before, blob, _ := strings.Cut(ids, "..")
+		what := "binary file"
+		if strings.Trim(blob, "0") == "" {
+			blob, what = before, "deleted binary file, was"
+		}
+		if size, err := d.r.Line(ctx, d.Path, "cat-file", "-s", blob); err == nil {
+			out.WriteString(what + ": " + size + " bytes, blob " + blob + "\n")
+		}
+	}
+	return out.String()
 }
 
 // cutFiles keeps the per-file parts of a unified diff, in order, while they fit

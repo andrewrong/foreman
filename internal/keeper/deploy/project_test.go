@@ -294,7 +294,7 @@ func TestKeeperDeploysByDiffSinceLive(t *testing.T) {
 	if text := LiveState(ctx, clock.Real(), r.home, s).Text(); text != "已上线" {
 		t.Fatalf("docs only: status %q", text)
 	}
-	r.commit("ok", "src/x.go")
+	r.commit("ok", "src/配置 说明.txt")     // D-701: git quotes such a name without -z
 	head := r.commit("ok", "docs/b.md") // the last merge is docs, the one before it is not
 	if res := one(t, r.dep.Deploy(ctx, []*services.Service{s}, "", false)); res.Result != ResultOK || res.To != head {
 		t.Fatalf("an earlier change under deploy_paths was not deployed: %+v", res)

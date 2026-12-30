@@ -1820,3 +1820,9 @@ decisions:
     enforced_by: "test:commits-between-one-log；test:commits-between-failure-is-an-error；test:files-read-in-one-batch；test:files-read-failure-is-not-absence；test:covers-reads-in-batches；test:covers-history-is-read-once-per-range；test:remember-range"
     status: active
     # end D-697
+  - id: D-701
+    date: 2026-12-31
+    statement: "（任务 714；接任务 712：仓库自己的设置能让门禁看不到改动。）D-701：① 评审 diff、ship 顾问读到的 diff 从空树读属性（--attr-source）并关掉 textconv 与外部 diff 程序，是否二进制只按内容判定；二进制文件列出大小与 blob hash。合并仍按仓库的属性。② 工作树 TreeHash（L0 状态、ops 状态）在 git add -A 之后补记 submodule=all 下漏掉的指针移动。③ ops 与 keeper 读改动列表时同样带 --ignore-submodules=none、--no-renames，keeper 用 -z。④ 本次改动里含根 .gitattributes 时，L0 规划不采信 linguist-generated（补充 D-135，profiles.yaml 的 generated 条）。"
+    enforced_by: "test:review-packet-shows-text-whatever-attributes-say；test:l0-gate-sees-submodule-pointer-move；test:verify-sees-through-repository-settings；test:ship-advisor-shows-text-whatever-attributes-say；test:keeper-deploys-by-diff-since-live；test:l0-runs-roots-the-change-marks-generated"
+    status: active
+    # end D-701

@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/privguard"
@@ -15,6 +16,7 @@ import (
 // Git runs git in dir with a scrubbed environment plus extra variables and
 // returns its standard output.
 func Git(ctx context.Context, dir string, extraEnv []string, args ...string) (string, error) {
+	args = SeeAll(args)
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(privguard.ScrubbedGitEnv(), "HOME="+os.Getenv("HOME"), "GIT_OPTIONAL_LOCKS=0")
@@ -26,6 +28,28 @@ func Git(ctx context.Context, dir string, extraEnv []string, args ...string) (st
 		return string(out), fmt.Errorf("git %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return string(out), nil
+}
+
+// SeeAll returns args with the options that stop a repository from hiding a
+// change from a git diff, log or status: a submodule's "ignore = all", rename
+// detection in a list of names, and diff drivers (D-701; ops does not use the
+// workspace module, which has the same rule).
+func SeeAll(args []string) []string {
+	if len(args) == 0 {
+		return args
+	}
+	add := []string{"--ignore-submodules=none"}
+	switch args[0] {
+	case "diff", "diff-tree", "log", "show":
+		add = append(add, "--no-ext-diff", "--no-textconv")
+		if slices.Contains(args, "--name-only") || slices.Contains(args, "--name-status") {
+			add = append(add, "--no-renames")
+		}
+	case "status":
+	default:
+		return args
+	}
+	return slices.Insert(slices.Clone(args), 1, add...)
 }
 
 // Repo is a located repository.
@@ -60,6 +84,14 @@ func (r Repo) TreeHash(ctx context.Context) (string, error) {
 	env := []string{"GIT_INDEX_FILE=" + filepath.Join(scratch, "index")}
 	_, _ = Git(ctx, r.Root, env, "read-tree", "HEAD") // an unborn HEAD starts empty
 	if _, err := Git(ctx, r.Root, env, "add", "-A", "--", "."); err != nil {
+		return "", err
+	}
+	// "add -A" leaves a moved submodule pointer out under "ignore = all" (D-701).
+	moved, err := Git(ctx, r.Root, env, "diff-files", "-z", "--name-only", "--ignore-submodules=dirty")
+	if err == nil && moved != "" {
+		_, err = Git(ctx, r.Root, env, append([]string{"update-index", "--add", "--remove", "--"}, strings.Split(strings.TrimSuffix(moved, "\x00"), "\x00")...)...)
+	}
+	if err != nil {
 		return "", err
 	}
 	out, err := Git(ctx, r.Root, env, "write-tree")
