@@ -69,8 +69,17 @@ func TestPreflightBlocksDispatchAndHandsToMain(t *testing.T) {
 	if runs := s.RunsOf("coder"); len(runs) != 0 {
 		t.Fatalf("a coder session started while the preflight fails: %+v", runs)
 	}
+	// D-694: over a minute later the same head is checked once more; it still
+	// fails, so the project stays held and nobody is told again.
+	if !s.App.HealthTick(ctx, io.Discard) {
+		t.Error("the failed head was not checked again after the backoff")
+	}
 	if s.App.HealthTick(ctx, io.Discard) {
-		t.Error("the same head was checked again")
+		t.Error("the same head was checked again without waiting")
+	}
+	Query(t, s.App, `SELECT COUNT(*) FROM main_notes`, &notes)
+	if got := strings.Join(s.App.HealthLines(), "\n"); notes != 1 || !strings.Contains(got, "开工前自检：未通过") {
+		t.Errorf("after the retry: %d notes, status:\n%s", notes, got)
 	}
 
 	advance("[tools]\n")

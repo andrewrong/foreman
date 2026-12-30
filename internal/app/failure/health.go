@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
@@ -25,6 +26,9 @@ const HealthEvery = 24 * time.Hour
 // healthLogLines is how many lines of the failing log `foreman status` shows.
 const healthLogLines = 6
 
+// retriesPerDay is limits.infra (D-153).
+const retriesPerDay = 4
+
 // HealthRecord is what is kept of a project's last health check, in the meta
 // table of global.db under health/<project>, so a restart does not unblock an
 // unhealthy project without a new check.
@@ -36,6 +40,12 @@ type HealthRecord struct {
 	// Env is true when the failure is environment-class (D-105 1): only that
 	// closes the code gate.
 	Env bool `json:"env,omitempty"`
+	// TimedOut and Killed: see stagecheck.Health (D-694).
+	TimedOut time.Duration `json:"timed_out,omitempty"`
+	Killed   bool          `json:"killed,omitempty"`
+	// Retries counts the same-head checks of a failure made on RetryDay (D-694).
+	Retries  int    `json:"retries,omitempty"`
+	RetryDay string `json:"retry_day,omitempty"`
 	// EnvSig is the environment signature behind Env (D-320), "" when unknown.
 	EnvSig  string   `json:"env_sig,omitempty"`
 	Command []string `json:"command,omitempty"`
@@ -221,6 +231,9 @@ func (h *Health) Due(ctx context.Context) (string, bool, error) {
 	case h.Toolchain != nil && h.toolchainAt(ctx, sha) != rec.Toolchain:
 		return sha, true, nil
 	case rec.Head == sha:
+		if h.retryDue(*rec) {
+			return sha, true, nil
+		}
 		return "", false, nil
 	case !rec.OK:
 		// An unhealthy project is checked again on every new head, so a fix on
@@ -232,6 +245,39 @@ func (h *Health) Due(ctx context.Context) (string, bool, error) {
 		return "", false, nil
 	}
 	return sha, true, nil
+}
+
+// retryDue reports whether an environment or timeout failure is to be checked
+// again on its unchanged head (D-694): after the infra backoff (D-153: 1m, 5m,
+// 15m, 30m), at most retriesPerDay times a UTC day, so a one-off heals itself.
+func (h *Health) retryDue(rec HealthRecord) bool {
+	now := h.Clock.Now().UTC()
+	n := rec.retries(now)
+	at, err := time.Parse(time.RFC3339, rec.At)
+	return rec.Env && !rec.OK && n < retriesPerDay && (err != nil || now.Sub(at) >= blueprint.Backoff(n+1))
+}
+
+// retries are the same-head checks already made on the day of now.
+func (r HealthRecord) retries(now time.Time) int {
+	if r.RetryDay != now.UTC().Format(time.DateOnly) {
+		return 0
+	}
+	return r.Retries
+}
+
+// cut reports a command ended by its time limit or a signal (D-694): no
+// evidence against the machine, so the global breaker is not told.
+func (r HealthRecord) cut() bool { return r.TimedOut > 0 || r.Killed }
+
+// cause says why the command failed, from the structured verdict alone.
+func (r HealthRecord) cause() string {
+	switch {
+	case r.TimedOut > 0:
+		return fmt.Sprintf("超过时限 %s 被终止（l0_budget.timeout）", r.TimedOut)
+	case r.Killed:
+		return "进程被信号杀掉"
+	}
+	return r.Detail
 }
 
 // version is the foreman version records are made with.
@@ -257,6 +303,13 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		Command: res.Command, Detail: res.Detail, LogTail: res.LogTail, Env: !res.OK && res.Env, EnvSig: res.EnvSig}
 	if !rec.OK && !rec.Env {
 		rec.Failing = res.Failing
+	}
+	rec.TimedOut, rec.Killed = res.TimedOut, res.Killed
+	if now := h.Clock.Now(); prev != nil && rec.Env {
+		rec.RetryDay, rec.Retries = now.UTC().Format(time.DateOnly), prev.retries(now)
+		if prev.Env && prev.Head == sha {
+			rec.Retries++
+		}
 	}
 	if h.Toolchain != nil {
 		rec.Toolchain = h.toolchainAt(ctx, sha)
@@ -290,7 +343,7 @@ func (h *Health) route(rec HealthRecord) {
 	if rec.OK || !rec.Env {
 		return
 	}
-	if h.OnEnv != nil {
+	if h.OnEnv != nil && !rec.cut() {
 		h.OnEnv()
 	}
 	if h.Issues == nil {
@@ -299,10 +352,6 @@ func (h *Health) route(rec HealthRecord) {
 	why := rec.Detail
 	if rec.EnvSig != "" {
 		why = rec.EnvSig
-	} else if sig := stagecheck.EnvSignature(rec.LogTail); sig != "" {
-		// Infra events that carry no EnvSig (warm-store prepare failure, nice
-		// exec failure, L0 timeout) can still have a signature in their log.
-		why = sig
 	}
 	_ = h.Issues.Add(IssueEntry{Project: h.Project, Where: "health", Class: ClassEnv, Command: strings.Join(rec.Command, " "),
 		Head: rec.Head, Reason: why, Log: LogLines(rec.LogTail)})
@@ -325,8 +374,8 @@ func (h *Health) Lines() []string {
 	if why == "" {
 		why = "（无命令信息）"
 	}
-	if rec.Detail != "" {
-		why += "：" + rec.Detail
+	if c := rec.cause(); c != "" {
+		why += "：" + c
 	}
 	out := []string{fmt.Sprintf("项目 %s 体检未通过（%s）：%s", h.Project, short, why)}
 	tail := strings.Split(strings.TrimRight(rec.LogTail, "\n"), "\n")

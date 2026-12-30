@@ -752,7 +752,7 @@ tests:
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
 - {"name":"test:failure-cut-keeps-failing-part-everywhere","covers":["D-539"]}
 - {"name":"test:failure-cut-leaves-short-reason-alone","covers":["D-539"]}
-- {"name":"test:failure-fallback-multi-project","covers":["D-110"]}
+- {"name":"test:failure-fallback-multi-project","covers":["D-110","D-694"]}
 - {"name":"test:failure-routing","covers":["D-105","D-682"]}
 - {"name":"test:fault-handoff-belongs-to-dev-session","covers":["D-368","D-456"]}
 - {"name":"test:fault-handoff-leaves-note-for-main-window","covers":["D-384"]}
@@ -848,6 +848,7 @@ tests:
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
 - {"name":"test:headless-shell-config","covers":["D-524"]}
+- {"name":"test:health-cause-structured","covers":["D-694"]}
 - {"name":"test:health-check-dir-marked-in-use","covers":["D-629"]}
 - {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
 - {"name":"test:health-check-log-is-bounded","covers":["D-501"]}
@@ -855,6 +856,7 @@ tests:
 - {"name":"test:health-due-when-sandbox-runtime-changes","covers":["D-314","D-532"]}
 - {"name":"test:health-env-no-repair","covers":["D-320"]}
 - {"name":"test:health-env-node-test-split","covers":["D-386"]}
+- {"name":"test:health-env-retry-bounded","covers":["D-694"]}
 - {"name":"test:health-env-sandbox-eperm-split","covers":["D-354"]}
 - {"name":"test:health-env-shmget-split","covers":["D-355"]}
 - {"name":"test:health-history-is-bounded","covers":["D-493"]}
@@ -874,6 +876,7 @@ tests:
 - {"name":"test:health-tick-paused-project-waits-for-own-runs","covers":["D-552"]}
 - {"name":"test:health-tick-rechecks-paused-project-while-others-busy","covers":["D-552"]}
 - {"name":"test:health-tick-routine-check-still-waits-for-global-idle","covers":["D-552"]}
+- {"name":"test:health-timeout-spares-fuse","covers":["D-694"]}
 - {"name":"test:hook-ignores-other-commands","covers":["D-225"]}
 - {"name":"test:hook-pre-commit-blocks-stale-tree","covers":["D-225","ops:ops"]}
 - {"name":"test:idle-after-config","covers":["D-362"]}
@@ -1682,6 +1685,7 @@ tests:
 - {"name":"test:sandbox-cpu-share-adapts-to-load","covers":["D-614"]}
 - {"name":"test:sandbox-env-carries-sdk-root","covers":["D-366"]}
 - {"name":"test:sandbox-env-has-only-allowed-credentials","covers":["D-065","D-066"]}
+- {"name":"test:sandbox-goflags-no-vcs","covers":["D-694"]}
 - {"name":"test:sandbox-layout-policy","covers":["D-068"]}
 - {"name":"test:sandbox-log-dirs-denied","covers":["D-650"]}
 - {"name":"test:sandbox-loopback-live-ports-denied","covers":["D-650"]}

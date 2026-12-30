@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
-	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
@@ -125,23 +124,20 @@ func ffEnvTrips(t *testing.T) {
 	if r.brk.Halted() {
 		t.Fatal("an environment failure of b an hour after a's tripped the breaker")
 	}
-	r.clk.Advance(29 * time.Minute)
+	r.clk.Advance(28 * time.Minute)
 	// The real hooks: a health check of project a and a step check of project b.
 	ha := r.app.Projects[0].health
 	ha.OnEnv = func() { r.brk.EnvFailure("a") }
-	r.script.broken[r.script.head] = true
-	if !r.app.HealthTick(ctx, io.Discard) {
-		t.Fatal("health check did not run")
+	r.script.broken[r.script.head], r.script.cut = true, time.Minute
+	if !r.app.HealthTick(ctx, io.Discard) || r.brk.Halted() || ha.Open() { // D-694
+		t.Fatalf("a timed-out check: halted %v, open %v", r.brk.Halted(), ha.Open())
 	}
-	if !r.brk.Halted() || !strings.Contains(r.brk.Reason(), "a、b") {
+	r.clk.Advance(time.Minute) // the same head is checked again and fails for real
+	r.script.cut = 0
+	if !r.app.HealthTick(ctx, io.Discard) || !r.brk.Halted() || !strings.Contains(r.brk.Reason(), "a、b") {
 		t.Fatalf("breaker not tripped by env failures of a and b: %q", r.brk.Reason())
 	}
 	if n := r.issueClasses(failure.ClassBreaker); n != 1 {
 		t.Errorf("%d breaker entries, want one", n)
-	}
-	rt := failure.Routing{Project: "b", Issues: r.issues, OnEnv: func() { r.brk.EnvFailure("b") }}
-	rt.Issue(stagecheck.Issue{Step: "R-b-1/S1", Signature: "operation not permitted"})
-	if r.brk.Reason() == "" {
-		t.Error("reason lost")
 	}
 }

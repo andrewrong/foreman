@@ -83,6 +83,7 @@ type scriptedHealth struct {
 	// failing are heads whose own tests fail (not environment-class).
 	failing map[string][]stagecheck.PkgFailure
 	runs    []string
+	cut     time.Duration // the L0 time limit the run is cut at
 }
 
 func (s *scriptedHealth) ready(context.Context) (string, bool, error) { return s.head, true, nil }
@@ -90,7 +91,7 @@ func (s *scriptedHealth) ready(context.Context) (string, bool, error) { return s
 func (s *scriptedHealth) run(_ context.Context, sha string) (stagecheck.Health, error) {
 	s.runs = append(s.runs, sha)
 	if s.broken[sha] {
-		return stagecheck.Health{Head: sha, Env: true, Command: []string{"go", "test", "./..."}, LogTail: "--- FAIL: TestBind\nlisten tcp 127.0.0.1:0: bind: operation not permitted"}, nil
+		return stagecheck.Health{Head: sha, Env: true, TimedOut: s.cut, EnvSig: "operation not permitted", Command: []string{"go", "test", "./..."}, LogTail: "--- FAIL: TestBind\nlisten tcp 127.0.0.1:0: bind: operation not permitted"}, nil
 	}
 	if fs := s.failing[sha]; fs != nil {
 		return stagecheck.Health{Head: sha, Command: []string{"go", "test", "./..."}, Failing: fs, LogTail: "--- FAIL: TestSum"}, nil

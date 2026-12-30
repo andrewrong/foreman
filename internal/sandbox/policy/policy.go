@@ -471,8 +471,10 @@ func (p Policy) ProjectCacheDir() string { return p.in.ProjectCacheDir }
 // must agree, or the build cache would not hit). -trimpath keeps package
 // action IDs independent of the per-run module cache path; without it every
 // dependency in GOMODCACHE would recompile in each run. -modcacherw keeps the
-// module cache deletable (D-086 removes the run directory).
-const DefaultGoFlags = "-trimpath -modcacherw"
+// module cache deletable (D-086 removes the run directory). -buildvcs=false
+// stops go from querying git, whose stat cache write into the read-only module
+// cache prints "operation not permitted" (D-694).
+const DefaultGoFlags = "-trimpath -modcacherw -buildvcs=false"
 
 // GoCache is the session's writable clone of the project Go build cache.
 func (p Policy) GoCache() string {
