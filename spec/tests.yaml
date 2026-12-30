@@ -2020,9 +2020,12 @@ tests:
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
 - {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-629"]}
+- {"name":"test:testkit-git-ceiling-fails-a-passing-run","covers":["D-696"]}
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}
 - {"name":"test:testkit-short-root","covers":["D-529"]}
+- {"name":"test:testkit-template-copy-is-independent","covers":["D-696"]}
+- {"name":"test:testkit-template-copy-keeps-the-spelling","covers":["D-696"]}
 - {"name":"test:tests-yaml-fresh","covers":["D-576"]}
 - {"name":"test:testtrace-honours-retires-and-baseline","covers":["D-303"]}
 - {"name":"test:tick-error-logged-at-error","covers":["D-509"]}

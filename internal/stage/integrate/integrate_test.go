@@ -184,7 +184,8 @@ func (f *fetchLog) count() int {
 
 func newWorld(t *testing.T) *world { return newWorldWith(t, map[string]string{"b.txt": "b\n"}) }
 
-// newWorldWith is newWorld where the one merged-back step adds files.
+// newWorldWith is newWorld where the one merged-back step adds files. The
+// repositories are built once per shape and copied for each test (D-696).
 func newWorldWith(t *testing.T, files map[string]string) *world {
 	t.Helper()
 	root, err := os.MkdirTemp(testkit.ShortRoot(), "fm")
@@ -192,69 +193,24 @@ func newWorldWith(t *testing.T, files map[string]string) *world {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(root) })
+	testkit.CopyTemplate(t, os.Getenv(fixturesEnv), fmt.Sprint(files), root, func(t testing.TB, root string) {
+		testkit.WriteFile(t, filepath.Join(root, "head"), buildRepos(t, root, files))
+	})
+	head := testkit.ReadFile(t, filepath.Join(root, "head"))
+
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	fl := &fetchLog{}
-	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clk, Exec: fl.exec,
-		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	must := func(_ string, err error) {
-		t.Helper()
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	remote, work := filepath.Join(root, "remote.git"), filepath.Join(root, "work")
-	if err := os.MkdirAll(work, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	must(gr.Run(ctx, "", "init", "--bare", "-b", "main", remote))
-	must(gr.Run(ctx, work, "init", "-b", "main"))
-	if err := os.WriteFile(filepath.Join(work, "a.txt"), []byte("a\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	must(gr.Run(ctx, work, "add", "-A"))
-	must(gr.Run(ctx, work, "commit", "-m", "seed"))
-	must(gr.Run(ctx, work, "push", remote, "HEAD:refs/heads/main"))
-	m, err := session.CloneMirror(ctx, gr, session.MirrorDir(gr.Home(), "p"), remote)
-	if err != nil {
-		t.Fatal(err)
-	}
-	integ, err := wsintegrate.Init(ctx, gr, m, filepath.Join(root, "integ"), wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"})
+	gr := seedRunner(t, root, clk, fl.exec)
+	m := session.OpenMirror(gr, session.MirrorDir(gr.Home(), "p"))
+	integ, err := wsintegrate.Open(ctx, gr, m, filepath.Join(root, "integ"), integIdentity())
 	if err != nil {
 		t.Fatal(err)
 	}
 	termsPath := filepath.Join(root, "sensitive-terms.txt") // absent until a test writes it
 	integ.UsePushGuard(privguard.PushGate{TermsPath: termsPath}.Check)
-	sess, err := session.Create(ctx, gr, m, filepath.Join(root, "sess"), session.Spec{ReqID: "r1", BaseBranch: "main",
-		Identity: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A merged-back step so that foreman/r1 exists in the integration dir.
-	for name, body := range files {
-		if err := os.MkdirAll(filepath.Dir(filepath.Join(sess.Dir, name)), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(sess.Dir, name), []byte(body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	must(gr.Run(ctx, sess.Dir, "add", "-A"))
-	must(gr.Run(ctx, sess.Dir, "commit", "-q", "-m", "step"))
-	if err := integ.SyncFromMirror(ctx); err != nil {
-		t.Fatal(err)
-	}
-	ref := wsintegrate.StepRefPrefix + "steps/r1/S1"
-	if _, err := integ.FetchFromSession(ctx, sess.Dir, sess.Branch, ref); err != nil {
-		t.Fatal(err)
-	}
-	res, err := integ.SquashMergeBack(ctx, wsintegrate.MergeSpec{ReqID: "r1", StepID: "r1/S1", StepRef: ref, Subject: "step"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	remote := filepath.Join(root, "remote.git")
+	sess := &session.Repo{Dir: filepath.Join(root, "sess"), Branch: "foreman/r1"}
 
 	gh := &fakeGitHub{headOf: func(branch string) string {
 		sha, _ := gr.Line(ctx, remote, "rev-parse", "refs/heads/"+branch)
@@ -269,7 +225,7 @@ func newWorldWith(t *testing.T, files map[string]string) *world {
 	if err := o.EnsureFresh(ctx); err != nil {
 		t.Fatal(err)
 	}
-	return &world{t: t, root: root, remote: remote, git: gr, integ: integ, gh: gh, clk: clk, headSHA: res.SHA,
+	return &world{t: t, root: root, remote: remote, git: gr, integ: integ, gh: gh, clk: clk, headSHA: head,
 		termsPath: termsPath, sess: sess, fetches: fl,
 		env: Env{Integ: integ, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: termsPath}}}
 }
@@ -338,4 +294,72 @@ func TestIntegrateStagePushesCreatesPRAndPollsL1(t *testing.T) {
 	if err != nil || res.Event == nil || res.Event.Name != model.EventL1Fail || fmt.Sprint(res.Event.FailingTests) != "[unit]" || fmt.Sprint(res.Event.FailedChecks) != "[unit]" { // FailedChecks: D-192, the names the CI kit matches
 		t.Fatalf("failure: %+v err %v", res, err)
 	}
+}
+
+func TestMain(m *testing.M) { os.Exit(testkit.RunCounted(fixturesEnv, gitCeiling, m.Run)) }
+
+func seedRunner(t testing.TB, root string, clk clock.Clock, ex wsgit.ExecFunc) *wsgit.Runner {
+	t.Helper()
+	gr, err := wsgit.New(wsgit.Config{Home: filepath.Join(root, "gh"), Clock: clk, Exec: testkit.Counted(t, fixturesEnv, ex, wsgit.OSExec),
+		Ident: &wsgit.Identity{Name: "seed", Email: "seed@users.noreply.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gr
+}
+
+// buildRepos makes the remote, mirror, integration and session repositories
+// with one step (adding files) merged back, and returns the merged head.
+func buildRepos(t testing.TB, root string, files map[string]string) string {
+	t.Helper()
+	ctx := context.Background()
+	gr := seedRunner(t, root, clock.NewFake(time.Unix(1_800_000_000, 0)), nil)
+	must := func(_ string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	remote := testkit.SeedRemote(t, gr.Run, root, map[string]string{"a.txt": "a\n"})
+	m, err := session.CloneMirror(ctx, gr, session.MirrorDir(gr.Home(), "p"), remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	integ, err := wsintegrate.Init(ctx, gr, m, filepath.Join(root, "integ"), integIdentity())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess, err := session.Create(ctx, gr, m, filepath.Join(root, "sess"), session.Spec{ReqID: "r1", BaseBranch: "main",
+		Identity: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A merged-back step so that foreman/r1 exists in the integration dir.
+	testkit.WriteFiles(t, sess.Dir, files)
+	must(gr.Run(ctx, sess.Dir, "add", "-A"))
+	must(gr.Run(ctx, sess.Dir, "commit", "-q", "-m", "step"))
+	if err := integ.SyncFromMirror(ctx); err != nil {
+		t.Fatal(err)
+	}
+	ref := wsintegrate.StepRefPrefix + "steps/r1/S1"
+	if _, err := integ.FetchFromSession(ctx, sess.Dir, sess.Branch, ref); err != nil {
+		t.Fatal(err)
+	}
+	res, err := integ.SquashMergeBack(ctx, wsintegrate.MergeSpec{ReqID: "r1", StepID: "r1/S1", StepRef: ref, Subject: "step"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.SHA
+}
+
+// fixturesEnv names the directory TestMain makes for the repository templates
+// and the git tally (D-696). gitCeiling bounds the git processes started
+// through the worlds' runners; raise it only for new cases.
+const (
+	fixturesEnv = "FOREMAN_TEST_INTEGRATE_FIXTURES"
+	gitCeiling  = 2600
+)
+
+func integIdentity() wsgit.Identity {
+	return wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}
 }
