@@ -123,6 +123,8 @@ type Source struct {
 	Privacy func() []string
 	// Gates is the last privacy gate run of every project (D-692).
 	Gates func() []string
+	// Jobs is each scheduled job's last run, result and next time (D-693).
+	Jobs func() []string
 	// Caches returns one line per project with the size of its warm cache
 	// (D-385); nil when none is measured yet.
 	Caches func() []string
@@ -258,6 +260,9 @@ func (s Source) Snapshot(ctx context.Context) (Status, error) {
 	}
 	if s.Gates != nil {
 		st.Gates = s.Gates()
+	}
+	if s.Jobs != nil {
+		st.Jobs = s.Jobs()
 	}
 	if s.Caches != nil {
 		st.Caches = s.Caches()

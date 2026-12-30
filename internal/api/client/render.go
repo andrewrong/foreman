@@ -62,6 +62,7 @@ func Render(st server.Status, loc *time.Location) string {
 	section(&b, "项目缓存", st.Caches)
 	section(&b, "隐私复查", st.Privacy)
 	section(&b, "隐私门禁", st.Gates)
+	section(&b, "定时任务", st.Jobs)
 	section(&b, "项目体检", st.Health)
 	section(&b, "项目接入（隐私项）", st.Onboarding)
 

@@ -12,12 +12,11 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
-	"time"
 
 	"github.com/BurntSushi/toml"
 
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/ops/jobs"
 )
 
 // The lines "privguard review" prints. Only the place, the category and the
@@ -105,10 +104,8 @@ func (r runner) review(ctx context.Context, p repo) result {
 	_ = costs.Close()
 	defer func() { _ = os.Remove(costs.Name()) }()
 	cmd := exec.CommandContext(ctx, r.cfg.Program, "review", "--home", r.cfg.Home, p.Path)
-	cmd.WaitDelay = 10 * time.Second
 	// The model command and claude are privguard's children: kill them with it.
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
+	jobs.OwnGroup(cmd)
 	cmd.Env = append(cmd.Environ(), costEnv+"="+costs.Name(), "FOREMAN_HOME="+r.home)
 	// privguard finds "foreman privacy-ask" beside this binary, whose directory
 	// changes with every release.

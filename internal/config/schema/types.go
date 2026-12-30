@@ -100,6 +100,7 @@ type Runtime struct {
 	Tools         Tools         `toml:"tools"`          // D-536
 	Models        ModelMap      `toml:"models"`         // D-582
 	Docker        DockerPrune   `toml:"docker_prune"`   // D-602
+	Jobs          []Job         `toml:"jobs"`           // D-693
 }
 
 // DockerPrune is the keeper's weekly cleanup of unused docker images (D-602).

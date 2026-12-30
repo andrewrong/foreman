@@ -71,7 +71,7 @@ func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 	home := shortHome(t)
 	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{
 		"runtime.toml": "secrets_dir = \"/srv/s\"\n[parallel]\nworkers = 3\n[sandbox]\nsession_nice = 7\ncpu_watch_after = \"4m\"\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\n" +
-			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\", \"/srv/data\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
+			"read_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\", \"/srv/data\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n[[jobs]]\nname = \"b\"\nprogram = \"/b\"\nat = \"11:00\"\n",
 		"roles.toml":         rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"trunk\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n",
 	})
@@ -82,7 +82,7 @@ func TestConfigFromFilesMapsEveryOwnerKey(t *testing.T) {
 	}
 	if cfg.SrtPath != "/srv/srt" || cfg.NodeDir != "/srv/node" || cfg.SecretsDir != "/srv/s" || cfg.Workers != 3 ||
 		!reflect.DeepEqual(cfg.ReadPaths, []string{"/srv/go"}) || !reflect.DeepEqual(cfg.DenyRoots, []string{"/srv/home", "/srv/data"}) ||
-		cfg.OwnerHome != "/srv/home" {
+		cfg.OwnerHome != "/srv/home" || len(cfg.Jobs) != 1 || cfg.Jobs[0].Program != "/b" { // D-693
 		t.Errorf("runtime values not mapped: %+v", cfg)
 	}
 	if cfg.SessionLimits != (launch.Limits{Nice: 7, CPUPercent: 90, CPUAfter: 4 * time.Minute}) { // D-443

@@ -9,6 +9,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/rehearse"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/app/toolwire"
+	"github.com/andrewrong/foreman/internal/ops/jobs"
 	"github.com/andrewrong/foreman/internal/ops/privreview"
 	"github.com/andrewrong/foreman/internal/ops/window"
 	"github.com/andrewrong/foreman/internal/procid"
@@ -82,6 +83,7 @@ type Config struct {
 	Pipeline                   *schema.Pipeline     // pipeline.*; nil means the defaults (D-232)
 	WorktreeSweep              schema.WorktreeSweep // worktree_sweep.*: periodic stale worktree sweep; no repos = off (D-450)
 	PrivacyReview              schema.PrivacyReview // privacy_review.*: daily privacy review; no program = off (D-660)
+	Jobs                       []schema.Job         // [[jobs]] (D-693)
 
 	Clock clock.Clock
 	// DockerExec runs docker for foreman prod log of a container service
@@ -311,6 +313,7 @@ type App struct {
 	onboardBusy atomic.Bool
 	healthWG    sync.WaitGroup
 	Privacy     privreview.Daily
+	jobs        jobs.Runner // D-693
 	// the periodic default branch look (D-371); basePolled is owned by the one running it.
 	baseBusy   atomic.Bool
 	ghBusy     atomic.Bool  // the GitHub mirror pass (D-494) is running
