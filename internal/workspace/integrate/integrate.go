@@ -32,6 +32,8 @@ type Dir struct {
 	guard  PushGuard // UsePushGuard; nil refuses every push
 
 	packLimit int // repack after a fetch once more packs than this
+
+	memo memo // answers about ranges of full object ids (Remember)
 }
 
 // DefaultPackLimit is how many packs the directory may hold before a fetch

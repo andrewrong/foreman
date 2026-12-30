@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"sort"
@@ -23,31 +24,37 @@ type CoverItem struct{ ID, Text string }
 func testKey(file, name string) string { return path.Dir(file) + "\x00" + name }
 
 // commitTests are the keys of the new tests a commit adds to its test files.
+// The files are read in one batch (D-697).
 func commitTests(ctx context.Context, integ *integrate.Dir, c integrate.Commit) ([]string, error) {
-	before := map[string]bool{}
-	var now []string
+	var refs []integrate.FileRef
 	for _, f := range c.Files {
 		if !IsTestFile(f.Path) {
 			continue
 		}
 		if !f.Added { // the old text of a modified or deleted file: its tests existed before
-			old, _, err := integ.FileAt(ctx, c.SHA+"^", f.Path)
-			if err != nil {
-				return nil, err
+			refs = append(refs, integrate.FileRef{Rev: c.SHA + "^", Path: f.Path})
+		}
+		if !f.Deleted {
+			refs = append(refs, integrate.FileRef{Rev: c.SHA, Path: f.Path})
+		}
+	}
+	files, err := integ.FilesRead(ctx, refs)
+	if err != nil {
+		return nil, err
+	}
+	before := map[string]bool{}
+	var now []string
+	for i, r := range refs {
+		old := r.Rev != c.SHA
+		if !files[i].OK && !old {
+			return nil, nil
+		}
+		for _, t := range scanTests(r.Path, files[i].Content) {
+			if old {
+				before[testKey(r.Path, t.Name)] = true
+			} else {
+				now = append(now, testKey(r.Path, t.Name))
 			}
-			for _, t := range scanTests(f.Path, old) {
-				before[testKey(f.Path, t.Name)] = true
-			}
-		}
-		if f.Deleted {
-			continue
-		}
-		body, ok, err := integ.FileAt(ctx, c.SHA, f.Path)
-		if err != nil || !ok {
-			return nil, err
-		}
-		for _, t := range scanTests(f.Path, body) {
-			now = append(now, testKey(f.Path, t.Name))
 		}
 	}
 	return slices.DeleteFunc(now, func(k string) bool { return before[k] }), nil
@@ -83,17 +90,18 @@ func loadHistory(ctx context.Context, integ *integrate.Dir, base, head string) (
 			}
 		}
 	}
-	for f := range files {
-		body, ok, err := integ.FileAt(ctx, head, f)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			continue
-		}
-		for _, t := range scanTests(f, body) {
+	var refs []integrate.FileRef
+	for _, f := range slices.Sorted(maps.Keys(files)) {
+		refs = append(refs, integrate.FileRef{Rev: head, Path: f})
+	}
+	atHead, err := integ.FilesRead(ctx, refs)
+	if err != nil {
+		return nil, err
+	}
+	for i, r := range refs { // a file gone at the head has no content, so no markers
+		for _, t := range scanTests(r.Path, atHead[i].Content) {
 			if len(t.Covers) > 0 {
-				k := testKey(f, t.Name)
+				k := testKey(r.Path, t.Name)
 				h.covers[k] = append(h.covers[k], t.Covers...)
 			}
 		}
@@ -106,10 +114,11 @@ func nameOf(key string) string { return key[strings.Index(key, "\x00")+1:] }
 // addedCovers maps each item to the covers tests (by the markers at the head) the
 // history base..head added, and each such test name to the commit that added it first.
 func addedCovers(ctx context.Context, integ *integrate.Dir, base, head string) (by map[string][]string, first map[string]string, err error) {
-	h, err := loadHistory(ctx, integ, base, head)
+	v, err := integ.Remember(base, head, func() (any, error) { return loadHistory(ctx, integ, base, head) })
 	if err != nil {
 		return nil, nil, err
 	}
+	h := v.(*history) // read only from here on
 	by, first = map[string][]string{}, map[string]string{}
 	for k, c := range h.first {
 		first[nameOf(k)] = c
