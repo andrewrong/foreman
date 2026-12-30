@@ -149,9 +149,10 @@ func ReclaimPressure(root, home string, now time.Time, free int) ([]string, erro
 
 // TmpPressureLine is the daemon's log line of a sweep that found less than
 // shorttmp.LowFree free; cache is what the trim left, measured here when the
-// trim was skipped. ok is false with room enough.
-func TmpPressureLine(root string, free int, cache int64, skipped bool) (line string, ok bool) {
-	if free >= shorttmp.LowFree {
+// trim was skipped. free and onVolume are VolumeFree's reading. ok is false with
+// room enough or off a volume of its own, and then nothing is measured (D-702).
+func TmpPressureLine(root string, free int, onVolume bool, cache int64, skipped bool) (line string, ok bool) {
+	if !onVolume || free >= shorttmp.LowFree {
 		return "", false
 	}
 	if skipped {

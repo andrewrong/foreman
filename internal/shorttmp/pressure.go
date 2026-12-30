@@ -189,14 +189,24 @@ func idleSince(p string, cut time.Time) bool {
 
 var errRecent = errors.New("recently changed")
 
-// LargestEntries words the n largest entries of root other than the Go build
-// cache, by allocated size.
+// ours reports that the top-level entry name of a tmp root is foreman's: a kind
+// Classify knows, or one of the fixed directories and prefixes it creates.
+func ours(name string) bool {
+	if kind, _, _ := Classify(name); kind != KindUnknown {
+		return true
+	}
+	return name == "gotmp" || name == "cargo-target" || name == "rrkeep" || strings.HasPrefix(name, "onboard-")
+}
+
+// LargestEntries words the n largest of foreman's own entries of root other than
+// the Go build cache, by allocated size. Anything else under root is never looked
+// into (D-702): a shared tmp root holds other programs' data.
 func LargestEntries(root string, n int) string {
 	ents, _ := os.ReadDir(root)
 	sizes := map[string]int64{}
 	var names []string
 	for _, e := range ents {
-		if e.Name() == "gocache" {
+		if e.Name() == "gocache" || !ours(e.Name()) {
 			continue
 		}
 		names = append(names, e.Name())

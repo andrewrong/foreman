@@ -1826,3 +1826,9 @@ decisions:
     enforced_by: "test:review-packet-shows-text-whatever-attributes-say；test:l0-gate-sees-submodule-pointer-move；test:verify-sees-through-repository-settings；test:ship-advisor-shows-text-whatever-attributes-say；test:keeper-deploys-by-diff-since-live；test:l0-runs-roots-the-change-marks-generated"
     status: active
     # end D-701
+  - id: D-702
+    date: 2026-12-31
+    statement: "（任务 715；补充 D-629，只在文本里引用，F8。事因：tmp root 不是内存盘时，每次清扫都为一条不会写出的日志走遍整个 tmp root，本机共享 tmp 根 31 GB，单个用例最长 42 秒。）D-702：① 只有 tmp root 是独立卷且空闲低于 30% 时才为压力日志行量大小。② 该行的“最大条目”只在 foreman 自己的顶层条目里取（shorttmp.Classify 认得的各类目录、gotmp、cargo-target、rrkeep、onboard-*），别人的条目从不进入。回收范围不变。"
+    enforced_by: "test:tmp-pressure-sizes-nothing-off-ram-disk；test:tmp-pressure-logs-largest-entries"
+    status: active
+    # end D-702

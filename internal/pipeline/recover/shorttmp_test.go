@@ -65,3 +65,16 @@ func TestSweepShortTmpKeepsLiveRuns(t *testing.T) {
 		}
 	}
 }
+
+// test:tmp-pressure-sizes-nothing-off-ram-disk (D-702): a tmp root that is not a
+// volume of its own gets no pressure line, so nothing under it is measured; its
+// free reading (0) says nothing.
+func TestTmpPressureSizesNothingOffRamDisk(t *testing.T) {
+	root := t.TempDir()
+	if line, ok := TmpPressureLine(root, 0, false, 0, false); ok {
+		t.Errorf("a pressure line off a RAM disk: %q", line)
+	}
+	if _, ok := TmpPressureLine(root, 0, true, 0, false); !ok {
+		t.Error("a full RAM disk got no pressure line")
+	}
+}
