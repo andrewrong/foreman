@@ -1571,6 +1571,7 @@ tests:
 - {"name":"test:req-show-command","covers":["D-363"]}
 - {"name":"test:req-verdict-judge","covers":["D-363"]}
 - {"name":"test:req-verdict-load","covers":["D-363"]}
+- {"name":"test:require-terms-reaches-project-gate","covers":["D-692"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
 - {"name":"test:requirement-chain-step","covers":["D-572"]}

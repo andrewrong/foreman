@@ -63,7 +63,7 @@ func TestLocalBindPerProject(t *testing.T) {
 
 // projectsConfig writes a config/projects/<name>.toml per entry (value appended
 // to a minimal project; sandboxExtra joins [sandbox]) and loads the Config.
-func projectsConfig(t *testing.T, sandboxExtra string, projects map[string]string) (string, Config, error) {
+func projectsConfig(t *testing.T, sandboxExtra string, projects map[string]string, seed ...string) (string, Config, error) {
 	t.Helper()
 	home := shortHome(t)
 	files := map[string]string{"roles.toml": rolesTOML, "runtime.toml": strings.Replace(modelTestRuntime, "[sandbox]\n", "[sandbox]\n"+sandboxExtra, 1)}
@@ -73,6 +73,9 @@ func projectsConfig(t *testing.T, sandboxExtra string, projects map[string]strin
 			l0 = ""
 		}
 		files["projects/"+n+".toml"] = "repo_path = \"/srv/" + n + "\"\ngithub_repo = \"acme/" + n + "\"\ndefault_branch = \"main\"\n" + l0 + extra
+	}
+	for _, rel := range seed { // further config files, one word each
+		files[rel] = "axolotl\n"
 	}
 	testkit.WriteFiles(t, filepath.Join(home, "config"), files)
 	eff, err := schema.Load(home)
@@ -110,5 +113,19 @@ func TestR1DeclaredHostsReachSandbox(t *testing.T) {
 	}
 	if got := ins["plain"].ExtraHosts; len(got) != 0 || !slices.Equal(ins["plain"].Families, policy.AllFamilies()) {
 		t.Errorf("project without r1_declared: ExtraHosts %v, families %v; want only the R0 package hosts", got, ins["plain"].Families)
+	}
+}
+
+// D-692: require_terms of a project file reaches that project's gate.
+func TestRequireTermsReachesProjectGate(t *testing.T) {
+	t.Parallel()
+	_, cfg, err := projectsConfig(t, "", map[string]string{"a": "require_terms = true\n", "b": "require_terms = true\n", "c": ""}, "projects/a.terms.txt", "projects/b.terms.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, pc := range cfg.projectConfigs() {
+		if got, want := (&App{}).gateProof(cfg.forProject(pc)).RequireTerms, pc.Name != "c"; got != want {
+			t.Errorf("project %s: require_terms %v, want %v", pc.Name, got, want)
+		}
 	}
 }
