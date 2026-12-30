@@ -1,11 +1,13 @@
 package schema
 
 import (
-	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
+
+	"github.com/andrewrong/privguard"
 )
 
 // TermsFile is the global sensitive-terms list inside Dir (CF-13).
@@ -37,12 +39,12 @@ func RequireGlobalTerms(home string) error {
 	return nil
 }
 
-// GuardTerms runs guard only while the global list of home exists.
-func GuardTerms(home string, guard func(ctx context.Context, dir, base, head string) error) func(ctx context.Context, dir, base, head string) error {
-	return func(ctx context.Context, dir, base, head string) error {
-		if err := RequireGlobalTerms(home); err != nil {
-			return err
-		}
-		return guard(ctx, dir, base, head)
+// requiredTerms refuses a project that declares its own list (require_terms)
+// while the list is missing, unreadable or without a word (D-692).
+func requiredTerms(root string, p Project) error {
+	rel := ProjectsDir + "/" + p.Name + ProjectTermsSuffix
+	if !p.RequireTerms || privguard.StateOfTerms(filepath.Join(root, filepath.FromSlash(rel))) == privguard.TermsFilled {
+		return nil
 	}
+	return fmt.Errorf("%s/%s%s: require_terms is set but %s is missing, unreadable or has no word", ProjectsDir, p.Name, projectExt, rel)
 }

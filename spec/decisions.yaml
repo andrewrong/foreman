@@ -1775,3 +1775,9 @@ decisions:
     enforced_by: "test:privacy-review-daily-loop；test:privacy-review-notes-only-new；test:privacy-review-failed-run-keeps-known；test:privacy-review-unwritten-note-stays-new；test:privacy-review-returning-finding-is-new；test:privacy-review-first-run-after-upgrade；test:privacy-review-long-note-says-what-is-missing；test:privacy-review-log-lists-every-finding"
     status: active
     # end D-691
+  - id: D-692
+    date: 2026-12-30
+    statement: "（任务 705；owner 要求：项目只有被证明接入了隐私门禁才算接入。补充 D-126、D-287、D-662，只在文本里引用，F8。事因：看不出进程内的 privguard 门禁有没有跑过、读了哪些词表；项目词表写错名或为空会静默放行；库内 panic 会带走 foremand。）D-692：① 门禁（推送前检查与 check 阶段扫描）每次运行写一行 foremand 日志：项目、需求、步骤（推送前检查为空）、被扫提交、结果 clean/refused/error、privguard 版本、全局词数、项目词数、规则集（private 表示带 owner 词表，public 表示只用内置规则；foremand 里的两处都是 private）、耗时；只有计数，没有词与匹配值。每个项目最后一次运行另存 global.db meta 的 privacy.gate.<项目>，不新增表。② foreman status 增加“隐私门禁”一节：每个在服务的项目的上次运行时间、结果、全局词数、项目词数与版本；没有记录写“没有运行记录”。③ 项目文件可写 require_terms = true，声明 config/projects/<项目>.terms.txt 必须存在且至少一个词；缺失、文件名写错、只有注释或读不了时配置检查（foreman config check 与配置加载）和门禁都失败。不写该键行为不变。④ 库内 panic 变为门禁错误（不记录 panic 的值）；单次扫描限时 5 分钟，超时或 context 结束按错误处理，不放行。库不在匹配过程中看 context，超时的扫描协程留在后台直到自行结束。未覆盖：coder 会话沙箱里的 L0 预检（只用内置规则、不读词表）、接入基线与预演全树扫描、需求草稿检查不记录；这些路径没有加 panic 与时限保护。"
+    enforced_by: "test:privacy-gate-run-is-recorded；test:privacy-gate-required-list-missing-refuses；test:privacy-gate-panic-fails-closed；test:privacy-gate-timeout-fails-closed；test:blueprint-privacy-gate-runs-recorded；test:config-check-required-terms-list"
+    status: active
+    # end D-692

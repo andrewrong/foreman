@@ -62,6 +62,8 @@ type Env struct {
 	// P2, P3, P4 and the owner's terms list over every commit of the step.
 	// Required: a zero Gate fails every check.
 	Gate privguard.PushGate
+	// Proof records each run of Gate (D-692).
+	Proof GateProof
 	// L0Timeout is l0_budget.timeout (CF-12, D-195): the longest one L0 command
 	// may run. A command over it is killed with its whole process group and the
 	// check ends as infra "timed out". Zero means no limit (tests, and callers
@@ -502,7 +504,7 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	if err != nil {
 		return model.Event{}, false, fmt.Errorf("check: privacy scan base: %w", err)
 	}
-	err = env.Gate.Check(ctx, env.Integ.Path, base, head)
+	err = env.Proof.Scan(ctx, env.Gate, reqID, r.StepID, env.Integ.Path, base, head)
 	var refused *privguard.Refusal
 	switch {
 	case err == nil:
