@@ -242,7 +242,7 @@ func checkWant(t *testing.T, env Env, r Request, want string) model.Event {
 // through the worlds' runners; raise it only for new cases.
 const (
 	fixturesEnv = "FOREMAN_TEST_CHECK_FIXTURES"
-	gitCeiling  = 4900
+	gitCeiling  = 4150
 )
 
 func integIdentity() wsgit.Identity {

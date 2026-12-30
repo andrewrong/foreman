@@ -1800,3 +1800,9 @@ decisions:
     enforced_by: "test:testkit-template-copy-is-independent；test:testkit-template-copy-keeps-the-spelling；test:testkit-git-ceiling-fails-a-passing-run"
     status: active
     # end D-696
+  - id: D-697
+    date: 2026-12-31
+    statement: "（任务 710；接 D-696 ③：产品代码启动 git 过多。）D-697：① CommitsBetween 用一次 git log（NUL 分隔）读整个范围；输出不符合格式即报错，不返回短列表。② 同一版本要读的多个文件用一次 git cat-file --batch 读完（标准输入一次给全，进程在本次调用内退出）；「无此文件」「空文件」「git 失败」三者分开：batch 找不到或名字含换行时查树，只有树里确无该条目才算没有，版本不存在或对象缺失是错误（此前一律当作没有）。③ 覆盖表的历史读取按（base 全长 sha，head 全长 sha）缓存在集成目录对象上，最多 32 条，丢最旧；含会移动的名字时不缓存，失败不缓存。④ 不缓存 BranchSHA 与 MergeBase：两者的答案都依赖会移动的引用（需求分支、mirror 默认分支），一轮内用不可变参数重复问的地方只在 L0 失败的路径上，收益可忽略。⑤ 未处理：项目的 .gitmodules 对子模块写 ignore = all 时，git diff 与 diff-tree 都不列出其指针变化（本任务保持原答案），另立任务。"
+    enforced_by: "test:commits-between-one-log；test:commits-between-failure-is-an-error；test:files-read-in-one-batch；test:files-read-failure-is-not-absence；test:covers-reads-in-batches；test:covers-history-is-read-once-per-range；test:remember-range"
+    status: active
+    # end D-697

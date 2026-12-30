@@ -427,6 +427,8 @@ tests:
 - {"name":"test:coder-told-guarded-paths-approved-at-merge","covers":["D-555"]}
 - {"name":"test:coder-waiver-recorded-on-run","covers":["D-224"]}
 - {"name":"test:collect-keeps-failure-note-and-class","covers":["D-200"]}
+- {"name":"test:commits-between-failure-is-an-error","covers":["D-697"]}
+- {"name":"test:commits-between-one-log","covers":["D-697"]}
 - {"name":"test:config-approved-image-applied-live","covers":["D-636"]}
 - {"name":"test:config-approved-image-loads","covers":["D-636"]}
 - {"name":"test:config-approved-image-malformed","covers":["D-636"]}
@@ -489,6 +491,8 @@ tests:
 - {"name":"test:context-names-real-input-samples","covers":["D-522"]}
 - {"name":"test:context-names-run-directory","covers":["D-121"]}
 - {"name":"test:context-pack-lists-resources","covers":["access:access"]}
+- {"name":"test:covers-history-is-read-once-per-range","covers":["D-697"]}
+- {"name":"test:covers-reads-in-batches","covers":["D-697"]}
 - {"name":"test:cpu-budget-classifies-by-recorded-time","covers":["D-604"]}
 - {"name":"test:cpu-budget-fifo-and-heavy-fallback","covers":["D-604"]}
 - {"name":"test:cpu-budget-is-cores-minus-reserve","covers":["D-604"]}
@@ -760,6 +764,8 @@ tests:
 - {"name":"test:fault-handoff-same-error-stays-with-dev-session","covers":["D-368","D-456"]}
 - {"name":"test:fetch-from-session-refuses-head-off-branch","covers":["D-668"]}
 - {"name":"test:file-limit-target","covers":["D-603"]}
+- {"name":"test:files-read-failure-is-not-absence","covers":["D-697"]}
+- {"name":"test:files-read-in-one-batch","covers":["D-697"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
@@ -1559,6 +1565,7 @@ tests:
 - {"name":"test:rehearsal-warms-cache-first","covers":["D-484"]}
 - {"name":"test:rehearse-route-does-not-block-others","covers":["D-425"]}
 - {"name":"test:release-assemble-completes-payload","covers":["D-525"]}
+- {"name":"test:remember-range","covers":["D-697"]}
 - {"name":"test:repair-handoff-note-sections","covers":["D-301"]}
 - {"name":"test:repair-round-fresh-session","covers":["D-301"]}
 - {"name":"test:req-after-command-and-status-text","covers":["D-188"]}
