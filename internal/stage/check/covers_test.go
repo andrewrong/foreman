@@ -105,6 +105,65 @@ func (w *world) coversRange(t *testing.T) (head, base string) {
 	return head, base
 }
 
+// While CI runs the table is asked for every tick: the same base and head are
+// read once (D-697).
+func TestCoversHistoryIsReadOncePerRange(t *testing.T) {
+	t.Parallel()
+	var starts atomic.Int64
+	var fail atomic.Bool
+	w := newWorldExec(t, func(ctx context.Context, c wsgit.Command) (wsgit.Result, error) {
+		starts.Add(1)
+		if fail.Load() {
+			return wsgit.Result{ExitCode: 128}, nil
+		}
+		return wsgit.OSExec(ctx, c)
+	})
+	ctx := context.Background()
+	items := []CoverItem{{ID: "A1", Text: "sums"}, {ID: "A2", Text: "diffs"}}
+	table := func(base, head string, items []CoverItem) (string, int64) {
+		t.Helper()
+		starts.Store(0)
+		out, err := CoverageTable(ctx, w.integ, base, head, items)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, starts.Load()
+	}
+	w.commit(map[string]string{"sum_test.go": coveredSumTest})
+	head, base := w.coversRange(t)
+
+	fail.Store(true)
+	if out, err := CoverageTable(ctx, w.integ, base, head, items); err == nil {
+		t.Fatalf("a failing git gave a table:\n%s", out)
+	}
+	fail.Store(false)
+	first, n := table(base, head, items) // the failure was not kept
+	if n == 0 || !strings.Contains(first, "| A1 | sums | TestSum |") {
+		t.Fatalf("first table after %d processes:\n%s", n, first)
+	}
+	if again, n := table(base, head, items); n != 0 || again != first {
+		t.Errorf("same range: %d processes, table:\n%s", n, again)
+	}
+	if other, n := table(base, head, []CoverItem{{ID: "A1", Text: "reworded"}}); n != 0 || !strings.Contains(other, "| A1 | reworded | TestSum |") {
+		t.Errorf("other items over the same range: %d processes, table:\n%s", n, other)
+	}
+	// a name that can move is read every time
+	for range 2 {
+		if _, n := table(base, "HEAD", items); n == 0 {
+			t.Error("a ref name was answered from the cache")
+		}
+	}
+
+	w.commit(map[string]string{"diff_test.go": coveredDiffTest})
+	next, _ := w.coversRange(t)
+	if moved, n := table(base, next, items); n == 0 || !strings.Contains(moved, "| A2 | diffs | TestDiff |") {
+		t.Errorf("new head: %d processes, table:\n%s", n, moved)
+	}
+	if _, n := table(next, next, items); n == 0 {
+		t.Error("new base: answered from the cache")
+	}
+}
+
 // test:red-green-head-covers-decide (D-295): the covers markers at the head
 // decide which items have a new test, and a test is the same test when package and
 // name match, whatever file it sits in.

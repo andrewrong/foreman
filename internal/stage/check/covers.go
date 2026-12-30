@@ -114,10 +114,11 @@ func nameOf(key string) string { return key[strings.Index(key, "\x00")+1:] }
 // addedCovers maps each item to the covers tests (by the markers at the head) the
 // history base..head added, and each such test name to the commit that added it first.
 func addedCovers(ctx context.Context, integ *integrate.Dir, base, head string) (by map[string][]string, first map[string]string, err error) {
-	h, err := loadHistory(ctx, integ, base, head)
+	v, err := integ.Remember(base, head, func() (any, error) { return loadHistory(ctx, integ, base, head) })
 	if err != nil {
 		return nil, nil, err
 	}
+	h := v.(*history) // read only from here on
 	by, first = map[string][]string{}, map[string]string{}
 	for k, c := range h.first {
 		first[nameOf(k)] = c

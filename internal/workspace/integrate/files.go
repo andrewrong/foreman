@@ -82,10 +82,10 @@ func parseBatch(out, name string) (f File, found bool, rest string, err error) {
 	}
 	head, rest, ok := strings.Cut(out, "\n")
 	fields := strings.Fields(head)
-	if ok && len(fields) == 2 && fields[1] == "submodule" && isObjectID(fields[0]) {
+	if ok && len(fields) == 2 && fields[1] == "submodule" && IsObjectID(fields[0]) {
 		return File{}, true, rest, nil
 	}
-	if !ok || len(fields) != 3 || !isObjectID(fields[0]) {
+	if !ok || len(fields) != 3 || !IsObjectID(fields[0]) {
 		return File{}, false, "", errBatchFormat
 	}
 	size, err := strconv.Atoi(fields[2])

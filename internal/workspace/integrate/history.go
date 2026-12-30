@@ -47,7 +47,7 @@ func parseLog(out string) ([]Commit, error) {
 	f = f[:len(f)-1]
 	var commits []Commit
 	for i := 0; i < len(f); {
-		if f[i] != "" || i+2 >= len(f) || !isObjectID(f[i+1]) {
+		if f[i] != "" || i+2 >= len(f) || !IsObjectID(f[i+1]) {
 			return nil, errLogFormat
 		}
 		c := Commit{SHA: f[i+1], Subject: strings.TrimSpace(f[i+2])}
@@ -65,8 +65,9 @@ func parseLog(out string) ([]Commit, error) {
 
 var errLogFormat = errors.New("integrate: unexpected git log output")
 
-// isObjectID reports whether s is a full object id (SHA-1 or SHA-256).
-func isObjectID(s string) bool {
+// IsObjectID reports whether s is a full object id (SHA-1 or SHA-256): a name
+// that cannot move.
+func IsObjectID(s string) bool {
 	return (len(s) == 40 || len(s) == 64) && strings.Trim(s, "0123456789abcdef") == ""
 }
 
