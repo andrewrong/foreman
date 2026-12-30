@@ -388,7 +388,7 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 			return err
 		}
 		if role == "check" {
-			if err := storeCmdTimes(ctx, tx, runID, e.Host.Dir(runID)); err != nil {
+			if err := e.recordCheck(ctx, tx, id, runID); err != nil {
 				return err
 			}
 		}

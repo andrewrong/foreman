@@ -54,6 +54,7 @@ func TestCheckRecordsCommandTimes(t *testing.T) {
 	w.commit(map[string]string{"sum.go": sumGo("a + b")})
 	fake := clock.NewFake(time.Unix(1_800_000_000, 0))
 	w.env.Clock = fake
+	w.env.L0Timeout = time.Hour
 	l0, release := holdCommand(t, w.root, "l0")
 	acc, releaseAcc := holdCommand(t, w.root, "acc")
 	req := w.req()
@@ -81,6 +82,9 @@ func TestCheckRecordsCommandTimes(t *testing.T) {
 		}
 		if c.CPUMS <= 0 || c.Kind != "other" {
 			t.Errorf("command without CPU or category: %+v", c)
+		}
+		if want := map[string]int64{"l0": time.Hour.Milliseconds()}[c.Phase]; c.LimitMS != want { // D-695: only L0 has l0_budget.timeout
+			t.Errorf("%+v: limit %d, want %d", c, c.LimitMS, want)
 		}
 		switch c.Phase {
 		case "l0":

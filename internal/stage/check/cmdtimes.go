@@ -32,7 +32,11 @@ func recordCmdTime(env Env, j l0Job, prepare bool, argv []string, startedAt, end
 	if err != nil || exit.Signaled {
 		code = -1
 	}
-	line, mErr := json.Marshal(model.CmdTime{Phase: phase, Kind: model.CmdKind(argv, prepare), CPUMS: model.CPUMillis(exit.CPU), Label: env.redact(model.CmdLabel(argv)),
+	var limit int64
+	if phase == model.PhaseL0 {
+		limit = env.L0Timeout.Milliseconds()
+	}
+	line, mErr := json.Marshal(model.CmdTime{LimitMS: limit, Phase: phase, Kind: model.CmdKind(argv, prepare), CPUMS: model.CPUMillis(exit.CPU), Label: env.redact(model.CmdLabel(argv)),
 		StartMS: startedAt.UnixMilli(), DurMS: endedAt.Sub(startedAt).Milliseconds(), Exit: code})
 	if mErr != nil {
 		return

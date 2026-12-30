@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/pipeline/sched/rows"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
@@ -45,6 +46,15 @@ func l0Facts(runDir string) (failed []string, w *blueprint.Waiver) {
 		}
 	}
 	return failed, w
+}
+
+// recordCheck is what the end of a check Run adds: its command times (D-541 3)
+// and, when the project's tests near their timeout, a note about it (D-695).
+func (e *Exec) recordCheck(ctx context.Context, tx *sql.Tx, id, runID string) error {
+	if err := storeCmdTimes(ctx, tx, runID, e.Host.Dir(runID)); err != nil {
+		return err
+	}
+	return rows.NoteNearTimeout(ctx, tx, model.ProjectOf(id), e.Clock.Now())
 }
 
 // storeCmdTimes keeps the slowest command times the check stage left in the

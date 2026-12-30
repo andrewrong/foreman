@@ -336,7 +336,7 @@ tests:
 - {"name":"test:check-path-carries-mise-dir","covers":["D-379"]}
 - {"name":"test:check-poll-is-once-a-minute","covers":["D-480"]}
 - {"name":"test:check-quiet-needs-quiet-after","covers":["D-480"]}
-- {"name":"test:check-records-command-times","covers":["D-541"]}
+- {"name":"test:check-records-command-times","covers":["D-541","D-695"]}
 - {"name":"test:check-records-health-history","covers":["D-493"]}
 - {"name":"test:check-refuses-head-off-requirement-branch","covers":["D-668"]}
 - {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
@@ -1873,6 +1873,8 @@ tests:
 - {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236","D-551"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}
 - {"name":"test:skills-injected-by-role","covers":["D-059"]}
+- {"name":"test:slow-test-command-noted-once","covers":["D-695"]}
+- {"name":"test:slow-test-run-is-told","covers":["D-695"]}
 - {"name":"test:source-fetch-authenticates-clone-and-fetch","covers":["D-332"]}
 - {"name":"test:source-fetch-leaks-no-token","covers":["D-332"]}
 - {"name":"test:source-fetch-needs-no-daemon","covers":["D-332"]}
@@ -2015,6 +2017,7 @@ tests:
 - {"name":"test:telegram-resumes-after-delivered-parts","covers":["D-199"]}
 - {"name":"test:telegram-sends-are-paced","covers":["D-199"]}
 - {"name":"test:test-binary-signals-only-younger-processes","covers":["D-356"]}
+- {"name":"test:test-cost-rule-reaches-sessions","covers":["D-695"]}
 - {"name":"test:test-daemon-does-not-touch-shared-tmp-root","covers":["D-629"]}
 - {"name":"test:testkit-helpers","covers":["D-470"]}
 - {"name":"test:testkit-short-dir-root","covers":["D-514"]}

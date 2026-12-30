@@ -58,6 +58,12 @@ func (s *Scheduler) contextInput(ctx context.Context, st stepRow, req reqRow, ro
 	if in.Guidance, err = s.guidanceOf(ctx, st); err != nil { // D-594: the reviewer judges against the same decision
 		return in, err
 	}
+	if err = s.d.DB.Read(ctx, func(tx *sql.Tx) (err error) {
+		in.TestTime, err = rows.SlowTest(ctx, tx, req.ID) // D-695
+		return err
+	}); err != nil {
+		return in, err
+	}
 	if role == RoleReviewer {
 		s.fillPacket(ctx, st, req, &in)
 		in.Checks = rows.ChecksText(req, st)
