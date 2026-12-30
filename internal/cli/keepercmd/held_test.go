@@ -5,6 +5,7 @@ import (
 	"io"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/cli/clitest"
 	"github.com/andrewrong/foreman/internal/cli/keepercmd"
@@ -21,7 +22,7 @@ func TestConfigCheckHeldProjectDoesNotBlockDeploy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	k, err := keepercmd.NewKeeper(home, clock.Real(), io.Discard, all, eff)
+	k, err := keepercmd.NewKeeper(home, clock.NewFake(time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)), io.Discard, all, eff)
 	if err != nil {
 		t.Fatal(err)
 	}
