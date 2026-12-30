@@ -45,6 +45,9 @@ type rig struct {
 	clk   *clock.Fake
 	daily *Daily
 	notes []string
+	logs  []string
+	limit int   // of a note; newRig sets the daemon's
+	drop  error // what writing a note answers
 }
 
 // newRig has a fake privguard: for the repository /src/<name> it prints
@@ -52,7 +55,7 @@ type rig struct {
 // appends what it was called with to <dir>/calls.
 func newRig(t *testing.T, at time.Time) *rig {
 	t.Helper()
-	r := &rig{t: t, dir: t.TempDir(), clk: clock.NewFake(at), daily: &Daily{}}
+	r := &rig{t: t, dir: t.TempDir(), clk: clock.NewFake(at), daily: &Daily{}, limit: 2000}
 	s, err := sqlite.Open(context.Background(), t.TempDir(), r.clk)
 	if err != nil {
 		t.Fatal(err)
@@ -87,10 +90,12 @@ func (r *rig) answer(name, code, out string) {
 
 func (r *rig) tick() {
 	var wg sync.WaitGroup
-	r.daily.Tick(context.Background(), r.cfg, "/foreman-home", r.db, r.clk, &wg, func(_ context.Context, s string) error {
-		r.notes = append(r.notes, s)
-		return nil
-	})
+	r.daily.Tick(context.Background(), r.cfg, "/foreman-home", r.db, r.clk, &wg, Owner{Limit: r.limit,
+		Note: func(_ context.Context, s string) error {
+			r.notes = append(r.notes, s)
+			return r.drop
+		},
+		Log: func(l string) { r.logs = append(r.logs, l) }})
 	wg.Wait()
 }
 

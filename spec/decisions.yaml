@@ -1769,3 +1769,9 @@ decisions:
     enforced_by: "test:delivered-session-is-ended；test:delivered-needs-ended-turn-and-valid-result；test:blueprint-delivered-review-is-ended；test:acceptance-same-command-runs-once"
     status: active
     # end D-689
+  - id: D-691
+    date: 2026-12-30
+    statement: "（任务 704。事因：每日隐私复查每天发送全部未处理的发现，2026-12-29 为 35 处、12-30 为 39 处，可见的 25 处相同，其余被提醒长度上限截掉。改变 D-660 的“未 dismiss 的发现每天重复提醒”，只在文本里引用，F8。）D-691：① 提醒只列不在该仓库上一次成功复查中的发现，按 privguard 的 dismiss 编号比较；更早的只写一行计数“此前已报、仍未处理 N 处”。② 没有新发现时不发清单；没有失败、未复查与未读全时照无发现处理，不留 note。③ 已知编号集合按仓库存在 meta 的 privacy.review 里，跨天保留；只有该仓库当天没有任何失败（含被中断、没读完）时才用当天的发现替换，提醒写入失败时整个集合不变；消失后再出现的发现按新发现处理。④ 升级后没有已知集合，全部按新发现报一次。⑤ 提醒超过 note 长度上限时不静默截断，末行写“还有 N 处未列出”。⑥ 复查当天结束时把全部发现逐条写入 foremand 日志（仓库、文件:行、类别、编号、new 或 old，不含匹配到的文字）。⑦ foreman status 分开显示新增与此前已报仍未处理的数量。未复查部分（D-667）、未读全与失败照旧每天提醒。"
+    enforced_by: "test:privacy-review-daily-loop；test:privacy-review-notes-only-new；test:privacy-review-failed-run-keeps-known；test:privacy-review-unwritten-note-stays-new；test:privacy-review-returning-finding-is-new；test:privacy-review-first-run-after-upgrade；test:privacy-review-long-note-says-what-is-missing；test:privacy-review-log-lists-every-finding"
+    status: active
+    # end D-691
