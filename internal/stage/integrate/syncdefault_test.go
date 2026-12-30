@@ -16,6 +16,7 @@ import (
 // is told to bring in is the default tip (it used to be the requirement
 // branch's own tip, so the instruction changed nothing), and nothing is pushed.
 func TestIntegrateConflictRefIsDefaultTip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorldWith(t, map[string]string{"a.txt": "step edit\n"})
 	other := filepath.Join(t.TempDir(), "other")

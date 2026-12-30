@@ -29,6 +29,7 @@ func (w *world) remoteHas(branch string) bool {
 // the finding names file:line and rule, and nothing that matched appears in
 // it. A clean commit pushes.
 func TestPushRefusedOnPrivateDiff(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorldWith(t, map[string]string{
 		"notes.txt": "alpha\nbeta\nsee " + localTerm() + " here\n",
@@ -94,6 +95,7 @@ func TestPushRefusedOnPrivateDiff(t *testing.T) {
 // D-131 2: the line a later step removes is still in the history the push
 // would publish, so the push is refused although the net diff is clean.
 func TestPushRefusedWhenALaterStepRemovesTheLine(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorldWith(t, map[string]string{"notes.txt": "alpha\nsee " + localTerm() + "\n"})
 	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
@@ -124,6 +126,7 @@ func TestPushRefusedWhenALaterStepRemovesTheLine(t *testing.T) {
 }
 
 func TestPushGatePassesACleanDiff(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -137,6 +140,7 @@ func TestPushGatePassesACleanDiff(t *testing.T) {
 // D-654: a value that only the resolution of a merge commit brings in is in no
 // parent's diff; the push is refused all the same.
 func TestPushRefusedWhenAMergeCommitBringsInTheValue(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
@@ -174,6 +178,7 @@ func TestPushRefusedWhenAMergeCommitBringsInTheValue(t *testing.T) {
 
 // D-654: a phone number in the PR text is masked before it reaches GitHub.
 func TestPrTextMasksPhoneNumber(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	if err := os.WriteFile(w.termsPath, []byte(localTerm()+"\n"), 0o600); err != nil {
 		t.Fatal(err)

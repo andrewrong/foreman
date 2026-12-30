@@ -11,6 +11,7 @@ import (
 // the fewest processes the page needs: GPU work in the browser process, no
 // software rasterizer, and without the sandbox no zygote to feed it.
 func TestProdShotStartsLeanBrowser(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name         string
 		refused      bool

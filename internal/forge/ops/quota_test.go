@@ -12,6 +12,7 @@ import (
 // refused for billing reasons is not red: no hook, the merge gate stays open. A
 // job that ran its steps, or one the token cannot annotate, stays red.
 func TestBaseRedQuotaIsNotRed(t *testing.T) {
+	t.Parallel()
 	const note = `[{"annotation_level":"failure","message":"The job was not started because recent account payments have failed or your spending limit needs to be increased."}]`
 	for name, c := range map[string]struct {
 		job   string
@@ -43,6 +44,7 @@ func TestBaseRedQuotaIsNotRed(t *testing.T) {
 // test:ci-quota-shape-without-annotations (D-684): the real shape of a refused
 // commit (testdata, annotations 403) reads as quota; any other shape does not.
 func TestCiQuotaShapeWithoutAnnotations(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("testdata/quota_refused.json")
 	if err != nil {
 		t.Fatal(err)

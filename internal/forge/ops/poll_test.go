@@ -26,6 +26,7 @@ func setupPoll(r *rig) {
 }
 
 func TestForgeBatchPoll(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, true)
 	setupPoll(r)
@@ -100,6 +101,7 @@ func TestForgeBatchPoll(t *testing.T) {
 }
 
 func TestForgeGraphqlCost(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["POST /graphql"] = route{body: `{"data":{"repository":{

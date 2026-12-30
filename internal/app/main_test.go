@@ -6,6 +6,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
 // TestMain lets the test binary double as the session launcher and as the
@@ -14,5 +15,5 @@ import (
 func TestMain(m *testing.M) {
 	launch.MaybeRunSession()
 	scripted.MaybeRunChild()
-	os.Exit(launch.RunTrackingShortTmp(m.Run)) // the Runs' short TMPDIRs live in /tmp: remove them
+	os.Exit(sqlite.WithTemplate(func() int { return launch.RunTrackingShortTmp(m.Run) })) // the Runs' short TMPDIRs live in /tmp: remove them
 }

@@ -12,6 +12,7 @@ import (
 // triggered but has not created its jobs yet is waited for; a path-filtered
 // workflow that never started has no run and is not; any failure fails L1.
 func TestL1WaitsForTriggeredChecks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := newWorld(t)
 	green := []ops.CheckRun{{ID: 1, Name: "go", Status: "completed", Conclusion: "success"}}

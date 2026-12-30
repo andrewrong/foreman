@@ -44,6 +44,7 @@ func (w *world) bodyReq() Request {
 // requirement's commits replace the append line of the same prefix (last one
 // wins) and add the other lines; the result is still matched.
 func TestPrBodyLineFromTrailer(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	w.stepWithTrailer("S2", "c.txt", "retire\n\nPR-Body: Contracts: held v1 retired\nPR-Body: Docs: updated")
@@ -70,6 +71,7 @@ func TestPrBodyLineFromTrailer(t *testing.T) {
 // from the newly computed one gets the new body through the forge, once; a
 // body that misses pr.body_must_match is not sent.
 func TestPrBodyUpdatedOnOpenPr(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	patches := func() int {
@@ -112,6 +114,7 @@ func TestPrBodyUpdatedOnOpenPr(t *testing.T) {
 // test:pr-body-updated-before-push: a changed requirement branch with an open
 // PR gets its new body before the push, so CI started by the push reads it.
 func TestPrBodyUpdatedBeforePush(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	if res, err := Run(ctx, w.env, w.bodyReq()); err != nil || res.PR != 7 {
@@ -158,6 +161,7 @@ func (w *world) trailerOnlyStep(id, message string) {
 // output is an empty commit with a corrected PR-Body line replaces the bad line
 // in the open PR's body on the next poll.
 func TestPrBodyCorrectedByTrailerOnlyStep(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	w.stepWithTrailer("S2", "c.txt", "retire\n\nPR-Body: Contracts: additions only (x)")

@@ -2,6 +2,8 @@ package loop
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/report/runrecord"
+	"github.com/andrewrong/foreman/internal/shorttmp"
 )
 
 // The harness-backed Noter (D-206) over the resident loop: the daemon's own
@@ -28,6 +31,12 @@ const noteCap = 400
 func noterWorld(t *testing.T, sc scripted.Script) (*Scenario, *Serving) {
 	t.Helper()
 	s := NewScenarioTuned(t, NoSeed, nil)
+	// The noter's run id is the longest one, so its short TMPDIR fits only under
+	// a tmp root of at most 13 bytes; on macOS the sole such directory is
+	// /tmp itself. Moved only now, after Compose: the daemon keeps sweeping its
+	// own tmp root, never that shared one, while a session reads the variable
+	// when it starts. The variable is process-wide: callers are not parallel.
+	t.Setenv(shorttmp.RootEnv, "/tmp")
 	s.Q.Push(api.RoleNoter, sc)
 	r := &runRig{t: t, clk: s.Clk, st: s.App.Stores}
 	r.req("R-noter-1", "merged", "")
@@ -54,7 +63,6 @@ func digestOf(t *testing.T, s *Scenario) string {
 // wrote is stored clipped to the cap and reaches the digest.
 // test:run-noter-writes-capped-note
 func TestRunNoterWritesCappedNote(t *testing.T) {
-	t.Parallel()
 	long := strings.Repeat("字", 900)
 	s, sv := noterWorld(t, scripted.Script{Actions: []scripted.Action{
 		{Write: &scripted.Write{Path: "$RUN_DIR/note.md", Content: long + "\n"}},
@@ -90,14 +98,18 @@ func TestRunNoterWritesCappedNote(t *testing.T) {
 // the digest.
 // test:run-noter-model-error-keeps-digest
 func TestRunNoterModelErrorKeepsDigest(t *testing.T) {
-	t.Parallel()
 	code := 1
-	s, sv := noterWorld(t, scripted.Script{Actions: []scripted.Action{{Exit: &code}}})
+	ran := filepath.Join(t.TempDir(), "ran")
+	s, sv := noterWorld(t, scripted.Script{Actions: []scripted.Action{
+		{Write: &scripted.Write{Path: ran, Content: "ran\n"}},
+		{Exit: &code},
+	}})
 	<-sv.Ticks
 	sv.Step(25 * time.Hour)
 	sv.Stop()
-	if got := s.Q.Launches(api.RoleNoter); got < 1 {
-		t.Fatalf("the noter never ran\n%s", sv.Out.String())
+	// A launch that fails before the model starts would also leave no note.
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatalf("the noter session never ran (%d launches): %v\n%s", s.Q.Launches(api.RoleNoter), err, sv.Out.String())
 	}
 	var notes, recs int
 	Query(t, s.App, `SELECT COUNT(*) FROM run_notes`, &notes)

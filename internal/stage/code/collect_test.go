@@ -12,6 +12,7 @@ import (
 // or non-zero exit or an unknown exit (daemon restarted) is infra; a clean
 // exit without a result is bad_result (PP-4).
 func TestCollectWithoutResultMapsHowTheSessionEnded(t *testing.T) {
+	t.Parallel()
 	r := ctxmd.Request{RunID: "r1", RunDir: t.TempDir()}
 	zero, three := launch.Exit{}, launch.Exit{Code: 3}
 	for _, tc := range []struct {

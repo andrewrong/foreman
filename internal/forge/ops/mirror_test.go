@@ -33,6 +33,7 @@ const mirrorBody = `{"data":{"repository":{
 // One GraphQL query returns every PR of a repo with state, CI, review and
 // times, settled by its returned cost (D-494).
 func TestForgePrMirrorQuery(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, false)
 	r.f.routes["POST /graphql"] = route{body: mirrorBody}
 	res, err := r.o.PRMirror(context.Background(), call(), repo())
@@ -74,6 +75,7 @@ func TestForgePrMirrorQuery(t *testing.T) {
 // The change detector is a conditional GET: a 304 is not a change and costs
 // no REST budget.
 func TestForgePrRecentChangeDetector(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, true)
 	const path = "GET /repos/acme/widgets/pulls"
@@ -104,6 +106,7 @@ func TestForgePrRecentChangeDetector(t *testing.T) {
 // ages past StaleAfter; the gate then answered "stale:github/graphql" to every
 // mirror read and EnsureFresh never fired because it only looked at REST.
 func TestForgeEnsureFreshRenewsStaleGraphqlReading(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["GET /rate_limit"] = route{body: `{"resources":{"core":{"limit":5000,"remaining":5000,"reset":1800003600},"graphql":{"limit":5000,"remaining":5000,"reset":1800003600}}}`}

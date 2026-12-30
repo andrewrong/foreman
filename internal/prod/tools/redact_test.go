@@ -13,6 +13,7 @@ import (
 // PR-12: secrets are masked in every tool's output; emails and business data
 // stay.
 func TestProdRedactsSecretsOnly(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.proj.Prod.LinesMax = 50
 	tok := token()
@@ -65,6 +66,7 @@ func TestProdRedactsSecretsOnly(t *testing.T) {
 // PR-13: one Chinese notice per call that hit a secret, without the value,
 // naming the place; clean calls send nothing.
 func TestProdSecretLeakNotice(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	tok := token()
 	w.writeLog("2026-12-08T11:00:00Z fine", "2026-12-08T11:01:00Z a "+tok, "2026-12-08T11:02:00Z b "+tok)
@@ -103,6 +105,7 @@ func TestProdSecretLeakNotice(t *testing.T) {
 // PR-15/16: one audit row per call, denied and failed ones included; sql is
 // stored redacted, cut and with its digest; content is never stored.
 func TestProdAuditRowPerCall(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	tok := token()
 	w.writeLog("2026-12-08T11:00:00Z content-marker-xyz")
@@ -137,6 +140,7 @@ func TestProdAuditRowPerCall(t *testing.T) {
 // PR-16: the audit tool lists the project's rows in time order, honours
 // --since and masks its own output.
 func TestProdAuditCli(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	tok := token()
 	w.writeLog("2026-12-08T11:00:00Z x")

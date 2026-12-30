@@ -235,6 +235,7 @@ func (w *world) req(deadlinePassed bool, pr int) Request {
 }
 
 func TestIntegrateStagePushesCreatesPRAndPollsL1(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
 	defaultBefore, _ := w.git.Line(ctx, w.remote, "rev-parse", "refs/heads/main")

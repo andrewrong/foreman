@@ -13,6 +13,7 @@ import (
 // and neutral/skipped are not green, stale/action_required/a value from the future are pending (not
 // yet a result), never green.
 func TestForgeCiConclusionClasses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		conclusion string
 		class      ConclusionClass
@@ -64,6 +65,7 @@ func TestForgeUnknownConclusionWarnsOnce(t *testing.T) {
 // test:forge-runs-list-pagination (D-196): RunsList follows the Link header, so a failed run on page
 // 2 of a head with many runs is seen; a Limit reads the first page only (the latest-run lookup).
 func TestForgeRunsListPagination(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	next := `<http://x/repos/acme/widgets/actions/runs?page=2>; rel="next"`

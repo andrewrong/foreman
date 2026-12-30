@@ -44,6 +44,7 @@ func (w *world) outsideCommit(base string) string {
 // tip, foreman fetches, fast-forwards and continues from that head; when the
 // two diverged it stops with a needs-action error and never force-pushes.
 func TestPushNonFastForwardSyncsOrHolds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("remote is a descendant: fast-forward and continue", func(t *testing.T) {
 		w := newWorld(t)

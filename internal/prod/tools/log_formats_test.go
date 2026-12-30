@@ -11,6 +11,7 @@ import (
 // clock says 12:00Z; --since 30m therefore cuts at 11:30Z. Zone-less stamps
 // are read in the daemon's local zone, fixed here to UTC+8.
 func TestProdLogSinceLogFormats(t *testing.T) {
+	t.Parallel()
 	zone := time.FixedZone("UTC+8", 8*3600)
 
 	cases := []struct {
@@ -67,6 +68,7 @@ func TestProdLogSinceLogFormats(t *testing.T) {
 // PR-7: a log whose lines carry none of the recognised shapes still fails
 // --since instead of silently ignoring it.
 func TestProdLogSinceNoParseableTimestamp(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.writeLog(`{"msg":"no time key"}`, `{"time":"not a time"}`, `time=garbage level=INFO`, "05/12/2026 plain")
 	_, err := w.do(Request{Project: "demo", Tool: "log", Target: "api", As: "ann", Since: "1h"})

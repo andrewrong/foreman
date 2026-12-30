@@ -33,6 +33,7 @@ func dockerWorld(t *testing.T, out string, err error) (*world, *[]dockerCall) {
 // a deadline; the lines come back newest-N with the truncated marker and one
 // audit row.
 func TestProdLogDockerTailCap(t *testing.T) {
+	t.Parallel()
 	var lines []string
 	for i := 1; i <= 6; i++ {
 		lines = append(lines, "line "+string(rune('0'+i)))
@@ -70,6 +71,7 @@ func TestProdLogDockerTailCap(t *testing.T) {
 // clock; --grep filters the fetched lines, with a larger fetch so the filter
 // has something to match.
 func TestProdLogDockerSinceGrep(t *testing.T) {
+	t.Parallel()
 	w, calls := dockerWorld(t, "ok one\nerror two\nok three\nerror four\n", nil)
 	got, err := w.do(Request{Project: "demo", Tool: "log", Target: "web", As: "ann", Since: "2h", Grep: "error"})
 	if err != nil {
@@ -93,6 +95,7 @@ func TestProdLogDockerSinceGrep(t *testing.T) {
 // D-432: container output gets the same secret masking and leak notice as a
 // file log.
 func TestProdLogDockerRedacts(t *testing.T) {
+	t.Parallel()
 	tok := token()
 	w, _ := dockerWorld(t, "boot\nauth "+tok+"\n", nil)
 	got, err := w.do(Request{Project: "demo", Tool: "log", Target: "web", As: "ann"})
@@ -113,6 +116,7 @@ func TestProdLogDockerRedacts(t *testing.T) {
 // D-432: a docker failure is an error (masked, audited), not an empty log; a
 // file-log service is unaffected and never reaches docker.
 func TestProdLogDockerFailure(t *testing.T) {
+	t.Parallel()
 	tok := token()
 	w, calls := dockerWorld(t, "Error: No such container: web-1 "+tok, errors.New("exit status 1"))
 	_, err := w.do(Request{Project: "demo", Tool: "log", Target: "web", As: "ann"})
@@ -132,6 +136,7 @@ func TestProdLogDockerFailure(t *testing.T) {
 // D-432: a container name that docker could read as an option or that is not a
 // plain name is refused before anything runs (defence behind the config check).
 func TestProdLogDockerRefusesOddContainerName(t *testing.T) {
+	t.Parallel()
 	w, calls := dockerWorld(t, "x\n", nil)
 	for _, name := range []string{"--privileged", "a b", "a;b", "$(id)"} {
 		w.proj.Services[1].Container = name
@@ -147,6 +152,7 @@ func TestProdLogDockerRefusesOddContainerName(t *testing.T) {
 // D-432: a docker call that outlives its time limit (read from the injected
 // clock) is cancelled and reported as a timeout.
 func TestProdLogDockerTimeout(t *testing.T) {
+	t.Parallel()
 	w, _ := dockerWorld(t, "", nil)
 	w.b.Exec = func(ctx context.Context, _ string, _ ...string) ([]byte, error) {
 		w.clk.Advance(time.Minute)

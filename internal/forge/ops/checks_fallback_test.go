@@ -28,6 +28,7 @@ func setupJobs(r *rig) {
 // PAT on a private repository) makes ChecksForRef read Actions jobs of the
 // runs of that head sha and return them as check runs.
 func TestForgeChecksJobsFallback(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes[checksPath] = route{status: 403, body: forbidden}
@@ -69,6 +70,7 @@ func TestForgeChecksJobsFallback(t *testing.T) {
 }
 
 func TestForgeChecksNoFallbackWhenReadable(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes[checksPath] = route{body: `{"total_count":1,"check_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"success"}]}`}
@@ -83,6 +85,7 @@ func TestForgeChecksNoFallbackWhenReadable(t *testing.T) {
 }
 
 func TestForgeChecksRateLimit403KeepsError(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, false)
 	r.f.routes[checksPath] = route{status: 403, body: `{"message":"You have exceeded a secondary rate limit"}`, hdr: map[string]string{"Retry-After": "30"}}
 	setupJobs(r)
@@ -97,6 +100,7 @@ func TestForgeChecksRateLimit403KeepsError(t *testing.T) {
 }
 
 func TestForgeForbiddenErrorNamesPath(t *testing.T) {
+	t.Parallel()
 	r := newRig(t, false)
 	r.f.routes[checksPath] = route{status: 403, body: forbidden}
 	// Actions is forbidden too: the error the caller gets names the failing request.

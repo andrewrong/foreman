@@ -9,6 +9,7 @@ import (
 // runs on a commit only the newest by run id counts, and it must be
 // completed/success. Other workflows do not count.
 func TestForgeCITestState(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ body, want string }{
 		"green":            {`{"workflow_runs":[{"id":5,"name":"test","status":"completed","conclusion":"success"}]}`, CIGreen},
 		"newest run wins":  {`{"workflow_runs":[{"id":9,"name":"test","status":"completed","conclusion":"failure"},{"id":5,"name":"test","status":"completed","conclusion":"success"}]}`, CIFailed},
@@ -39,6 +40,7 @@ func TestForgeCITestState(t *testing.T) {
 // green only when every named workflow's newest run succeeded; any failure
 // wins over a pending one, a pending over a missing one.
 func TestCiWorkflowsGate(t *testing.T) {
+	t.Parallel()
 	const checks = `{"id":5,"name":"checks","status":"completed","conclusion":"success"}`
 	for name, tc := range map[string]struct{ body, want string }{
 		"all green":      {`{"workflow_runs":[` + checks + `,{"id":6,"name":"ci-go","status":"completed","conclusion":"success"}]}`, CIGreen},
@@ -61,6 +63,7 @@ func TestCiWorkflowsGate(t *testing.T) {
 // rehearsal judges the commit by the workflows the project actually has,
 // whatever their names: every workflow's newest run must be green.
 func TestOnboardCiStatusUsesProjectWorkflows(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ body, want string }{
 		"non-test name green":    {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"success"}]}`, CIGreen},
 		"non-test name red":      {`{"workflow_runs":[{"id":5,"name":"ci","status":"completed","conclusion":"failure"}]}`, CIFailed},

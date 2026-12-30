@@ -47,6 +47,7 @@ func shotWorld(t *testing.T, base string) (*world, *shotSpy) {
 // D-503: only a registered loopback http target, its base and the http path
 // rules: nothing reaches the browser otherwise.
 func TestProdShotTargetValidation(t *testing.T) {
+	t.Parallel()
 	w, spy := shotWorld(t, "http://127.0.0.1:8123")
 	w.health["remote"] = "http://example.com/health"
 	for _, tt := range []struct {
@@ -92,6 +93,7 @@ func TestProdShotTargetValidation(t *testing.T) {
 // D-503 / D-335 PR-4: every shot, denied or not, is one audit row; the row
 // names the target, path and width, never the image.
 func TestProdShotAuditRow(t *testing.T) {
+	t.Parallel()
 	w, spy := shotWorld(t, "http://127.0.0.1:8123")
 	spy.res.Console = []string{"console error: boom"}
 	spy.res.Failed = []string{"GET /missing.png -> 404"}
@@ -119,6 +121,7 @@ func TestProdShotAuditRow(t *testing.T) {
 // 60s one (the outer call limit is their sum), the png a size cap, the logged
 // console and failed-request lists a count and length cap.
 func TestProdShotCaps(t *testing.T) {
+	t.Parallel()
 	w, spy := shotWorld(t, "http://127.0.0.1:8123")
 	var before, after error
 	spy.hold = func(ctx context.Context) {
@@ -193,6 +196,7 @@ func TestProdShotNoBrowser(t *testing.T) {
 // D-503: console text is masked like every prod output; the image is not
 // touched by masking and survives the reply intact.
 func TestProdShotMasksConsoleNotImage(t *testing.T) {
+	t.Parallel()
 	w, spy := shotWorld(t, "http://127.0.0.1:8123")
 	png := append(append([]byte{}, pngMagic()...), bytes.Repeat([]byte{0xff, 0x00, 0x0a, 'k', 'e', 'y'}, 500)...)
 	spy.res.PNG = png
@@ -330,6 +334,7 @@ func TestProdShotRealBrowser(t *testing.T) {
 // with unprivileged user namespaces off, found on the CI runner) gets one
 // retry with --no-sandbox; any other start failure is not retried.
 func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, stderr string
 		wantRuns     int
@@ -369,6 +374,7 @@ func TestProdShotRetriesWithoutSandboxWhenKernelRefuses(t *testing.T) {
 // browser without the sandbox at once, and a refusal found by the retry is
 // remembered so only the first call pays.
 func TestProdShotStartsWithoutSandboxWhenHostRefusesIt(t *testing.T) {
+	t.Parallel()
 	call := func(w *world) {
 		_, _ = w.do(Request{Project: "demo", Tool: "shot", Target: "web", As: "ann"})
 	}
@@ -417,6 +423,7 @@ func fakeBrowser(t *testing.T, stderr string) (fake, runs string) {
 
 // D-503: the sysctls that make Chrome's sandbox unusable on Linux.
 func TestUserNsRefusedReadsSysctls(t *testing.T) {
+	t.Parallel()
 	read := func(m map[string]string) func(string) string {
 		return func(p string) string { return m[p] }
 	}

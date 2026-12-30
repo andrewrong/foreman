@@ -186,6 +186,7 @@ func (r *rig) settled(res string) int64 {
 }
 
 func TestForgeRequiresLease(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["GET /repos/acme/widgets/pulls/7"] = route{body: `{"number":7}`}
@@ -230,6 +231,7 @@ func TestForgeRequiresLease(t *testing.T) {
 }
 
 func TestForgeRequiresLeaseGateWaitSendsNothing(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["GET /repos/acme/widgets/pulls/7"] = route{body: `{"number":7}`}
@@ -254,6 +256,7 @@ func TestForgeRequiresLeaseGateWaitSendsNothing(t *testing.T) {
 }
 
 func TestForgeRequiresLeaseExhaustedAfterRateLimited(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["GET /repos/acme/widgets/pulls/7"] = route{status: 403, body: `{"message":"API rate limit exceeded"}`,
@@ -273,6 +276,7 @@ func TestForgeRequiresLeaseExhaustedAfterRateLimited(t *testing.T) {
 }
 
 func TestForgeOpsPaths(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	pr := `{"number":7,"state":"open","head":{"ref":"foreman/r1","sha":"abc"},"base":{"ref":"main","sha":"def"}}`
@@ -335,6 +339,7 @@ func TestForgeOpsPaths(t *testing.T) {
 }
 
 func TestForgeOpsEnsureFresh(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes["GET /rate_limit"] = route{body: `{"resources":{"core":{"limit":5000,"remaining":5000,"reset":1800003600}}}`}

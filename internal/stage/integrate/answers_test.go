@@ -23,6 +23,7 @@ func han(s string) bool {
 // already exists is found by the next poll; a refused credential, a missing repository and a
 // branch without commits go to the owner in Chinese; anything else is returned.
 func TestIntegrateGithubAnswers(t *testing.T) {
+	t.Parallel()
 	const (
 		wait  = "wait"
 		owner = "owner"
@@ -58,6 +59,7 @@ func TestIntegrateGithubAnswers(t *testing.T) {
 // test:integrate-push-refusal-needs-owner (D-196): a push refused by branch protection, a repository
 // rule, a hook or a credential is told to the owner; a network failure is retried as an error.
 func TestIntegratePushRefusalNeedsOwner(t *testing.T) {
+	t.Parallel()
 	for text, want := range map[string]bool{
 		"remote: error: GH006: Protected branch update failed for refs/heads/foreman/R-1":        true,
 		"remote: error: GH013: Repository rule violations found for refs/heads/foreman/R-1":      true,

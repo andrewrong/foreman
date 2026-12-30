@@ -10,6 +10,7 @@ import (
 // suite, so a job joins to its workflow file even when two workflows share a
 // job name.
 func TestForgeChecksJobWorkflow(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newRig(t, false)
 	r.f.routes[checksPath] = route{status: 403, body: forbidden}

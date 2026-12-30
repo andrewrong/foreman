@@ -15,6 +15,7 @@ import (
 // 1 = the transient rerun is spent, 2 = a base_red wait began, 3 = the one
 // rerun after the base turned green is spent.
 func TestL1BaseRed(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	failedRun := []ops.Run{{ID: 41, Status: "completed", Conclusion: "failure", HeadSHA: "h"}}
 	const realLog = "=== RUN TestSum\n--- FAIL: TestSum (0.00s)\nFAIL\n"

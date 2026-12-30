@@ -25,6 +25,7 @@ func timed(runs []ops.Run) (out []any) {
 // test:l1-stale-failure-rerun (D-646): a failed run that ended before the
 // latest repair round is rerun once per head instead of being judged again.
 func TestL1StaleFailureRerun(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }
 	cases := []struct {
@@ -66,6 +67,7 @@ func TestL1StaleFailureRerun(t *testing.T) {
 // test:l1-rerun-refused-reason (D-646): GitHub refuses the rerun: the failure
 // stands, the log says why, and it is appended, so the repeat signature stays.
 func TestL1RerunRefusedReason(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.gh.logs = map[int64]string{}
 	w.gh.runs = []ops.Run{{ID: 41, Status: "completed", Conclusion: "failure"}}

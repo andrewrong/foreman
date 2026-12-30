@@ -88,6 +88,7 @@ func pushedPrivateWorld(t *testing.T, leak bool) (*world, *privateOriginServe, s
 // origin rejects it otherwise (the R-7 incident), and the stage would go on
 // with a stale local branch.
 func TestPublishAdoptAuthenticatesTheFetch(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w, p, remoteTip := pushedPrivateWorld(t, false)
 	res, err := Run(ctx, w.env, w.req(false, 7))
@@ -109,6 +110,7 @@ func TestPublishAdoptAuthenticatesTheFetch(t *testing.T) {
 // whose git stderr carries the credential reaches neither the log nor the
 // result or hand-off text of the stage.
 func TestPublishAdoptErrorDoesNotLeakToken(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w, p, _ := pushedPrivateWorld(t, true)
 	var logs bytes.Buffer

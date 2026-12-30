@@ -13,6 +13,7 @@ import (
 // failed L1 carries the informative job-log lines, cleaned and redacted, within
 // 80 lines and 8000 chars; an unreadable log leaves names only.
 func TestL1FailureCarriesRedactedLogTail(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	const stamp = "2026-05-01T10:00:00.1234567Z "
 	var b strings.Builder

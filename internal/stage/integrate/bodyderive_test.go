@@ -28,6 +28,7 @@ func (w *world) deriveReq() Request {
 // command derived from the diff, for a new PR and for an open PR whose body is
 // updated; the dropped coder line is logged.
 func TestPrBodyDeriveReplacesCoderLine(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.withBodyCheck()
 	var logs bytes.Buffer
@@ -62,6 +63,7 @@ func TestPrBodyDeriveReplacesCoderLine(t *testing.T) {
 // test:pr-body-derive-unset-unchanged (D-258): without pr.body_derive the
 // coder's line goes out as before and nothing runs.
 func TestPrBodyDeriveUnsetUnchanged(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.env.BodyCheck = func(context.Context, []string, string, string) (ctxmd.BodyCheckResult, error) {
 		t.Error("a command ran although neither pr.body_derive nor pr.body_check is configured")
@@ -79,6 +81,7 @@ func TestPrBodyDeriveUnsetUnchanged(t *testing.T) {
 // cannot run holds the requirement for the owner (needs_action) and sends no
 // PR text; the coder's unchecked line is never sent as a fallback.
 func TestPrBodyDeriveFailureHolds(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.withBodyCheck()
 	w.stepWithTrailer("S2", "c.txt", "retire\n\nPR-Body: Contracts: obs.fx_rate r1 additive")
@@ -102,6 +105,7 @@ func TestPrBodyDeriveFailureHolds(t *testing.T) {
 // test:pr-body-derive-cached-per-head (D-258): the command runs once per head
 // and command, not on every poll.
 func TestPrBodyDeriveCachedPerHead(t *testing.T) {
+	t.Parallel()
 	w := newWorld(t)
 	w.withBodyCheck()
 	inner, runs := w.env.BodyCheck, 0
@@ -129,6 +133,7 @@ func TestPrBodyDeriveCachedPerHead(t *testing.T) {
 // lines of its prefix, other lines are kept, blank lines are skipped, and what
 // was dropped is reported.
 func TestPrBodyDeriveAppliesLines(t *testing.T) {
+	t.Parallel()
 	kept, dropped := ApplyDerived([]string{"Contracts: a additive", "Docs: x", "Contracts: changed"}, []string{"Contracts: changed", "", "  Tests: n/a  "})
 	if strings.Join(kept, "|") != "Docs: x|Contracts: changed|Tests: n/a" || strings.Join(dropped, "|") != "Contracts: a additive" {
 		t.Errorf("kept %q dropped %q", kept, dropped)

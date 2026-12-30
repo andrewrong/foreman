@@ -20,6 +20,7 @@ var (
 // internal/app): what reaches GitHub in a PR title, body, comment or squash
 // message is exactly what the redactor produced, a hit line replaced whole.
 func TestForgeWritesAreCheckedText(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	term := "zq" + "alias"
 	red, err := privguard.NewLineRedactor([]string{term})
