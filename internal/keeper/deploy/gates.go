@@ -31,11 +31,13 @@ func diffFiles(ctx context.Context, dir, from, to string) ([]string, bool) {
 	if _, err := git(ctx, dir, "rev-parse", "--verify", "--quiet", from+"^{commit}"); err != nil {
 		return nil, false
 	}
-	out, err := git(ctx, dir, "diff", "--name-only", from, to)
+	// Every changed path, as it is: both ends of a rename, a submodule move
+	// whatever its "ignore" says, no quoting of non-ASCII names (D-701).
+	out, err := git(ctx, dir, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", from, to)
 	if err != nil {
 		return nil, false
 	}
-	return strings.Fields(out), true
+	return strings.FieldsFunc(out, func(r rune) bool { return r == 0 }), true
 }
 
 // The waits of an automatic deploy that are not the Gate's own (CI, "").

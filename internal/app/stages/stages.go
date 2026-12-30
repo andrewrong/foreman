@@ -171,6 +171,7 @@ func (w Workspace) Diff(ctx context.Context, d sched.DiffSpec) string {
 	if err != nil {
 		return ""
 	}
+	out = w.Integ.NameBinaries(ctx, out)
 	if len(out) > maxDiffBytes {
 		out = out[:maxDiffBytes] + "\n... diff cut here; read the rest from the repository\n"
 	}

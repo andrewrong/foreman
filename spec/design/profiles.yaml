@@ -6,7 +6,7 @@ schema: foreman.profiles/1
 
 common:
   detect: "语言 = 某个清单文件（markers）所在目录为根，根下 tracked 文件扩展名命中 exts；一个仓库可有多个根（如 go 在仓库根、typescript 在 web/、python 在 pyside/）"
-  generated: "profile 的 generated globs 与仓库 .gitattributes 中 linguist-generated 的路径不计入识别，也不触发 L0"
+  generated: "profile 的 generated globs 与仓库 .gitattributes 中 linguist-generated 的路径不计入识别，也不触发 L0（本次改动含根 .gitattributes 时 L0 规划不采信它，D-701）"
   threshold: "某语言 tracked 文件少于 5 个且不是任何根的清单所在语言时，只报告不要求 profile（脚本类零散文件）"
   placeholders:
     - "{files}：本步骤改动的、属于该语言该根的文件（相对根目录）"

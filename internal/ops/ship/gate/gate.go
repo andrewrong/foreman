@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/harness/claude"
+	"github.com/andrewrong/foreman/internal/ops"
 	"github.com/andrewrong/foreman/internal/ops/cpubudget"
 	"github.com/andrewrong/foreman/internal/ops/ship"
 	"github.com/andrewrong/foreman/internal/shorttmp"
@@ -133,6 +134,11 @@ func (g *Gate) budget(ctx context.Context, cmd *exec.Cmd, name string) *cpubudge
 }
 
 func (g *Gate) git(ctx context.Context, args ...string) (string, error) {
+	args = ops.SeeAll(args)
+	if len(args) > 0 && args[0] == "diff" {
+		// Attributes from the empty tree: what a diff shows is decided by content (D-701).
+		args = append([]string{"--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904"}, args...)
+	}
 	return g.sh(ctx, g.Dir, nil, "git", args...)
 }
 

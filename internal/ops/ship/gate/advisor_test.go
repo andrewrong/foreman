@@ -175,3 +175,19 @@ func TestShipAdvisorIncomplete(t *testing.T) {
 		t.Error("verified finding must still block when other batches failed")
 	}
 }
+
+// The advisor reads a change's text even when the change's own .gitattributes
+// marks it as not to be diffed (D-701).
+func TestShipAdvisorShowsTextWhateverAttributesSay(t *testing.T) {
+	r := newRepo(t)
+	in := r.branch("task/hide", "hide", map[string]string{".gitattributes": "*.go -diff\n", "a/h.go": "package a\n\nfunc HiddenMarker() {}\n"})
+	r.merge(in)
+	ad := &fnAdvisor{fn: func(int, string) (string, error) { return "fine\nVERDICT: PASS", nil }}
+	r.g.Config.Advisor = ad
+	if err := r.g.advise(context.Background(), in); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(ad.all(), "+func HiddenMarker() {}") {
+		t.Errorf("the advisor did not get the change:\n%s", ad.all())
+	}
+}

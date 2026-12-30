@@ -2,6 +2,7 @@ package check
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -102,5 +103,47 @@ func TestL0ChangedFilesSeeThroughRepositorySettings(t *testing.T) {
 				t.Errorf("changedFiles = %q, %v; want %q", files, err, want)
 			}
 		})
+	}
+}
+
+// The L0 state sees an uncommitted move of a submodule's checkout, which "git
+// add -A" leaves out under "ignore = all": the gate refuses a result whose
+// pointer moved after the script passed (D-701).
+func TestL0GateSeesSubmodulePointerMove(t *testing.T) {
+	t.Parallel()
+	repo, git := scriptRepo(t, map[string]string{".gitmodules": submodules + "\tignore = all\n"}, nil)
+	sub := filepath.Join(repo, "vendor", "sub")
+	testkit.Mkdir(t, sub)
+	testkit.InitRepo(t, sub)
+	testkit.Git(t, sub, "commit", "-q", "--allow-empty", "-m", "one")
+	git("update-index", "--add", "--cacheinfo", "160000,"+testkit.Git(t, sub, "rev-parse", "HEAD")+",vendor/sub")
+	git("commit", "-q", "-m", "link")
+	_, code, runDir := runScript(t, repo, ScriptRequest{Commands: [][]string{{"true"}}, Enforce: true})
+	if code != 0 {
+		t.Fatalf("script exit %d", code)
+	}
+	if p, w := L0Gate(context.Background(), runDir, ""); p != "" || w != "" {
+		t.Fatalf("unchanged tree: %q %q", p, w)
+	}
+	testkit.Git(t, sub, "commit", "-q", "--allow-empty", "-m", "two")
+	if p, _ := L0Gate(context.Background(), runDir, ""); p == "" {
+		t.Error("the gate let a moved submodule pointer through")
+	}
+}
+
+// A change cannot switch off its own checks by marking its files generated in
+// .gitattributes (D-701).
+func TestL0RunsRootsTheChangeMarksGenerated(t *testing.T) {
+	t.Parallel()
+	base := seedMultiLang()
+	base["go.mod"] = "module example.test/m\n\ngo 1.21\n"
+	repo, _ := scriptRepo(t, base, map[string]string{
+		".gitattributes": "*.go linguist-generated\n",
+		"pa/a.go":        "package pa\n\nfunc A() int { return 3 }\n",
+	})
+	_, code, runDir := runScript(t, repo, ScriptRequest{Profiles: testProfiles()})
+	logged, _ := os.ReadFile(filepath.Join(runDir, L0CheckLog))
+	if code != 0 || !strings.Contains(string(logged), "args=./pa") {
+		t.Errorf("exit %d, the go root did not run:\n%s", code, logged)
 	}
 }

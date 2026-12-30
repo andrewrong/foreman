@@ -969,7 +969,7 @@ tests:
 - {"name":"test:keeper-deploy-retry-survives-restart","covers":["D-415"]}
 - {"name":"test:keeper-deploy-rollback","covers":["D-136"]}
 - {"name":"test:keeper-deploy-window","covers":["D-171"]}
-- {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171"]}
+- {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171","D-701"]}
 - {"name":"test:keeper-deploys-in-weekend-window","covers":["D-639"]}
 - {"name":"test:keeper-deploys-services-of-one-request","covers":["D-498"]}
 - {"name":"test:keeper-docker-deploy-reports-live","covers":["D-416"]}
@@ -1054,6 +1054,7 @@ tests:
 - {"name":"test:l0-covers-l1","covers":["D-046","D-055","D-167","state-machine:state-machine"]}
 - {"name":"test:l0-excluded-root-runs-nothing","covers":["D-201"]}
 - {"name":"test:l0-facts-waiver","covers":["D-230"]}
+- {"name":"test:l0-gate-sees-submodule-pointer-move","covers":["D-701"]}
 - {"name":"test:l0-go-cache-overlay-in-tmp-root","covers":["D-543"]}
 - {"name":"test:l0-go-cache-overlay-without-tmp-root","covers":["D-543"]}
 - {"name":"test:l0-memory-limit-rejected","covers":["D-195"]}
@@ -1068,6 +1069,7 @@ tests:
 - {"name":"test:l0-project-wide-prepares-untouched-roots-in-script","covers":["D-343"]}
 - {"name":"test:l0-runs-only-touched-languages","covers":["D-135"]}
 - {"name":"test:l0-runs-outside-integration-dir","covers":["D-072"]}
+- {"name":"test:l0-runs-roots-the-change-marks-generated","covers":["D-701"]}
 - {"name":"test:l0-script-honours-approved-images","covers":["D-636"]}
 - {"name":"test:l0-script-runs-check-commands","covers":["D-221","D-222"]}
 - {"name":"test:l0-script-runs-in-real-sandbox","covers":["D-222"]}
@@ -1633,6 +1635,7 @@ tests:
 - {"name":"test:review-merge-back-two-merge-bases-real-conflict","covers":["D-672"]}
 - {"name":"test:review-packet-bounded","covers":["D-155","D-162"]}
 - {"name":"test:review-packet-complete","covers":["D-155","D-162"]}
+- {"name":"test:review-packet-shows-text-whatever-attributes-say","covers":["D-701"]}
 - {"name":"test:review-usage-records-diff-size","covers":["D-162"]}
 - {"name":"test:reviewer-brief-has-packet","covers":["D-155"]}
 - {"name":"test:reviewer-brief-has-uncovered-items","covers":["D-294"]}
@@ -1778,6 +1781,7 @@ tests:
 - {"name":"test:ship-advisor-complete-input","covers":["D-334"]}
 - {"name":"test:ship-advisor-drops-unverifiable","covers":["D-334"]}
 - {"name":"test:ship-advisor-incomplete","covers":["D-334"]}
+- {"name":"test:ship-advisor-shows-text-whatever-attributes-say","covers":["D-701"]}
 - {"name":"test:ship-bases-on-origin-after-lock","covers":["D-344"]}
 - {"name":"test:ship-batch-ci-failure-falls-back","covers":["D-344"]}
 - {"name":"test:ship-check-command","covers":["D-519","D-604","D-610"]}
@@ -2170,6 +2174,7 @@ tests:
 - {"name":"test:verify-never-runs-all-packages","covers":["D-225"]}
 - {"name":"test:verify-output-bounded","covers":["D-225"]}
 - {"name":"test:verify-privacy-violation-fails","covers":["D-225"]}
+- {"name":"test:verify-sees-through-repository-settings","covers":["D-701"]}
 - {"name":"test:verify-state-records-tree","covers":["D-225"]}
 - {"name":"test:verify-tests-changed-and-dependents","covers":["D-225","ops:ops"]}
 - {"name":"test:version-falls-back-to-vcs-revision","covers":["D-493"]}
