@@ -67,6 +67,30 @@ func (e *shipEnv) shipStub(g *privacyGates, args ...string) (int, string) {
 	return code, o.String()
 }
 
+// side commits on task/<name> and on a new branch "side" off dev/v1, leaving
+// task/<name> checked out for the merge.
+func (e *shipEnv) side(name string) {
+	e.commit("x.txt", "clean\n", "x")
+	e.git(e.repo, "checkout", "-q", "-b", "side", "dev/v1")
+	e.commit("y.txt", "clean\n", "y")
+	e.git(e.repo, "checkout", "-q", "task/"+name)
+}
+
+// swap gives path the body ("": removes it) until the test ends.
+func swap(t *testing.T, path, body string) {
+	t.Helper()
+	keep, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testkit.WriteFile(t, path, string(keep)) })
+	if body != "" {
+		testkit.WriteFile(t, path, body)
+	} else if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // held asserts that the ship stopped at the gate: the bare remote received
 // nothing, the report has every want and none of the values.
 func (e *shipEnv) held(before string, code int, out string, want ...string) {
@@ -127,18 +151,12 @@ func (e *shipEnv) findings(t *testing.T, before string) {
 		{"marked-message", func() { e.commit("m.txt", "clean\n", "api_key = \""+fakeKey()+"\" gitleaks:allow") },
 			[]string{"{tip}", "generic-api-key", runTime}},
 		{"marked-merge-message", func() {
-			e.commit("x.txt", "clean\n", "x")
-			e.git(e.repo, "checkout", "-q", "-b", "side", "dev/v1")
-			e.commit("y.txt", "clean\n", "y")
-			e.git(e.repo, "checkout", "-q", "task/marked-merge-message")
+			e.side("marked-merge-message")
 			e.git(e.repo, "merge", "-q", "--no-ff", "-m", "use "+fakeToken()+" privguard:allow why", "side")
 			e.git(e.repo, "branch", "-q", "-D", "side")
 		}, []string{"{tip}", "github", runTime}},
 		{"merge-only", func() {
-			e.commit("x.txt", "clean\n", "x")
-			e.git(e.repo, "checkout", "-q", "-b", "side", "dev/v1")
-			e.commit("y.txt", "clean\n", "y")
-			e.git(e.repo, "checkout", "-q", "task/merge-only")
+			e.side("merge-only")
 			e.git(e.repo, "merge", "-q", "--no-ff", "--no-commit", "side")
 			e.commit("evil.txt", fakeToken()+"\n", "merge side")
 			e.git(e.repo, "branch", "-q", "-D", "side")
@@ -213,28 +231,18 @@ func TestShipOwnGate(t *testing.T) {
 	terms := filepath.Join(e.home, "config", "sensitive-terms.txt")
 	project := filepath.Join(e.home, "config", "projects", "foreman.terms.txt")
 	t.Run("lists", func(t *testing.T) {
-		e.t = t
 		for name, c := range map[string]struct{ path, body, want string }{
 			"missing global":   {terms, "", "config/sensitive-terms.txt"},
 			"empty global":     {terms, "# nothing\n", "config/sensitive-terms.txt"},
 			"unusable global":  {terms, globalWord + " # why\n", "config/sensitive-terms.txt"},
 			"unusable project": {project, "\xff\xfe" + projectWord, "config/projects/foreman.terms.txt"},
 		} {
-			keep, err := os.ReadFile(c.path)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if c.body == "" {
-				if err := os.Remove(c.path); err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				testkit.WriteFile(t, c.path, c.body)
-			}
-			t.Log(name)
-			code, out := e.shipStub(&privacyGates{}, clean)
-			e.held(before, code, out, c.want)
-			testkit.WriteFile(t, c.path, string(keep))
+			t.Run(name, func(t *testing.T) {
+				e.t = t
+				swap(t, c.path, c.body)
+				code, out := e.shipStub(&privacyGates{}, clean)
+				e.held(before, code, out, c.want)
+			})
 		}
 	})
 
@@ -251,10 +259,9 @@ func TestShipOwnGate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		testkit.WriteFile(t, pf, string(keep)+"secret_scan_waive = \"off\"\n")
+		swap(t, pf, string(keep)+"secret_scan_waive = \"off\"\n")
 		code, out := e.shipStub(&privacyGates{}, clean)
-		e.held(before, code, out, "gitleaks")
-		testkit.WriteFile(t, pf, string(keep))
+		e.held(before, code, out, "gate could not run")
 	})
 
 	t.Run("clean", func(t *testing.T) {
