@@ -245,6 +245,19 @@ func TestWindowAbilityProbes(t *testing.T) {
 	}
 }
 
+// A window that may ask Gemini is told when to, that the question leaves the
+// machine, what never goes in it and what a refusal means.
+// test:window-agy-ability-text (D-711)
+func TestWindowAgyAbilityText(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "p0-req")
+	project := filepath.Join(r.home, "config", "projects", "p0-req.toml")
+	r.write(project, r.read(project)+"[window]\nagy_enabled = true\n")
+	prompt, skill := r.launch("p0-req")
+	contains(t, "agy line", line(t, prompt, "agy"), "second opinion", "another model family")
+	contains(t, "skill", skill, "agy - < <file>", "outside service", "holdings, amounts, accounts, children's data, names or secrets", "nothing was sent", "do not reword")
+}
+
 // The whole start is spelled out: a flag, setting or variable that appears or
 // disappears must be a decision, not something a directory brings.
 // test:window-launch-snapshot (D-706)

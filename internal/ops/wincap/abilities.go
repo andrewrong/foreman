@@ -124,8 +124,10 @@ func Builtin(f Facts) []Ability {
 				run("config propose-service <name> --file <toml> --reason <text>") + "; " + run("config proposal <id>") + " shows the answer."},
 		{Name: "window messages", Commands: []string{"window", "note"}, When: "reach another window, or leave a note for main",
 			How: run("window list") + " shows addresses for SendMessage; " + run(`note "<text>"`) + " when main is not running."},
-		{Name: "agy", probed: true, Alias: "Gemini", Windows: req, Commands: []string{"agy"}, When: "a second model through Antigravity",
-			How: run(`agy [-m <model>] "<prompt>"`) + " (or `-` to read stdin); foremand runs it and prints the reply.",
+		{Name: "agy", probed: true, Alias: "Gemini", Windows: req, Commands: []string{"agy"}, When: "a second opinion from another model family (Gemini), like ask-advisor",
+			How: run(`agy [-m <model>] "<prompt>"`) + " or " + run("agy - < <file>") + "; foremand runs it and prints the reply. " +
+				"The prompt goes to an outside service: write no holdings, amounts, accounts, children's data, names or secrets into it. " +
+				"A refusal that names kinds of content means nothing was sent: remove that content and ask again, do not reword or encode it to get it through; other refusals say why.",
 			Off: f.off(!f.Agy, "the project has not enabled agy")},
 		{Name: "advisor", When: "a second opinion", How: "The built-in advisor tool is disabled in every window.",
 			Off: "the built-in advisor is off and no replacement is registered"},

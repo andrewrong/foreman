@@ -262,7 +262,9 @@ func (l Scanner) Text(ctx context.Context, text string) ([]leak, error) {
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
-	s := leakScan{ctx: ctx, scratch: scratch, argv: l.argv(ctx), env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
+	// No allow mark counts in text that is being sent (D-711).
+	argv := append(slices.Clone(l.argv(ctx)), "--ignore-gitleaks-allow")
+	s := leakScan{ctx: ctx, scratch: scratch, argv: argv, env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
 	if err := os.WriteFile(filepath.Join(scratch, ".gitleaks.toml"), []byte("[extend]\nuseDefault = true\n"), 0o600); err != nil {
 		return nil, err
 	}

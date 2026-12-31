@@ -3,6 +3,7 @@
 // is no pipeline adapter (D-037, D-043, D-293): no RunSpec, no lease, no quota
 // window, and Antigravity stays out of the pipeline. The CLI and the owner's
 // login stay on foremand's side; a sandboxed window only ever gets the reply.
+// The CLI itself runs inside a sandbox the caller provides (Box, D-711).
 package agy
 
 import (
@@ -11,18 +12,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
 	"strings"
-	"time"
 )
 
 // Command is the CLI foremand finds on its PATH.
 const Command = "agy"
 
-// ArgLimit is the largest prompt in bytes: agy reads the prompt from its
-// command line, which the operating system bounds. A larger prompt is refused,
-// never truncated.
+// ArgLimit is the largest prompt in bytes; a larger prompt is refused, never
+// truncated.
 const ArgLimit = 900 * 1024
 
 // DirectAnswer leads every prompt (D-430): in plan mode the CLI otherwise
@@ -42,43 +41,67 @@ type Spec struct {
 }
 
 // Consult runs one-shot consults. Command overrides the CLI path (foremand has
-// no mise-activated PATH); Home, when set, is the HOME of the CLI, where the
-// owner's dedicated agy login lives instead of the personal home.
-type Consult struct{ Command, Home string }
+// no mise-activated PATH); Home is the HOME of the CLI, where the owner's
+// dedicated agy login lives; Box runs it. Without a Home or a Box nothing runs.
+type Consult struct {
+	Command, Home string
+	Box           Box
+}
 
-// Oneshot runs agy once in an empty temporary directory and returns its reply.
-// A non-zero exit, a killed run (ctx done), an oversize prompt or an empty
-// reply is an error.
+// Call is one run of the CLI: Scratch is an empty directory of its own, removed
+// afterwards, and Home the only other place it has a use for.
+type Call struct {
+	Program        string
+	Args           []string
+	Home, Scratch  string
+	Stdin          io.Reader
+	Stdout, Stderr io.Writer
+}
+
+// Box runs a Call where it can reach nothing but Home and Scratch (D-711).
+type Box interface {
+	Run(ctx context.Context, c Call) error
+}
+
+// Oneshot runs agy once and returns its reply. A non-zero exit, a killed run
+// (ctx done), an oversize prompt or an empty reply is an error.
 func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
-	if len(s.Prompt) > ArgLimit {
-		return "", fmt.Errorf("agy: prompt of %d bytes is over the %d byte argument limit", len(s.Prompt), ArgLimit)
+	switch {
+	case len(s.Prompt) > ArgLimit:
+		return "", fmt.Errorf("agy: prompt of %d bytes is over the %d byte limit", len(s.Prompt), ArgLimit)
+	case c.Home == "":
+		return "", errors.New("agy: no dedicated home, nothing is sent (owner action: set window.agy_home in runtime.toml, D-711)")
+	case c.Box == nil:
+		return "", errors.New("agy: no sandbox to run in, nothing is sent (D-711)")
 	}
 	bin := c.Command
 	if bin == "" {
 		bin = Command
 	}
-	dir, err := os.MkdirTemp("", "foreman-agy-")
+	// Not os.TempDir: the sandbox puts a unix socket under here, and the path of
+	// one is bounded (103 bytes on macOS).
+	dir, err := os.MkdirTemp("/tmp", "fm-agy-")
 	if err != nil {
 		return "", fmt.Errorf("agy: %w", err)
 	}
 	defer os.RemoveAll(dir)
+	// The prompt goes on stdin, one stream-json message, so that it is in no
+	// process table.
+	msg, err := json.Marshal(userMessage{Event: "user", Message: message{Role: "user", Content: DirectAnswer + s.Prompt}})
+	if err != nil {
+		return "", fmt.Errorf("agy: %w", err)
+	}
 	// plan is the CLI's read-only execution mode: no tool edits a file or runs
-	// a command, and print mode cannot ask. agy does not read stdin, so the
-	// prompt is the last argument.
-	args := []string{"--mode", "plan", "--output-format", "json", "--print-timeout", printTimeout}
+	// a command, and print mode cannot ask. no-server keeps it from handing the
+	// work to a shared server that runs outside the sandbox.
+	args := []string{"--mode", "plan", "--no-server", "--input-format", "stream-json", "--output-format", "stream-json", "--print-timeout", printTimeout}
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)
 	}
-	args = append(args, "-p", DirectAnswer+s.Prompt)
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Dir = dir
-	cmd.WaitDelay = 2 * time.Second // a killed CLI's children must not hold the pipes open
-	if c.Home != "" {
-		cmd.Env = append(os.Environ(), "HOME="+c.Home)
-	}
+	args = append(args, "-p", "")
 	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
-	if err := cmd.Run(); err != nil {
+	if err := c.Box.Run(ctx, Call{Program: bin, Args: args, Home: c.Home, Scratch: dir,
+		Stdin: bytes.NewReader(append(msg, '\n')), Stdout: &stdout, Stderr: &stderr}); err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("agy: %w", ctx.Err())
 		}
@@ -87,25 +110,46 @@ func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 	return reply(stdout.String())
 }
 
-// reply reads the answer from the CLI's JSON output (D-430). Output without a
-// usable response field is an error that carries the raw stdout; a response
-// that only points at a plan file is an error too, since the file lives under
-// the agy home, which neither the window nor foremand reads.
+type userMessage struct {
+	Event   string  `json:"event"`
+	Message message `json:"message"`
+}
+
+type message struct {
+	Role    string `json:"role"`
+	Content string `json:"content"`
+}
+
+// reply reads the answer from the CLI's stream of JSON events (D-430): the
+// response of its successful result. Output without one is an error that
+// carries the raw stdout; a response that only points at a plan file is an
+// error too, since the file lives under the agy home, which neither the window
+// nor foremand reads.
 func reply(raw string) (string, error) {
 	raw = strings.TrimSpace(raw)
-	var doc struct {
-		Response string `json:"response"`
+	var out string
+	for _, line := range strings.Split(raw, "\n") {
+		var doc struct {
+			Event  string `json:"event"`
+			Result struct {
+				Status   string `json:"status"`
+				Response string `json:"response"`
+			} `json:"result"`
+		}
+		if json.Unmarshal([]byte(line), &doc) == nil && doc.Event == "result" && doc.Result.Status == "SUCCESS" {
+			out = strings.TrimSpace(doc.Result.Response)
+		}
 	}
-	if err := json.Unmarshal([]byte(raw), &doc); err != nil || strings.TrimSpace(doc.Response) == "" {
+	if out == "" {
 		if raw == "" {
 			return "", errors.New("agy: empty reply")
 		}
+		// The end of the stream is where a failed run says why.
 		if len(raw) > 2000 {
-			raw = raw[:2000] + "..."
+			raw = "..." + raw[len(raw)-2000:]
 		}
-		return "", fmt.Errorf("agy: output has no JSON response field; raw stdout: %s", raw)
+		return "", fmt.Errorf("agy: output has no successful result; raw stdout: %s", raw)
 	}
-	out := strings.TrimSpace(doc.Response)
 	if strings.Contains(out, "implementation_plan.md") {
 		return "", fmt.Errorf("agy: the reply only points at a plan file under the agy home, not an answer: %s", out)
 	}

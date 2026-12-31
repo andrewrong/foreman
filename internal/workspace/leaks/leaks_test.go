@@ -163,3 +163,13 @@ func TestLeaksCleanRangeScannedOnce(t *testing.T) {
 		}
 	}
 }
+
+// An allow mark in text bound for another service hides nothing.
+// test:gitleaks-text-ignores-allow-marks (D-711)
+func TestGitleaksTextIgnoresAllowMarks(t *testing.T) {
+	token := "gh" + "p_" + "x7Kq2mVbN9cLpR4tWzYhD1sFgJ8aQeU3oI6k"
+	got, err := Scanner{}.Text(context.Background(), "key = "+token+" # gitleaks:allow")
+	if err != nil || len(got) == 0 {
+		t.Fatalf("got %v, %v: want a finding", got, err)
+	}
+}

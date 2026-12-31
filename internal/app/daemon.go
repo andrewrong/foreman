@@ -252,10 +252,10 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	src.Quota, src.Logf = app.QuotaHook(cfg.Clock, cfg.Logf), cfg.Logf // D-521, D-527
 	src.Tier = meter.TierCommand(app.Stores.Work, cfg.Clock.Now, app.Meters.ModelWindows)
 	agyCLI := agy.Consult{Command: eff.Runtime.Window.AgyCommand, Home: eff.Runtime.Window.AgyHome}
-	src.WindowCap = WindowCap(home, cfg.Clock, func(name string) (schema.Project, bool) {
+	src.WindowCap = WindowCap(cfg, eff.Runtime.Window, func(name string) (schema.Project, bool) {
 		p, ok := rl.Current().Projects[name]
 		return p, ok
-	}, agyCLI, log) // D-426
+	}, log) // D-426, D-711
 	tools := app.UseTools(cfg.Clock, home, eff.Runtime.Tools.PostInstall, cfg.Logf) // D-559
 	src.Tools, src.ToolsLine, src.ToolVersions = tools.Command, tools.StatusLine, tools.Matrix
 	agyUsage := app.UseAgyUsage(agyCLI, cfg.Clock, cfg.Logf) // D-521

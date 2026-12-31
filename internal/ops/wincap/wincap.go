@@ -23,6 +23,9 @@ const (
 	OutcomeUnknownCapability = "unknown_capability"
 	OutcomeTooLarge          = "too_large"
 	OutcomeRateLimited       = "rate_limited"
+	OutcomeDailyLimited      = "daily_limited"
+	OutcomeBusy              = "busy"
+	OutcomeBlocked           = "blocked"
 	OutcomeTimeout           = "timeout"
 	OutcomeError             = "error"
 )
@@ -33,6 +36,7 @@ type Policy struct {
 	MaxInputBytes int
 	Timeout       time.Duration
 	PerHour       int
+	PerDay        int // 0: no daily limit
 }
 
 // Run is a capability: arg is an optional setting (for agy, the model),
@@ -71,9 +75,17 @@ type Broker struct {
 	Policy  func(project, capability string) (Policy, bool)
 	Caps    map[string]Run
 	Audit   func(Record)
+	// Check looks at everything a call would send before it is sent (D-711);
+	// its error text is for the window and names kinds, never values. Without
+	// it nothing runs.
+	Check func(project, capability, text string) error
+	// Usage is the file that keeps the executed calls over a restart; "" keeps
+	// them in memory only.
+	Usage string
 
 	mu    sync.Mutex
-	calls map[string][]time.Time // executed calls by project and capability
+	calls map[string][]time.Time // executed calls of the last day, by project and capability
+	busy  int
 }
 
 // Call checks the request against its project's policy and runs it. The error
@@ -110,10 +122,16 @@ func (b *Broker) call(ctx context.Context, q Request, rec *Record) (string, erro
 	case len(q.Input) > p.MaxInputBytes:
 		rec.Outcome = OutcomeTooLarge
 		return "", fmt.Errorf("提示词 %d 字节，超过项目 %s 的上限 %d（%s_max_prompt_bytes）", len(q.Input), project, p.MaxInputBytes, q.Capability)
-	case !b.admit(project+"/"+q.Capability, p.PerHour):
-		rec.Outcome = OutcomeRateLimited
-		return "", fmt.Errorf("项目 %s 每小时最多调用 %d 次（%s_per_hour），稍后再试", project, p.PerHour, q.Capability)
 	}
+	if err := b.check(project, q); err != nil {
+		rec.Outcome = OutcomeBlocked
+		return "", err
+	}
+	release, err := b.admit(project, q.Capability, p, rec)
+	if err != nil {
+		return "", err
+	}
+	defer release()
 	tctx, cancel := clock.WithTimeout(ctx, b.Clock, p.Timeout)
 	defer cancel()
 	out, err := run(tctx, q.Arg, q.Input)
@@ -129,24 +147,13 @@ func (b *Broker) call(ctx context.Context, q Request, rec *Record) (string, erro
 	return "", err
 }
 
-// admit counts one executed call against the sliding hour of key.
-func (b *Broker) admit(key string, perHour int) bool {
-	now := b.Clock.Now()
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.calls == nil {
-		b.calls = map[string][]time.Time{}
+func (b *Broker) check(project string, q Request) error {
+	if b.Check == nil {
+		return errors.New("没有配置发送前检查，什么都没有发送")
 	}
-	var keep []time.Time
-	for _, t := range b.calls[key] {
-		if now.Sub(t) < time.Hour {
-			keep = append(keep, t)
-		}
+	text := q.Input
+	if q.Arg != "" {
+		text = q.Arg + "\n" + text // the argument leaves the machine too
 	}
-	if len(keep) >= perHour {
-		b.calls[key] = keep
-		return false
-	}
-	b.calls[key] = append(keep, now)
-	return true
+	return b.Check(project, q.Capability, text)
 }
