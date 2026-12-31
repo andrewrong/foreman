@@ -28,11 +28,14 @@ func TestPushRefspecOnly(t *testing.T) {
 	w := newWorld(t, "main")
 	readyToPush(t, w)
 	mainBefore := remoteRef(w, "refs/heads/main")
+	// A local setting must not add refs nothing scanned (D-718).
+	must(w.r.Run(context.Background(), w.integ.Path, "config", "push.followTags", "true"))
+	must(w.r.Run(context.Background(), w.integ.Path, "-c", "user.name=a", "-c", "user.email=a@users.noreply.example", "tag", "-a", "-m", "local note", "local", "refs/heads/foreman/r1"))
 	if err := w.integ.Push(context.Background(), "r1"); err != nil {
 		t.Fatal(err)
 	}
 
-	want := []string{"push", "origin", "HEAD:refs/heads/foreman/r1"}
+	want := []string{"push", "--no-follow-tags", "--recurse-submodules=no", "origin", "HEAD:refs/heads/foreman/r1"}
 	var pushes int
 	for _, c := range w.rec.cmds {
 		sub := subcommand(c, w.r)
@@ -52,6 +55,9 @@ func TestPushRefspecOnly(t *testing.T) {
 	}
 	if got, want := remoteRef(w, "refs/heads/foreman/r1"), w.integLine("rev-parse", "refs/heads/foreman/r1"); got != want {
 		t.Fatalf("remote req branch %s != local %s", got, want)
+	}
+	if got := must(w.r.Line(context.Background(), w.remote, "tag", "--list")); got != "" {
+		t.Errorf("tags pushed: %s", got)
 	}
 	if got := remoteRef(w, "refs/heads/main"); got != mainBefore {
 		t.Fatalf("default branch changed: %s -> %s", mainBefore, got)

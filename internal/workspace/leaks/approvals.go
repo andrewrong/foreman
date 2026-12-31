@@ -25,6 +25,7 @@ type metaDB interface {
 type Mark struct {
 	Rule, Hash, File, Kind string
 	Line                   int
+	End                    int `json:",omitempty"` // the last of several lines
 }
 
 // MarkedRefusal is a refusal holding findings behind allow marks (D-709). Only
@@ -104,8 +105,9 @@ func (s *MarkStore) Approve(ctx context.Context, reqID string) error {
 		return fmt.Errorf("no allow-mark question of %s to approve", reqID)
 	}
 	ok := map[string]string{}
-	for _, m := range q.Marks {
-		ok[markOKKey+q.Project+"/"+m.Rule+"/"+m.Hash] = fmt.Sprintf("%s 第 %d 行（%s，需求 %s）", m.File, m.Line, m.Kind, reqID)
+	for i, at := range contents(q.Marks) {
+		m := q.Marks[i]
+		ok[markOKKey+q.Project+"/"+m.Rule+"/"+m.Hash] = fmt.Sprintf("%s（%s，需求 %s）", at, m.Kind, reqID)
 	}
 	return s.put(ctx, ok)
 }
@@ -158,6 +160,7 @@ func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict
 	var out []privguard.Finding
 	var marks []Mark
 	only := true
+	names := shownNames{mask: mask}
 	for _, f := range strict {
 		if !slices.ContainsFunc(found, func(o privguard.Finding) bool {
 			return o.Rule == f.Rule && o.Kind == f.Kind && o.Line == f.Line && o.File == f.File
@@ -173,12 +176,13 @@ func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict
 		case !slices.Contains(strict, f):
 			ok = false
 		}
-		f.File = mask(f.File)
+		end := lastLine(f)
+		f.File = names.finding(f.File)
 		if !ok {
 			out, only = append(out, f), false
 			continue
 		}
-		m := Mark{Rule: Name(f), Kind: f.Kind, File: mask(path), Line: f.Line,
+		m := Mark{Rule: Name(f), Kind: f.Kind, File: names.file(path), Line: f.Line, End: end,
 			Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(line)))}
 		yes, err := s.approved(ctx, project, m)
 		if err != nil {
@@ -197,26 +201,48 @@ func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict
 	return &MarkedRefusal{Refusal: &privguard.Refusal{Findings: out}, Marks: marks, Only: only}
 }
 
-// lineKinds is one line per marked file line, with its kinds.
-func lineKinds(marks []Mark) []string {
-	var at []string
-	kinds := map[string][]string{}
-	for _, m := range marks {
-		k := fmt.Sprintf("- %s 第 %d 行", m.File, m.Line)
-		if kinds[k] == nil {
-			at = append(at, k)
+// contents says of every mark which content it is about: the file, the lines
+// and, when the commits hold several contents there, which one (D-718). Marks
+// have the same text exactly when they are about the same content of one place.
+func contents(marks []Mark) []string {
+	at := make([]string, len(marks))
+	hashes := map[string][]string{} // by place, the contents found there
+	for i, m := range marks {
+		at[i] = fmt.Sprintf("%s 第 %d 行", m.File, m.Line)
+		if m.End > m.Line {
+			at[i] = fmt.Sprintf("%s 第 %d 到 %d 行", m.File, m.Line, m.End)
 		}
-		if !slices.Contains(kinds[k], m.Kind) {
-			kinds[k] = append(kinds[k], m.Kind)
+		if !slices.Contains(hashes[at[i]], m.Hash) {
+			hashes[at[i]] = append(hashes[at[i]], m.Hash)
 		}
 	}
-	for i, k := range at {
-		at[i] = k + "（类型：" + strings.Join(kinds[k], "、") + "）"
+	for i, m := range marks {
+		if all := hashes[at[i]]; len(all) > 1 {
+			at[i] += fmt.Sprintf("，同一位置有 %d 种不同的内容，这是第 %d 种", len(all), slices.Index(all, m.Hash)+1)
+		}
 	}
 	return at
 }
 
-// Places is one line per marked file line: file, line and kinds.
+// lineKinds is one entry per marked content, with its kinds.
+func lineKinds(marks []Mark) []string {
+	var out []string
+	kinds := map[string][]string{}
+	for i, at := range contents(marks) {
+		if kinds[at] == nil {
+			out = append(out, at)
+		}
+		if !slices.Contains(kinds[at], marks[i].Kind) {
+			kinds[at] = append(kinds[at], marks[i].Kind)
+		}
+	}
+	for i, at := range out {
+		out[i] = "- " + at + "（类型：" + strings.Join(kinds[at], "、") + "）"
+	}
+	return out
+}
+
+// Places is one entry per marked content: file, lines and kinds.
 func (m *MarkedRefusal) Places() []string { return lineKinds(m.Marks) }
 
 // What one question may hold, so that all of it is on the owner's screen: the
@@ -228,7 +254,7 @@ const (
 
 // Settle keeps the owner's question about refused's marks and returns it, with
 // whether it can offer the approval; "" when the refusal holds anything else, which
-// goes back to the coder. A question that cannot show every place offers no
+// goes back to the coder. A question that cannot show every content offers no
 // approval and keeps nothing to approve. Whether the coder has had its round is
 // the state machine's to say. A nil store never asks.
 func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *MarkedRefusal) (question string, offered bool, err error) {
@@ -247,7 +273,7 @@ func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *
 	if err := s.put(ctx, map[string]string{markAskKey + reqID: ""}); err != nil {
 		return "", false, err
 	}
-	q = head + fmt.Sprintf("。标记处太多或太长（%d 处），一条消息列不全，所以不能放行：coder 必须减少标记处（最多 %d 处）。前几处：", len(places), maxPlaces)
+	q = head + fmt.Sprintf("。标记处太多或太长（%d 处，同一行的不同内容分开算），一条消息列不全，所以不能放行：coder 必须减少标记处（最多 %d 处）。前几处：", len(places), maxPlaces)
 	for _, p := range places {
 		if utf8.RuneCountInString(q)+utf8.RuneCountInString(p)+1 > maxQuestionRunes {
 			break

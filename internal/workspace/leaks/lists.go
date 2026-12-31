@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -26,29 +25,46 @@ type ListProblem struct {
 	Kind string
 }
 
-// trailingComment: privguard takes such a line whole as the word; only a line
-// that starts with "#" is a comment to it. "C#" and "a#b" are words.
-var trailingComment = regexp.MustCompile(`[\s\p{Z}]#`)
+// Lines that match only a text with the same note, quotes, comma or dash around
+// the word (D-714, D-718): privguard takes a line whole as the word, unless it
+// starts with "#". "C#", "a#b" and "https://x" are words.
+var (
+	comment       = regexp.MustCompile(`[\s\p{Z}](?:#|//)`)
+	quotedWord    = regexp.MustCompile("^(?:\".*\"|'.*'|`.*`|\u201c.*\u201d|\u2018.*\u2019)$")
+	trailingComma = regexp.MustCompile(`[,\x{ff0c}]$`)
+	bullet        = regexp.MustCompile(`^[-*\x{2022}][\s\p{Z}]`)
+)
 
 // ListProblems judges the list at path; a missing list has none. An error means
 // the list cannot be read.
 func ListProblems(path string) ([]ListProblem, error) {
+	problems, _, err := judgeList(path)
+	return problems, err
+}
+
+// ListWarnings are the lines of the list at path that can be a word but
+// probably match less than meant (D-718). They stop nothing.
+func ListWarnings(path string) ([]ListProblem, error) {
+	_, warnings, err := judgeList(path)
+	return warnings, err
+}
+
+func judgeList(path string) (problems, warnings []ListProblem, err error) {
 	if _, err := privguard.LoadTerms(path); err != nil {
-		return nil, err // the library's size bound; its errors name no path
+		return nil, nil, err // the library's size bound; its errors name no path
 	}
 	body, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, errors.New("privacy gate: a word list cannot be read")
+		return nil, nil, errors.New("privacy gate: a word list cannot be read")
 	}
-	var out []ListProblem
 	for i, line := range strings.Split(string(body), "\n") {
-		before := len(out)
+		before := len(problems)
 		add := func(bad bool, kind string) {
 			if bad {
-				out = append(out, ListProblem{Line: i + 1, Kind: kind})
+				problems = append(problems, ListProblem{Line: i + 1, Kind: kind})
 			}
 		}
 		add(strings.Contains(line, "\ufeff") || i == 0 && (strings.HasPrefix(line, "\xff\xfe") || strings.HasPrefix(line, "\xfe\xff")), "byte order mark")
@@ -56,13 +72,47 @@ func ListProblems(path string) ([]ListProblem, error) {
 		add(strings.IndexByte(line, 0) >= 0, "NUL byte")
 		add(strings.Contains(strings.TrimRight(line, "\r"), "\r"), "carriage return without line feed")
 		word := strings.TrimSpace(line)
-		if len(out) > before || word == "" || strings.HasPrefix(word, "#") {
+		if len(problems) > before || word == "" || strings.HasPrefix(word, "#") {
 			continue
 		}
-		add(trailingComment.MatchString(word), "comment after the word")
-		add(!slices.ContainsFunc([]rune(word), func(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) }), "no visible character")
+		if !strings.ContainsFunc(word, func(r rune) bool { return unicode.IsGraphic(r) && !unicode.IsSpace(r) }) {
+			add(true, "no visible character")
+			continue
+		}
+		add(comment.MatchString(word), "comment after the word")
+		add(quotedWord.MatchString(word), "quoted word")
+		add(trailingComma.MatchString(word), "comma after the word")
+		add(bullet.MatchString(word), "list bullet before the word")
+		add(strings.ContainsFunc(word, func(r rune) bool { return unicode.Is(unicode.Cf, r) && !joiner(r) }), "invisible character in the word")
+		add(strings.ContainsFunc(word, func(r rune) bool { return unicode.IsControl(r) && r != '\t' || r == '\u2028' || r == '\u2029' }), "control character or line separator in the word")
+		if len(problems) == before {
+			for _, kind := range suspicions(word) {
+				warnings = append(warnings, ListProblem{Line: i + 1, Kind: kind})
+			}
+		}
 	}
-	return out, nil
+	return problems, warnings, nil
+}
+
+// joiner reports the two invisible characters some scripts spell words with.
+func joiner(r rune) bool { return r == '\u200c' || r == '\u200d' }
+
+// suspicions is why word, which may be meant as it is, may match nothing.
+func suspicions(word string) []string {
+	var out []string
+	add := func(odd bool, kind string) {
+		if odd {
+			out = append(out, kind)
+		}
+	}
+	add(strings.Contains(strings.TrimRight(word, "#"), "#"), "# inside the word, not a comment")
+	add(strings.Contains(word, " ;"), "; inside the word, not a comment")
+	add(strings.ContainsFunc(word, func(r rune) bool {
+		return r >= '\uff01' && r <= '\uff5e' && (unicode.IsLetter(r) || unicode.IsDigit(r))
+	}), "full-width letter or digit")
+	add(strings.ContainsFunc(word, func(r rune) bool { return r >= '\u0300' && r <= '\u036f' }), "combining accent")
+	add(strings.ContainsFunc(word, joiner), "invisible character in the word")
+	return out
 }
 
 // listName is how a list is named to a person: without the home's path.

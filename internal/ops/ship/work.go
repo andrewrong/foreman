@@ -173,7 +173,7 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	}
 	ciGit := s.Git
 	ciGit.Operator = true
-	if _, err := ciGit.Run(ctx, "push", "-q", "--force", s.Remote, tested+":refs/heads/"+s.CIBranch); err != nil {
+	if err := ciGit.pushRef(ctx, s.Remote, tested, s.CIBranch, "-q", "--force"); err != nil {
 		s.say("push %s failed: %v", s.CIBranch, err)
 		return fail(ExitCI)
 	}

@@ -53,7 +53,7 @@ func ident(i wsgit.Identity) string { return i.Name + " <" + i.Email + ">" }
 func (a *App) textChecker(cfg Config) privguard.Checker {
 	terms := privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}
 	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath, OwnSecrets: terms.OwnSecrets}
-	checker := listedChecker{Checker: terms, lists: func() error { return integrate.GateLists(lists, cfg.Project) },
+	checker := listedChecker{Checker: terms, lists: func() error { return a.gateProof(cfg).ListsReady(lists) },
 		marked: func(text string) error { return leaks.MarkedText(lists, text) }}
 	if strings.TrimSpace(cfg.SecretScanWaive) != "" {
 		return checker

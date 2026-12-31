@@ -25,6 +25,7 @@ type GateRun struct {
 	Result                     string // clean, refused or error
 	Version                    string // of privguard
 	GlobalWords, ProjectWords  int
+	SuspiciousLines            int `json:",omitempty"` // of the lists: may match nothing (D-718)
 	// Rules is what was loaded: word-lists, builtin-only, or not-run when
 	// the gate refused before loading anything.
 	Rules    string
@@ -72,8 +73,9 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 		run.Rules = "builtin-only"
 	} else {
 		run.GlobalWords, run.ProjectWords = wordCount(gate.TermsPath), wordCount(gate.ProjectTermsPath)
+		run.SuspiciousLines = integrate.GateListWarnings(gate)
 	}
-	err := p.allowed(gate)
+	err := p.ListsReady(gate)
 	if err == nil {
 		err = bounded(ctx, clk, func(ctx context.Context) error { return p.both(ctx, gate, dir, base, head) })
 	} else {
@@ -128,8 +130,9 @@ func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base,
 	return p.Marks.Sort(ctx, p.Project, dir, refused.Findings, strict, mask)
 }
 
-// allowed refuses before anything is scanned: the environment is not fit.
-func (p GateProof) allowed(gate privguard.PushGate) error {
+// ListsReady refuses before anything is scanned or sent: a word list the
+// project needs is missing, empty or unusable.
+func (p GateProof) ListsReady(gate privguard.PushGate) error {
 	if err := integrate.GateLists(gate, p.Project); err != nil {
 		return err
 	}

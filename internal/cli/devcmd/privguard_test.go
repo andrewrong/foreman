@@ -156,6 +156,11 @@ func TestPrivguardListsCommand(t *testing.T) {
 	if code, out := lists(); code != 1 || out != want {
 		t.Fatalf("code %d %q", code, out)
 	}
+	// A line that may be a word is named, and is no failure (D-718).
+	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "zorkmid#money\n", "projects/pub.terms.txt": "quux\n"})
+	if code, out := lists(); code != 0 || out != "config/sensitive-terms.txt:1: warning: # inside the word, not a comment\n" {
+		t.Fatalf("suspicious line: code %d %q", code, out)
+	}
 	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "# nothing\n", "projects/pub.terms.txt": "quux\n"})
 	if code, out := lists(); code != 1 || out != "config/sensitive-terms.txt:0: no word\n" {
 		t.Fatalf("empty global list: code %d %q", code, out)

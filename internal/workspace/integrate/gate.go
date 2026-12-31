@@ -19,6 +19,17 @@ func GateStops(ctx context.Context, gate privguard.PushGate, identities []string
 	return leaks.Commits(ctx, gate, identities, dir, append(revs, "--not", "--glob="+remoteRefPrefix+"*")...)
 }
 
+// GateListWarnings counts the lines of gate's word lists that probably match
+// nothing (leaks.ListWarnings).
+func GateListWarnings(gate privguard.PushGate) int {
+	n := 0
+	for _, path := range []string{gate.TermsPath, gate.ProjectTermsPath} {
+		warnings, _ := leaks.ListWarnings(path) // a list that cannot be read stops the gate itself
+		n += len(warnings)
+	}
+	return n
+}
+
 // GateLists stops a gate whose word lists are not there (leaks.CheckLists).
 func GateLists(gate privguard.PushGate, project string) error {
 	return leaks.CheckLists(gate, project)

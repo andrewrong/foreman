@@ -51,6 +51,10 @@ func GateLine(global metaDB, project string) string {
 	}
 	result := map[string]string{"clean": "通过", "refused": "拒绝", "error": "出错"}[r.Result]
 	rules := map[string]string{"word-lists": "内置规则+词表", "builtin-only": "仅内置规则", "not-run": "未扫描"}[r.Rules]
-	return fmt.Sprintf("%s：上次运行 %s，结果%s，%s，全局词 %d 个，项目词 %d 个（privguard %s）",
+	line := fmt.Sprintf("%s：上次运行 %s，结果%s，%s，全局词 %d 个，项目词 %d 个（privguard %s）",
 		project, r.At.Local().Format("2006-01-02 15:04 -0700"), result, rules, r.GlobalWords, r.ProjectWords, r.Version)
+	if r.SuspiciousLines > 0 {
+		line += fmt.Sprintf("；敏感词表有 %d 行可能匹配不到（不拦截），用 foreman privguard lists 看行号与原因", r.SuspiciousLines)
+	}
+	return line
 }

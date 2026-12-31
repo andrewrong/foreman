@@ -47,6 +47,12 @@ func TestLeaksUnusableWordLists(t *testing.T) {
 		"tabbed comment":       {w + "\t#x\r\n", "1 comment after the word"},
 		"BOM on a later line":  {"# c\n\ufeff" + w + "\n", "2 byte order mark"},
 		"only invisible marks": {"\u200b\u200b\n", "1 no visible character"},
+		"slash comment":        {"ok\n" + w + " // my host\n", "2 comment after the word"},
+		"quoted":               {`"` + w + "\"\n'" + w + "'\n\u201c" + w + "\u201d\n", "1 quoted word,2 quoted word,3 quoted word"},
+		"trailing comma":       {w + ",\n" + w + "\uff0c\n", "1 comma after the word,2 comma after the word"},
+		"list bullet":          {"- " + w + "\n*\t" + w + "\n", "1 list bullet before the word,2 list bullet before the word"},
+		"zero width inside":    {w[:4] + "\u200b" + w[4:] + "\n" + w[:4] + "\u00ad" + w[4:] + "\n", "1 invisible character in the word,2 invisible character in the word"},
+		"odd separator":        {w + "\u2028x\n" + w + "\fx\n", "1 control character or line separator in the word,2 control character or line separator in the word"},
 		"usable":               {"# a comment # twice\r\n  C#\r\na#b\n#x\ntwo words\n1,234,567\n\u4e2d\u6587\u8bcd\n\t\n", ""},
 	} {
 		var got []string
@@ -82,6 +88,28 @@ func TestLeaksUnusableWordLists(t *testing.T) {
 	gone := filepath.Join(t.TempDir(), "gone.txt")
 	if got, err := LoadTerms(wordList(t, "C#\n"), gone, ""); err != nil || strings.Join(got, ",") != "C#" {
 		t.Errorf("loaded %q, %v", got, err)
+	}
+}
+
+// test:leaks-suspicious-word-lines-warn (D-718): a line that may be a word but
+// probably matches less than its author thinks is named and holds nothing.
+func TestLeaksSuspiciousWordLinesWarn(t *testing.T) {
+	t.Parallel()
+	list := wordList(t, "C#\n"+fakeWord+"#note\n\uff21\uff22\uff23\n"+fakeWord+" ; note\ncafe\u0301\n\u0645\u06cc\u200c\u062e\n"+
+		"\u67d0\u67d0\uff08\u5317\u4eac\uff09\u516c\u53f8\nAcme, Inc.\nhttps://host/x\nwell-known\n# a#b\n")
+	got, err := ListWarnings(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "[{2 # inside the word, not a comment} {3 full-width letter or digit} {4 ; inside the word, not a comment} {5 combining accent} {6 invisible character in the word}]"
+	if s := fmt.Sprint(got); s != want {
+		t.Errorf("warnings %s, want %s", s, want)
+	}
+	if err := CheckLists(privguard.PushGate{TermsPath: list}, "p"); err != nil {
+		t.Errorf("a warning held the project: %v", err)
+	}
+	if got, err := ListWarnings(wordList(t, fakeWord+"#x,\n")); err != nil || len(got) != 0 {
+		t.Errorf("a problem line is warned about too: %v, %v", got, err)
 	}
 }
 

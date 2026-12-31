@@ -1923,3 +1923,9 @@ decisions:
     enforced_by: "test:window-abilities-load-as-plugin；test:window-list-marks-missing-abilities"
     status: active
     # end D-717
+  - id: D-718
+    date: 2027-01-01
+    statement: "（任务 731；补充 D-708、D-709、D-714、D-715，只在文本里引用，F8。事因：D-715 之后的最终攻击测试。）D-718：① 放行只覆盖问题里逐条列出的内容：同一文件同一行在不同提交里有不同内容时，每种内容单独一条，写明“同一位置有 N 种不同的内容，这是第 i 种”，不给出值；一处多行的命中写起止行。D-709 ④ 的 10 处上限按内容计，不按行计。② 问题与拒绝报告里的文件名：除门禁词表与 privguard 规则外，含通用密钥的名字从含密钥的那一段起隐去；打过码的名字编号，以便区分；换行、控制字符、不可见字符与反斜杠转义显示，不能伪造条目。③ foreman ship 与 daemon 的推送都带 --no-follow-tags 与 --recurse-submodules=no，只推指定的一个分支，不受 git 配置影响。④ gitleaks 扫描一个只借用对象库的临时仓库：本机的 info/attributes、core.attributesFile、git 配置与 replace 都不影响它看到的内容；默认分支里已有的 .gitattributes 照旧有效。⑤ 设了 require_terms 而项目词表缺失、读不了或没有词时，PR 标题、正文与合并信息同样不发（环境错误，与推送同一判定）。⑥ 能载入却匹配不到的词表行，按 D-714 ①③ 的“词表不可用”处理（只给行号与原因）：空白后跟 // 的注释、整行加引号、行尾逗号（含全角）、行首列表符号、词内的零宽等不可见字符、控制字符或行分隔符。⑦ 可能是正常词的只警告、不拦：词中间的 #（D-714 认 a#b 是词）、空格后的分号、全角字母或数字、组合重音、词内的零宽连接符与非连接符；foreman status 的隐私门禁行给出条数，foreman privguard lists 给出行号与原因，只有警告时退出码为 0。不改：放行成功之后再答“是真的”仍不撤销，D-709 ④ 只规定迁移失败时撤销。"
+    enforced_by: "test:leaks-question-lists-every-content；test:leaks-question-counts-contents；test:leaks-question-tells-a-block-from-its-first-line；test:leaks-question-file-names；test:leaks-local-git-settings-hide-nothing；test:leaks-unusable-word-lists；test:leaks-suspicious-word-lines-warn；test:privguard-lists-command；test:gate-pr-text-needs-required-terms；test:gate-status-names-suspicious-lines；test:allow-mark-needs-the-owner；test:ship-success-flow；test:ship-own-gate；test:push-refspec-only"
+    status: active
+    # end D-718

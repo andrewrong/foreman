@@ -87,7 +87,8 @@ func (d *Dir) Push(ctx context.Context, reqID string) error {
 	if err != nil {
 		return d.scrub(err)
 	}
-	if _, err := pr.Run(ctx, d.Path, "push", "origin", "HEAD:refs/heads/"+branch); err != nil {
+	// Exactly this ref, whatever the settings say: the guard scanned no other (D-718).
+	if _, err := pr.Run(ctx, d.Path, "push", "--no-follow-tags", "--recurse-submodules=no", "origin", "HEAD:refs/heads/"+branch); err != nil {
 		return d.scrub(err)
 	}
 	after, err := d.remoteDefaultSHA(ctx, pr)

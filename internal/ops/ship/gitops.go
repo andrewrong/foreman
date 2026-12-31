@@ -79,6 +79,14 @@ var (
 	ErrNotTested = errors.New("HEAD is not the commit CI tested")
 )
 
+// pushRef pushes commit to branch and nothing else: the operator's settings may
+// add tags or submodules, which the privacy gate did not scan (D-718).
+func (g Git) pushRef(ctx context.Context, remote, commit, branch string, flags ...string) error {
+	args := append([]string{"push", "--no-follow-tags", "--recurse-submodules=no"}, flags...)
+	_, err := g.Run(ctx, append(args, remote, commit+":refs/heads/"+branch)...)
+	return err
+}
+
 // Push sends HEAD to remote/branch only when HEAD is the commit CI tested. It is
 // a plain fast-forward push: never forced, never leased, so a remote that moved
 // is refused with ErrNotFastForward and keeps the other commit (D-344).
@@ -90,7 +98,7 @@ func (g Git) Push(ctx context.Context, remote, branch, tested string) error {
 	if strings.TrimSpace(head) != tested {
 		return fmt.Errorf("%w: HEAD %s, tested %s", ErrNotTested, strings.TrimSpace(head), tested)
 	}
-	if _, err := g.Run(ctx, "push", remote, tested+":refs/heads/"+branch); err != nil {
+	if err := g.pushRef(ctx, remote, tested, branch); err != nil {
 		if strings.Contains(err.Error(), "non-fast-forward") || strings.Contains(err.Error(), "fetch first") || strings.Contains(err.Error(), "rejected") {
 			return fmt.Errorf("%w: %v", ErrNotFastForward, err)
 		}
