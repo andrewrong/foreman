@@ -17,6 +17,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/foreman/internal/workspace/session"
 	"github.com/andrewrong/privguard"
 )
@@ -73,7 +74,12 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 			if err != nil {
 				return privguard.Baseline{}, err
 			}
-			return privguard.ScanTree(ctx, m.Dir, sha, terms)
+			var base privguard.Baseline
+			err = leaks.Safely(func() (failed error) {
+				base, failed = privguard.ScanTree(ctx, m.Dir, sha, terms)
+				return failed
+			})
+			return base, err
 		},
 	}
 }

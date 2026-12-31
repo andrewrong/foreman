@@ -181,6 +181,18 @@ func TestDraftCheckPrivateTermsUnreadable(t *testing.T) {
 	}
 }
 
+// test:draft-check-private-terms-unusable (D-714): a word list privguard would
+// panic on stops the draft, quoting nothing of it.
+func TestDraftCheckPrivateTermsUnusable(t *testing.T) {
+	wiringHome(t, plainProjectTOML)
+	list := filepath.Join(os.Getenv("FOREMAN_HOME"), "config", "sensitive-terms.txt")
+	testkit.WriteFile(t, list, "fixtureownerword\xff\n")
+	code, out, _ := draftCheck(t, writeDraft(t, t.TempDir(), "draft.json", privacyDraft(t)))
+	if code != 1 || !strings.Contains(out, "E-SPEC.input.private: privguard cannot check") || !strings.Contains(out, "(line 1") || strings.Contains(out, "fixtureownerword") {
+		t.Fatalf("code %d:\n%s", code, out)
+	}
+}
+
 // test:draft-submit-refuses-private-data (D-649): submit delivers nothing.
 func TestDraftSubmitRefusesPrivateData(t *testing.T) {
 	e := newSubmitEnv(t)

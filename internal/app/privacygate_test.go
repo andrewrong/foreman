@@ -119,3 +119,33 @@ func TestGateAcceptsOnlyOwnCommits(t *testing.T) {
 		t.Errorf("a published commit: %v", err)
 	}
 }
+
+// test:gate-unusable-list-never-crashes (D-714): a list privguard would panic on
+// stops the pull request text with an error that quotes nothing of it, and the
+// line redactor the same way.
+func TestGateUnusableListNeverCrashes(t *testing.T) {
+	t.Parallel()
+	const word = "fixtureownerword"
+	for name, list := range map[string][2]string{
+		"global utf16":   {"\xff\xfef\x00i\x00x\x00\n\x00", ""},
+		"global byte":    {word + "\xff\n", ""},
+		"project byte":   {"other\n", word + "\xff\n"},
+		"comment behind": {word + " # mine\n", ""},
+	} {
+		cfg := Config{Home: shortHome(t), Project: "p", SecretScanWaive: "not under test"}
+		testkit.WriteFile(t, TermsPath(cfg.Home), list[0])
+		if list[1] != "" {
+			testkit.WriteFile(t, ProjectTermsPath(cfg.Home, "p"), list[1])
+		}
+		got, _, err := (&App{}).textChecker(cfg).Check("a body with " + word)
+		if err == nil || got.String() != "" || strings.Contains(err.Error(), word) || !strings.Contains(err.Error(), "cannot be used") {
+			t.Errorf("%s: sent %q, err %v", name, got.String(), err)
+		}
+		if list[1] != "" {
+			continue // the redactor reads the global list only
+		}
+		if out, _, err := RedactText(cfg.Home, "a line with "+word); err == nil || out != "" || strings.Contains(err.Error(), word) {
+			t.Errorf("%s: redacted %q, err %v", name, out, err)
+		}
+	}
+}

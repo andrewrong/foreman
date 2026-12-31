@@ -254,6 +254,35 @@ func TestUnreadableTermsListStopsProject(t *testing.T) {
 	}
 }
 
+// test:onboard-unusable-list-holds-and-resumes (D-714): onboarding with a list
+// privguard would panic on holds the project on the word-list path, quoting
+// nothing, and serves it again once the list is repaired.
+func TestOnboardUnusableListHoldsAndResumes(t *testing.T) {
+	t.Parallel()
+	hub := newWorkflowHub(t)
+	hub.set("secrets.yml", scanWorkflow)
+	home := shortHome(t)
+	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n")
+	a := composeP(t, hub, home)
+	testkit.WriteFile(t, ProjectTermsPath(home, "p"), "fixtureprojectword\xff\n")
+	onboardAgain(t, a)
+	if a.Onboard.Served("p") || !a.Onboard.ListsBroken("p") {
+		t.Fatalf("served = %v, lists broken = %v", a.Onboard.Served("p"), a.Onboard.ListsBroken("p"))
+	}
+	var said []string
+	for _, r := range a.Onboard.Failures("p") {
+		said = append(said, r.ID+" "+r.Detail)
+	}
+	if all := strings.Join(said, "\n"); !strings.Contains(all, "p.terms.txt cannot be used (line 1") || strings.Contains(all, "fixtureprojectword") {
+		t.Errorf("failures:\n%s", all)
+	}
+	testkit.WriteFile(t, ProjectTermsPath(home, "p"), "fixtureprojectword\n")
+	onboardAgain(t, a)
+	if !a.Onboard.Served("p") {
+		t.Fatalf("repaired list: %v", failedIDs(a))
+	}
+}
+
 // D-145: OB-7 reads .github/workflows on the branch the project works on: the
 // tracked branch of a tracking-only project (its default branch may be behind),
 // else the mirror's default branch.

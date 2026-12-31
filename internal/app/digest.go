@@ -12,6 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/report/turns"
 	"github.com/andrewrong/foreman/internal/spec/lint"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
 
@@ -22,11 +23,16 @@ func TermsPath(home string) string { return filepath.Join(home, schema.Dir, sche
 // (privguard.yaml P2 plus the owner's terms, D-124 ④). The list is read on
 // every call, so an edit takes effect at once.
 func LineRedactor(home string) (*privguard.LineRedactor, error) {
-	terms, err := privguard.LoadTerms(TermsPath(home))
+	terms, err := leaks.LoadTerms(TermsPath(home))
 	if err != nil {
 		return nil, err
 	}
-	return privguard.NewLineRedactor(terms)
+	var r *privguard.LineRedactor
+	err = leaks.Safely(func() (failed error) {
+		r, failed = privguard.NewLineRedactor(terms)
+		return failed
+	})
+	return r, err
 }
 
 // RedactText replaces the lines of text that P2 or the terms list hit and

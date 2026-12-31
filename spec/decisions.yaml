@@ -1880,3 +1880,9 @@ decisions:
     enforced_by: "test:window-refuses-system-browsers；test:window-browser-text；test:srt-browser-patch；test:context-headless-shell-rules；test:headless-shell-without-design"
     status: active
     # end D-712
+  - id: D-714
+    date: 2026-12-31
+    statement: "（任务 727；补充 D-708，只在文本里引用，F8。事因：D-708 部署后的攻击测试。）D-714：① foreman 在词表交给 privguard 之前自己校验：非 UTF-8 字节、NUL 字节（不带 BOM 的 UTF-16）、只用回车的换行、任意行的字节序标记、只有不可见字符的行、词后跟空白加 # 的注释（privguard 把整行当词；C#、a#b 不算），一律按 D-708 ④⑦ 的“词表不可用”处理；错误只含文件名、行号与问题种类。不做 UTF-16 解码。② 凡调用 privguard 处理词表或文本的地方，库的 panic 变成错误，丢弃 panic 内容。③ foreman privguard lists 按门禁同一规则检查全部词表，只输出文件名、行号、问题种类。④ 修订 D-708 ①：含 NUL 字节的文件另查邮箱、私网 IP、个人目录路径，以及按两种字节序读出的 ASCII UTF-16 文字；gitleaks（随 secret_scan_waive 关闭）也读这些新增文字段，从而覆盖通用密钥规则。项目镜像里 1831 个真实图片、字体、音频文件上各种类误报均为 0。不覆盖：非 ASCII 的 UTF-16 文字、压缩或编码后的内容。"
+    enforced_by: "test:leaks-unusable-word-lists；test:leaks-privguard-panic-is-an-error；test:gate-unusable-list-never-crashes；test:onboard-unusable-list-holds-and-resumes；test:draft-check-private-terms-unusable；test:privguard-lists-command；test:leaks-asset-private-values；test:leaks-asset-generic-keys"
+    status: active
+    # end D-714

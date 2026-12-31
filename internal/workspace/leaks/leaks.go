@@ -166,7 +166,11 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 			add(f, head)
 		}
 	}
-	out = append(out, said...)
+	assets, err := s.assets(strings.Fields(commits))
+	if err != nil {
+		return nil, err
+	}
+	out = append(append(out, said...), assets...)
 	if len(out) == 0 && l.Clean != nil {
 		l.Clean.Store(key, true)
 	}

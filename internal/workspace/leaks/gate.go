@@ -4,11 +4,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
 	"os/exec"
 	"regexp"
 	"slices"
@@ -152,42 +149,42 @@ func changedBlobs(ctx context.Context, dir, id string, parents []string) ([]chan
 
 type raw struct{ secrets, words *privguard.Scanner }
 
+// assetKind reports the kinds the words scanner reads binary files for; its
+// other shapes are left out (D-714).
+func assetKind(kind string) bool {
+	switch kind {
+	case "owner-literal", "email", "ipv4", "abs-path":
+		return true
+	}
+	return false
+}
+
 func rawScanners(gate privguard.PushGate) (raw, error) {
 	secrets, err := privguard.New(privguard.Config{SecretsOnly: true, NoMarkers: true, OwnSecrets: gate.OwnSecrets})
-	if err != nil || gate.BuiltinOnly {
-		return raw{secrets: secrets}, err
-	}
-	terms, err := privguard.LoadTermsAll(gate.TermsPath, gate.ProjectTermsPath)
 	if err != nil {
 		return raw{}, err
+	}
+	var terms []string // the session hook holds no list
+	if !gate.BuiltinOnly {
+		if terms, err = LoadTerms(gate.TermsPath, gate.ProjectTermsPath); err != nil {
+			return raw{}, err
+		}
 	}
 	words, err := privguard.New(privguard.Config{Literals: terms, NoMarkers: true})
 	return raw{secrets: secrets, words: words}, err
 }
 
-// blob scans the runs of text the new version of a binary file (blobs[0]) has
-// and no parent's version (the rest) had.
+// blob scans the new text of a binary file (newText).
 func (s raw) blob(path string, blobs [][]byte, short string) []privguard.Finding {
-	if bytes.IndexByte(blobs[0], 0) < 0 {
-		return nil // without a NUL byte privguard reads the file line by line
+	text := newText(blobs)
+	if text == "" {
+		return nil
 	}
-	had := map[string]bool{}
-	for _, old := range blobs[1:] {
-		for _, r := range textRuns(old) {
-			had[r] = true
-		}
-	}
-	text := strings.Join(slices.DeleteFunc(textRuns(blobs[0]), func(r string) bool { return had[r] }), "\n")
 	found := s.secrets.ScanText(path, text)
-	if s.words != nil {
-		found = append(found, slices.DeleteFunc(s.words.ScanText(path, text), func(f privguard.Finding) bool { return f.Kind != "owner-literal" })...)
-	}
+	found = append(found, slices.DeleteFunc(s.words.ScanText(path, text), func(f privguard.Finding) bool { return !assetKind(f.Kind) })...)
 	var out []privguard.Finding
 	for _, f := range found {
-		f.File, f.Line = s.secrets.Redact(path)+"@"+short, 0
-		if s.words != nil {
-			f.File = s.words.Redact(f.File)
-		}
+		f.File, f.Line = s.words.Redact(s.secrets.Redact(path)+"@"+short), 0
 		if !slices.Contains(out, f) {
 			out = append(out, f)
 		}
@@ -195,9 +192,10 @@ func (s raw) blob(path string, blobs [][]byte, short string) []privguard.Finding
 	return out
 }
 
-// textRuns splits b at control characters and bytes that are no UTF-8.
+// textRuns splits b at control characters and bytes that are no UTF-8, and
+// adds what it holds as UTF-16.
 func textRuns(b []byte) []string {
-	return strings.FieldsFunc(string(b), func(r rune) bool { return r == utf8.RuneError || (unicode.IsControl(r) && r != '\t') })
+	return append(strings.FieldsFunc(string(b), func(r rune) bool { return r == utf8.RuneError || (unicode.IsControl(r) && r != '\t') }), wideRuns(b)...)
 }
 
 // readBlobs returns the content of each id; a zero id (no earlier version) and
@@ -270,41 +268,6 @@ func gitBytes(ctx context.Context, dir string, stdin io.Reader, args ...string) 
 		return nil, fmt.Errorf("privacy gate: git %s: %w", args[0], err)
 	}
 	return out, nil
-}
-
-// CheckLists stops a full gate whose word lists are not there: the global list
-// must hold a word, and a project list that exists must be readable. The error
-// names the file, never a path or a word. It is the environment's fault, not
-// the change's.
-func CheckLists(gate privguard.PushGate, project string) error {
-	if gate.BuiltinOnly {
-		return nil
-	}
-	if privguard.StateOfTerms(gate.TermsPath) != privguard.TermsFilled {
-		return errors.New("privacy gate: the owner's global sensitive-terms list is missing, unreadable or empty (config/sensitive-terms.txt); nothing passed")
-	}
-	if startsWithBOM(gate.TermsPath) {
-		return fmt.Errorf(bomRefusal, "config/sensitive-terms.txt")
-	}
-	if _, err := os.Stat(gate.ProjectTermsPath); gate.ProjectTermsPath == "" || errors.Is(err, fs.ErrNotExist) {
-		return nil
-	}
-	if _, err := privguard.LoadTermsAll(gate.ProjectTermsPath); err != nil {
-		return fmt.Errorf("privacy gate: the word list config/projects/%s.terms.txt cannot be read; nothing passed", project)
-	}
-	if startsWithBOM(gate.ProjectTermsPath) {
-		return fmt.Errorf(bomRefusal, "config/projects/"+project+".terms.txt")
-	}
-	return nil
-}
-
-// bomRefusal: privguard reads a byte order mark as part of the first word,
-// which then matches nothing.
-const bomRefusal = "privacy gate: the word list %s starts with a byte order mark, which loses its first word; nothing passed"
-
-func startsWithBOM(path string) bool {
-	b, err := os.ReadFile(path)
-	return err == nil && bytes.HasPrefix(b, []byte("\ufeff"))
 }
 
 // textTimeLimit bounds the scan of one pull request text.

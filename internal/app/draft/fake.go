@@ -12,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 	"github.com/andrewrong/privguard/fake"
 )
@@ -48,7 +49,7 @@ func HomeJudge(home, project string) Judge {
 		if err != nil {
 			return err
 		}
-		scanner, err := privguard.New(privguard.Config{Literals: terms})
+		scanner, err := leaks.NewScanner(privguard.Config{Literals: terms})
 		if err != nil {
 			return err
 		}
