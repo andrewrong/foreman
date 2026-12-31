@@ -86,4 +86,25 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	if a.Onboard.Served("p") || !a.Onboard.Served("q") {
 		t.Errorf("list emptied: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
 	}
+
+	// The global list broken: every project holds, the development window is
+	// told once, nothing is handed off, and the repair alone resumes (D-708).
+	writeList(t, list, "axolotl\n")
+	writeList(t, app.TermsPath(cfg.Home), "# gone\n")
+	tick(6)
+	a.CheckOnboarding(context.Background()) // the daemon's background recheck
+	a.CheckOnboarding(context.Background())
+	if a.Onboard.Served("p") || a.Onboard.Served("q") {
+		t.Errorf("global list emptied: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
+	}
+	var notes, handoffs int
+	Query(t, a, `SELECT count(*) FROM main_notes WHERE text LIKE '%sensitive-terms.txt%'`, &notes)
+	Query(t, a, `SELECT count(*) FROM requirements WHERE status = 'handoff'`, &handoffs)
+	if notes != 1 || handoffs != 0 {
+		t.Errorf("%d notes and %d hand-offs, want 1 and 0", notes, handoffs)
+	}
+	writeList(t, app.TermsPath(cfg.Home), "okapi\n")
+	if !a.Onboard.Served("p") || !a.Onboard.Served("q") {
+		t.Errorf("global list restored: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
+	}
 }

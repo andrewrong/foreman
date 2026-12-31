@@ -131,8 +131,12 @@ func changedBlobs(ctx context.Context, dir, id string, parents []string) ([]chan
 			if len(f) < 5 || f[1] == "160000" {
 				continue
 			}
-			seen[fields[j+1]] = f[2]
-			here = append(here, change{path: fields[j+1], new: f[3], old: []string{f[2]}})
+			old := f[2]
+			if f[0] == ":160000" { // a submodule's id is no blob: the file is new
+				old = strings.Repeat("0", len(old))
+			}
+			seen[fields[j+1]] = old
+			here = append(here, change{path: fields[j+1], new: f[3], old: []string{old}})
 		}
 		if i == 0 {
 			out = here
@@ -198,24 +202,51 @@ func textRuns(b []byte) []string {
 
 // readBlobs returns the content of each id; a zero id (no earlier version) and
 // a file over privguard's size limit, which the gate refuses anyway, are empty.
+// Sizes are asked first, so that such a file is never read.
 func readBlobs(ctx context.Context, dir string, ids []string) ([][]byte, error) {
-	out, err := gitBytes(ctx, dir, strings.NewReader(strings.Join(ids, "\n")+"\n"), "cat-file", "--batch")
+	sizes, err := gitBytes(ctx, dir, strings.NewReader(strings.Join(ids, "\n")+"\n"), "cat-file", "--batch-check")
+	if err != nil {
+		return nil, err
+	}
+	lines := strings.Split(string(sizes), "\n")
+	var want []string
+	var at []int
+	for i, id := range ids {
+		var f []string
+		if i < len(lines) {
+			f = strings.Fields(lines[i])
+		}
+		if len(f) != 3 { // "<id> missing"
+			if strings.Trim(id, "0") == "" {
+				continue
+			}
+			return nil, fmt.Errorf("privacy gate: blob %s is missing", id)
+		}
+		size, err := strconv.Atoi(f[2])
+		if err != nil {
+			return nil, fmt.Errorf("privacy gate: read blob: %w", err)
+		}
+		if size <= privguard.MaxFileBytes {
+			want, at = append(want, id), append(at, i)
+		}
+	}
+	blobs := make([][]byte, len(ids))
+	if len(want) == 0 {
+		return blobs, nil
+	}
+	out, err := gitBytes(ctx, dir, strings.NewReader(strings.Join(want, "\n")+"\n"), "cat-file", "--batch")
 	if err != nil {
 		return nil, err
 	}
 	r := bufio.NewReader(bytes.NewReader(out))
-	blobs := make([][]byte, len(ids))
-	for i := range ids {
+	for i, id := range want {
 		head, err := r.ReadString('\n')
 		if err != nil {
 			return nil, fmt.Errorf("privacy gate: read blob: %w", err)
 		}
 		f := strings.Fields(head)
-		if len(f) != 3 { // "<id> missing"
-			if strings.Trim(ids[i], "0") == "" {
-				continue
-			}
-			return nil, fmt.Errorf("privacy gate: blob %s is missing", ids[i])
+		if len(f) != 3 {
+			return nil, fmt.Errorf("privacy gate: blob %s is missing", id)
 		}
 		size, err := strconv.Atoi(f[2])
 		if err != nil {
@@ -225,9 +256,7 @@ func readBlobs(ctx context.Context, dir string, ids []string) ([][]byte, error) 
 		if _, err := io.ReadFull(r, body); err != nil {
 			return nil, fmt.Errorf("privacy gate: read blob: %w", err)
 		}
-		if size <= privguard.MaxFileBytes {
-			blobs[i] = body[:size]
-		}
+		blobs[at[i]] = body[:size]
 	}
 	return blobs, nil
 }
@@ -287,7 +316,8 @@ type Checker struct {
 	Scanner Scanner
 }
 
-// Check implements privguard.Checker: a gitleaks finding sends nothing.
+// Check implements privguard.Checker: a gitleaks finding sends nothing and is a
+// *privguard.Refusal; any other error means the text could not be checked.
 func (c Checker) Check(text string) (privguard.Checked, int, error) {
 	out, n, err := privguard.CheckText(c.Inner, text)
 	if err != nil {
@@ -300,7 +330,8 @@ func (c Checker) Check(text string) (privguard.Checked, int, error) {
 		return privguard.Checked{}, 0, err
 	}
 	if len(found) > 0 {
-		return privguard.Checked{}, 0, fmt.Errorf("privacy gate: gitleaks rule %s matches the text, line %d; nothing sent", found[0].RuleID, found[0].StartLine)
+		refused := &privguard.Refusal{Findings: []privguard.Finding{{Rule: "gitleaks", Kind: found[0].RuleID, Line: found[0].StartLine}}}
+		return privguard.Checked{}, 0, fmt.Errorf("privacy gate: gitleaks rule %s matches the text, line %d; nothing sent: %w", found[0].RuleID, found[0].StartLine, refused)
 	}
 	return out, n, nil
 }

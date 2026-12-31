@@ -150,6 +150,7 @@ func seedRemote(t *testing.T, root string) string {
 func newIntakeRig(t *testing.T) *intakeRig {
 	t.Helper()
 	home := shortHome(t)
+	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n") // the gate holds a project without it (D-708)
 	secrets := filepath.Join(home, "secrets")
 	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+notifywire.TokenName), chattest.Token)
 	r := &intakeRig{t: t, api: chattest.NewBot(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0)), logs: &logBuf{}, home: home, next: 1,

@@ -144,8 +144,9 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 
 	// No workflow: OB-7 fails and the project is not served; the lists were
 	// created (0600), are comment-only: the global one is unconfirmed, the project one (OB-5) passes (D-146).
-	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-7"}) {
-		t.Fatalf("served = %v, failed = %v; want unserved with OB-7 failing", a.Onboard.Served("p"), failedIDs(a))
+	// The gate cannot use a global list without a word, so OB-6 holds too (D-708).
+	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-7", "OB-6"}) {
+		t.Fatalf("served = %v, failed = %v; want unserved with OB-7 and OB-6 failing", a.Onboard.Served("p"), failedIDs(a))
 	}
 	for _, path := range []string{global, project} {
 		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
@@ -156,11 +157,11 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 		t.Error("status shows nothing for an unserved project")
 	}
 
-	// The owner adds the workflow: served, with only the global list unconfirmed.
+	// The owner adds the workflow: still held for the word-less global list.
 	hub.set("secrets.yml", scanWorkflow)
 	onboardAgain(t, a)
-	if !a.Onboard.Served("p") {
-		t.Fatalf("with a secret-scan workflow the project is still unserved: %v", failedIDs(a))
+	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-6"}) {
+		t.Fatalf("comment-only global list: served = %v, failed = %v", a.Onboard.Served("p"), failedIDs(a))
 	}
 	var unconfirmed []string
 	err := a.Stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
@@ -181,6 +182,11 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 	if err != nil || !slices.Equal(unconfirmed, []string{"OB-4"}) {
 		t.Fatalf("recorded unconfirmed = %v, %v; want OB-4 only", unconfirmed, err)
 	}
+	testkit.WriteFile(t, global, "fixtureownerword\n")
+	if !a.Onboard.Served("p") {
+		t.Fatalf("with a word in the global list the project is unserved: %v", failedIDs(a))
+	}
+
 	var files int
 	if err := a.Stores.Global.Read(context.Background(), func(tx *sql.Tx) error {
 		return tx.QueryRow(`SELECT files FROM onboarding_baseline WHERE project = 'p'`).Scan(&files)
@@ -202,7 +208,7 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 	if a.Onboard.Served("p") || !slices.Equal(failedIDs(a), []string{"OB-8"}) {
 		t.Fatalf("global term hit: served = %v, failed = %v; want OB-8 failing", a.Onboard.Served("p"), failedIDs(a))
 	}
-	testkit.WriteFile(t, global, "# none\n")
+	testkit.WriteFile(t, global, "fixtureownerword\n")
 	onboardAgain(t, a)
 	if !a.Onboard.Served("p") {
 		t.Fatalf("after the owner removed the term the project is unserved: %v", failedIDs(a))
@@ -231,6 +237,7 @@ func TestUnreadableTermsListStopsProject(t *testing.T) {
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
+	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n")
 	a := composeP(t, hub, home)
 	if !a.Onboard.Served("p") {
 		t.Fatalf("baseline setup: unserved: %v", failedIDs(a))

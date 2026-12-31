@@ -13,6 +13,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // optdeskLike is a repository with go at the root, typescript in web/ (pnpm
@@ -47,6 +48,7 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
+	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n")
 	profiles, err := schema.LoadEmbedded()
 	if err != nil || len(profiles) != 4 {
 		t.Fatalf("profiles: %d, %v", len(profiles), err)
@@ -127,7 +129,9 @@ func TestOnboardAdmissionS1AndToolchainGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := scriptedConfig(shortHome(t), seedRemoteFiles(t, shortHome(t), map[string]string{
+	home := shortHome(t)
+	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n")
+	cfg := scriptedConfig(home, seedRemoteFiles(t, shortHome(t), map[string]string{
 		"package.json": `{"packageManager": "deno@2.0.0"}`, "package-lock.json": "{}", "tsconfig.json": "{}\n", "a.ts": "export {}\n",
 		"mise.toml": "[tools]\nnode = \"99.99\"\n",
 	}), hub.srv.URL)

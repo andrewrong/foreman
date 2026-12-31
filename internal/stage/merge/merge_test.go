@@ -190,3 +190,27 @@ func TestLiveAlreadyMergedGetsMergeSha(t *testing.T) {
 		t.Fatalf("without a merge commit the known head stays: %+v", ev)
 	}
 }
+
+type failingChecker struct{ err error }
+
+func (c failingChecker) Check(string) (privguard.Checked, int, error) {
+	return privguard.Checked{}, 0, c.err
+}
+
+// Only a finding in the merge message hands off; a scanner that cannot run is
+// retried. Neither merges (D-708).
+func TestMergeStageTextFindingOrTrouble(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		err   error
+		holds bool
+	}{"finding": {&privguard.Refusal{}, true}, "trouble": {errors.New("scanner cannot run"), false}} {
+		f := &fake{}
+		env := newEnv(t, f)
+		env.Check = failingChecker{c.err}
+		ev, err := Merge(context.Background(), env, ops.Call{Priority: gate.P2}, 7, "abc123")
+		if _, ok := model.ActionReason(err); err == nil || ok != c.holds || ev != nil || f.body != nil {
+			t.Errorf("%s: event %+v err %v sent %v", name, ev, err, f.body)
+		}
+	}
+}

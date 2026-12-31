@@ -27,7 +27,7 @@ func TestCheckGitleaksRefusesAndRewritePasses(t *testing.T) {
 	w.commit(map[string]string{"cfg.txt": secret})
 	ev := checkWant(t, w.env, req, model.EventCheckFail)
 	dirty := ev.Head
-	for _, want := range []string{"cfg.txt@" + dirty[:8] + ":1", "generic-api-key [gitleaks]", "git reset --soft ", "Do not add a commit that removes"} {
+	for _, want := range []string{"cfg.txt@" + dirty[:8] + ":1", "generic-api-key [gitleaks]", "git reset --soft ", "Do not add a commit that removes", "plain git commit"} {
 		if !strings.Contains(ev.LogTail, want) {
 			t.Errorf("%q missing from:\n%s", want, ev.LogTail)
 		}

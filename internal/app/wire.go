@@ -95,6 +95,7 @@ type Project struct {
 	checkEnv     stagecheck.Env                                               // the L0 sandbox, for the cache warm-up
 	override     map[string]model.ProfileOverride                             // [profile.<lang>] of the project (D-135)
 	rectifyUntil string                                                       // admission.rectify_until (D-323)
+	leaksWaived  string                                                       // secret_scan_waive, shown in status (D-708)
 	try          func(context.Context, []string) (stagecheck.Health, error)   // `foreman l0 try` (D-324); nil only in tests
 	rehearsalL0  func(context.Context, string) (stagecheck.Health, error)     // the health check's L0 for the onboarding rehearsal (D-464); nil only in tests
 	// health is the D-104 health state; nil only in tests.
@@ -337,7 +338,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
 	p.override, p.l0 = cfg.Profile, cfg.L0
-	p.rectifyUntil = cfg.RectifyUntil
+	p.rectifyUntil, p.leaksWaived = cfg.RectifyUntil, cfg.SecretScanWaive
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
 		RunExtra: sh.runExtra, OnLaunch: onLaunch, SecretScanWaived: strings.TrimSpace(cfg.SecretScanWaive) != "", Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}

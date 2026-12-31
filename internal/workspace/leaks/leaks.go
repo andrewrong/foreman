@@ -5,6 +5,7 @@ package leaks
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -241,8 +242,16 @@ func (s leakScan) texts(texts map[string]string) ([]leak, error) {
 	return s.run([]string{"dir"}, dir)
 }
 
-// Text returns what gitleaks' default rules find in text bound for GitHub.
+// Text returns what gitleaks' default rules find in text bound for GitHub. A
+// text scanned in full without a finding is not scanned again: the pipeline asks
+// about one pull request body at every poll.
 func (l Scanner) Text(ctx context.Context, text string) ([]leak, error) {
+	key := fmt.Sprintf("text %s %x", Version, sha256.Sum256([]byte(text)))
+	if l.Clean != nil {
+		if _, ok := l.Clean.Load(key); ok {
+			return nil, nil
+		}
+	}
 	scratch, err := os.MkdirTemp("", "fm-leaks")
 	if err != nil {
 		return nil, err
@@ -252,7 +261,11 @@ func (l Scanner) Text(ctx context.Context, text string) ([]leak, error) {
 	if err := os.WriteFile(filepath.Join(scratch, ".gitleaks.toml"), []byte("[extend]\nuseDefault = true\n"), 0o600); err != nil {
 		return nil, err
 	}
-	return s.texts(map[string]string{"text": text})
+	found, err := s.texts(map[string]string{"text": text})
+	if err == nil && len(found) == 0 && l.Clean != nil {
+		l.Clean.Store(key, true)
+	}
+	return found, err
 }
 
 // config writes the config and ignore file of rev beside the scan.

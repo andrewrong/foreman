@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -58,6 +59,17 @@ func TestGatePrTextIsScanned(t *testing.T) {
 		if (err == nil) != c.sent || (got.String() != "") != c.sent {
 			t.Errorf("%s: sent %q, err %v", c.name, got.String(), err)
 		}
+	}
+}
+
+// A project whose gitleaks is waived says so in `foreman status` (D-708).
+func TestGateWaiverShowsInStatus(t *testing.T) {
+	t.Parallel()
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), newWorkflowHub(t).srv.URL)
+	cfg.SecretScanWaive = "scanned elsewhere"
+	got := strings.Join(composeApp(t, cfg).GateLines(), "\n")
+	if !strings.Contains(got, "gitleaks 已豁免") || !strings.Contains(got, "scanned elsewhere") {
+		t.Errorf("status line %q", got)
 	}
 }
 

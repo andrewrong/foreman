@@ -88,6 +88,9 @@ type ObTarget struct {
 	RectifyUntil string
 	// SessionEmail is the git identity of sessions (S6); "" skips it.
 	SessionEmail string
+	// Lists says why the privacy gate's word lists cannot be used, nil when they
+	// can; judged at every use, like RequireTerms (D-708). nil skips it.
+	Lists func() error
 	// NotifyMain receives the message for the development window about the items
 	// only configuration can settle (D-414; the owner is not pushed); nil leaves
 	// no note. The other items are only in the report and in status (D-681).
@@ -101,6 +104,8 @@ type obState struct {
 	findings         []model.AdmissionFinding // the admission findings the development window is told
 	results          []ObResult
 	required         string // the declared word list judged by current; "" without one
+	lists            func() error
+	listsTold        bool // this check saw broken lists, so the note is out
 	baseline         *privguard.Baseline
 	at               time.Time
 	langs            *LangFacts // OB-18: what was detected (nil when not checked)
@@ -116,6 +121,9 @@ type Onboarding struct {
 	mu    sync.Mutex // guards state and told
 	state map[string]*obState
 	told  map[string]string // project -> owner findings already notified
+	// listsTold holds the projects whose broken lists were seen: one note covers
+	// them all until none is left.
+	listsTold map[string]bool
 }
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
@@ -146,7 +154,7 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 		r8, base = baselineCheck(ctx, t)
 		res = append(res, r8)
 	}
-	st := &obState{baseline: base, at: o.Clock.Now()}
+	st := &obState{baseline: base, at: o.Clock.Now(), lists: t.Lists}
 	if t.RequireTerms {
 		st.required = t.ProjectTerms
 	}
@@ -179,6 +187,7 @@ func (o *Onboarding) Check(ctx context.Context, t ObTarget) ([]ObResult, error) 
 		}
 	}
 	o.dispatch(ctx, t, st)
+	o.tellLists(ctx, t, st)
 	return res, err
 }
 
@@ -341,6 +350,12 @@ func (o *Onboarding) Due(project string, now time.Time) bool {
 	if st == nil {
 		return true
 	}
+	o.mu.Lock()
+	told := st.listsTold
+	o.mu.Unlock()
+	if !told && st.listsErr() != nil {
+		return true // lists broke since the last check: hold is immediate, tell it now
+	}
 	if len(failed(st.results)) > 0 {
 		return now.Sub(st.at) >= ObRetryAfter
 	}
@@ -396,13 +411,14 @@ func (o *Onboarding) Report(project string) string {
 		return project + "：尚未检查\n"
 	}
 	var b strings.Builder
+	res := st.current(project)
 	verdict := "通过隐私项，开始服务"
-	if len(failed(st.results)) > 0 {
+	if len(failed(res)) > 0 {
 		verdict = "未通过，不服务（不派会话、不推送、不开 PR）"
 	}
 	fmt.Fprintf(&b, "项目 %s 接入检查（隐私项 OB-4..OB-8 强制；语言项 OB-9、OB-18 只报告）：%s\n", project, verdict)
 	label := map[string]string{ObPass: "通过", ObFail: "未通过", ObUnconfirmed: "通过（未经 owner 确认）", ObUnchecked: "尚未检查", ObWarn: "未通过（只报告，不阻断）"}
-	for _, r := range st.results {
+	for _, r := range res {
 		fmt.Fprintf(&b, "  %s  %s  %s\n", r.ID, label[r.Status], r.Detail)
 		if r.Status != ObPass {
 			fmt.Fprintf(&b, "        由 %s 处理\n", r.Actor)
@@ -428,7 +444,7 @@ func (o *Onboarding) Report(project string) string {
 // Failures returns the failed results of the latest check of project.
 func (o *Onboarding) Failures(project string) []ObResult {
 	if st := o.get(project); st != nil {
-		return failed(st.results)
+		return failed(st.current(project))
 	}
 	return nil
 }

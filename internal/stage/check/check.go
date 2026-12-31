@@ -534,7 +534,7 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 // closes the report, because a cut failure text keeps its end.
 func rewriteAdvice(base string) string {
 	return "\nThe privacy gate (privguard and gitleaks) refused this step. Rewrite your own unmerged commits of it: git reset --soft " + base +
-		", fix the files or the message, commit again under the repository's configured identity (--reset-author). Do not add a commit that removes the line, and do not push."
+		", fix the files or the message, commit again with a plain git commit (no --author, -C or -c, so it takes the configured identity). Do not add a commit that removes the line, and do not push."
 }
 
 // forbidden is check:forbidden-paths: a head whose real diff against the

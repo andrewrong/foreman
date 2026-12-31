@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrewrong/privguard"
@@ -200,6 +203,63 @@ func TestLeaksPrTextIsScanned(t *testing.T) {
 	}
 	if got, _, err := c.Check("body\n" + genericLine()); err == nil || got.String() != "" || strings.Contains(err.Error(), strings.TrimSpace(genericLine())) {
 		t.Errorf("a secret: %q, %v", got.String(), err)
+	}
+}
+
+// Only a finding is a refusal; a scanner that cannot run is not, and a clean
+// text is scanned once however often it is asked about (D-708).
+func TestLeaksPrTextTroubleAndCache(t *testing.T) {
+	t.Parallel()
+	calls := filepath.Join(t.TempDir(), "calls")
+	real := Scanner{}.argv(context.Background())
+	counted := Scanner{Clean: &sync.Map{}, Argv: append([]string{"/bin/sh", "-c", `echo >>"$0"; exec "$@"`, calls}, real...)}
+	c := Checker{Inner: privguard.SecretsChecker{}, Scanner: counted}
+	var refused *privguard.Refusal
+	for range 3 {
+		if _, _, err := c.Check("plain body\n"); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := c.Check("body\n" + genericLine()); !errors.As(err, &refused) {
+			t.Fatalf("a secret is not a refusal: %v", err)
+		}
+	}
+	if b, _ := os.ReadFile(calls); len(b) != 4 { // the clean text once, the finding every time
+		t.Errorf("%d scanner runs, want 4", len(b))
+	}
+	broken := Checker{Inner: privguard.SecretsChecker{}, Scanner: Scanner{Clean: &sync.Map{}, Argv: []string{"/bin/sh", "-c", "exit 1"}}}
+	for range 2 {
+		refused = nil
+		if got, _, err := broken.Check("plain body\n"); err == nil || errors.As(err, &refused) || got.String() != "" {
+			t.Errorf("a scanner that fails: %q, %v", got.String(), err)
+		}
+	}
+}
+
+// A submodule replaced by a file at its path is scanned as a new file (D-708).
+func TestLeaksSubmoduleReplacedByFile(t *testing.T) {
+	t.Parallel()
+	r, _ := newRepo(t, map[string]string{"a.txt": "a\n"})
+	r.git("update-index", "--add", "--cacheinfo", "160000,"+strings.Repeat("1", 40)+",sub")
+	r.git("-c", "user.name=a", "-c", "user.email=a@users.noreply.example", "commit", "-q", "-m", "link")
+	linked := r.git("rev-parse", "HEAD")
+	r.git("update-index", "--force-remove", "sub")
+	r.commit(map[string]string{"sub": "\x00" + fakeToken() + "\x00"})
+	if got := r.commits(privguard.PushGate{BuiltinOnly: true}, "HEAD", "^"+linked); got != "sub github-pat" {
+		t.Errorf("found %q", got)
+	}
+}
+
+// A file over the size limit is never read into memory (D-708). Not parallel:
+// it counts what the process allocates.
+func TestLeaksOversizedBlobIsNotRead(t *testing.T) {
+	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
+	r.commit(map[string]string{"big.bin": strings.Repeat("\x00", 32<<20)})
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	r.commits(privguard.PushGate{BuiltinOnly: true}, "HEAD", "^"+base)
+	runtime.ReadMemStats(&after)
+	if n := after.TotalAlloc - before.TotalAlloc; n > 16<<20 {
+		t.Errorf("allocated %d bytes for a file that is refused by size", n)
 	}
 }
 

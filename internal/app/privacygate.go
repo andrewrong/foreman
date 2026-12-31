@@ -51,7 +51,7 @@ func (a *App) textChecker(cfg Config) privguard.Checker {
 	}
 	scanner, ok := cfg.Leaks.(leaks.Scanner)
 	if !ok {
-		scanner = leaks.Scanner{}
+		scanner = leaks.Scanner{Clean: &sync.Map{}}
 	}
 	return leaks.Checker{Inner: terms, Scanner: scanner}
 }
@@ -60,7 +60,16 @@ func (a *App) textChecker(cfg Config) privguard.Checker {
 func (a *App) GateLines() []string {
 	var out []string
 	for _, p := range a.Projects {
-		out = append(out, stagecheck.GateLine(a.Stores.Global, p.ProjectID))
+		out = append(out, gateLine(stagecheck.GateLine(a.Stores.Global, p.ProjectID), p.leaksWaived))
 	}
 	return out
+}
+
+// gateLine adds that a project's second scanner is waived, so that a gate that
+// is partly off is never silent (D-708).
+func gateLine(line, waived string) string {
+	if waived = strings.TrimSpace(waived); waived != "" {
+		line += "；gitleaks 已豁免（secret_scan_waive：" + waived + "）"
+	}
+	return line
 }

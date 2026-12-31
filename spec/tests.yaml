@@ -803,6 +803,7 @@ tests:
 - {"name":"test:gate-hidden-secrets-never-pushed","covers":["D-708"]}
 - {"name":"test:gate-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:gate-proof-uses-pinned-scanner","covers":["D-704"]}
+- {"name":"test:gate-waiver-shows-in-status","covers":["D-708"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:git-checkout-held","covers":["D-629"]}
 - {"name":"test:git-checkout-removes-read-only-tree","covers":["D-601"]}
@@ -1129,10 +1130,13 @@ tests:
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
 - {"name":"test:leaks-merge-only-content","covers":["D-708"]}
 - {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
+- {"name":"test:leaks-oversized-blob-is-not-read","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-is-scanned","covers":["D-708"]}
+- {"name":"test:leaks-pr-text-trouble-and-cache","covers":["D-708"]}
 - {"name":"test:leaks-raw-bytes-of-every-blob","covers":["D-708"]}
 - {"name":"test:leaks-refuses-hidden-text","covers":["D-708"]}
 - {"name":"test:leaks-scans-only-what-is-added","covers":["D-704"]}
+- {"name":"test:leaks-submodule-replaced-by-file","covers":["D-708"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
 - {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
@@ -1206,6 +1210,7 @@ tests:
 - {"name":"test:merge-gate-wait-reason","covers":["D-358"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
+- {"name":"test:merge-stage-text-finding-or-trouble","covers":["D-708"]}
 - {"name":"test:merged-head-covers-ours","covers":["D-196"]}
 - {"name":"test:merged-requirement-leaves-no-branches","covers":["D-670"]}
 - {"name":"test:merges-since-counts-merges-after-the-last-doc-commit","covers":["D-143"]}
@@ -1288,6 +1293,7 @@ tests:
 - {"name":"test:old-format-cache-is-rewarmed-in-place","covers":["D-557"]}
 - {"name":"test:old-format-units-are-not-reused","covers":["D-557"]}
 - {"name":"test:onboard-admission-s1-and-toolchain-gate","covers":["D-681"]}
+- {"name":"test:onboard-broken-lists-hold-and-tell-once","covers":["D-708"]}
 - {"name":"test:onboard-ci-status-uses-project-workflows","covers":["D-463"]}
 - {"name":"test:onboard-command-waits-for-rehearsal","covers":["D-643"]}
 - {"name":"test:onboard-rehearse-command-end-to-end","covers":["D-425"]}
@@ -1373,6 +1379,7 @@ tests:
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
 - {"name":"test:pr-body-updated-before-push","covers":["D-235"]}
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
+- {"name":"test:pr-text-finding-or-trouble","covers":["D-708"]}
 - {"name":"test:pr-text-masks-phone-number","covers":["D-654"]}
 - {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}
 - {"name":"test:preflight-failure-reaches-main-and-owner","covers":["D-384"]}
@@ -1604,7 +1611,7 @@ tests:
 - {"name":"test:req-verdict-judge","covers":["D-363"]}
 - {"name":"test:req-verdict-load","covers":["D-363"]}
 - {"name":"test:require-terms-reaches-project-gate","covers":["D-692"]}
-- {"name":"test:required-terms-holds-only-its-project","covers":["D-692"]}
+- {"name":"test:required-terms-holds-only-its-project","covers":["D-692","D-708"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
 - {"name":"test:requirement-chain-step","covers":["D-572"]}
