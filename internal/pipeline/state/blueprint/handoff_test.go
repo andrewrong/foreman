@@ -1,6 +1,7 @@
 package blueprint
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -56,6 +57,9 @@ func TestBlueprintHandoffContinueNeedsMovedBranch(t *testing.T) {
 			continue
 		}
 		r.reject(name)
+	}
+	if _, err := Decide(r.m, r.event("owner_revise")); !errors.Is(err, ErrInvalid) {
+		t.Errorf("owner_revise on a hand-off that takes no parts: %v", err)
 	}
 	r.do("owner_continue", func(e *Event) { e.Head = "h10" })
 }

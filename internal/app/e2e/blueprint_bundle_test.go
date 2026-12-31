@@ -222,10 +222,11 @@ func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
 	if err := a.Sched.Drafts().Blueprint().OwnerAnswer(context.Background(), hbID, askID, "drop"); err == nil {
 		t.Error("a late answer to the closed ask was accepted")
 	}
-	var subjects string
-	subjects, _ = f.Git.Line(context.Background(), f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+hbID)
-	if strings.TrimSpace(subjects) == "0" {
-		t.Errorf("the branch lost its commits")
+	// One squashed commit per approved part: part two's rejected and repair
+	// commits fold into the revised part's one.
+	count, err := f.Git.Line(context.Background(), f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+hbID)
+	if err != nil || strings.TrimSpace(count) != "2" {
+		t.Errorf("branch has %q commits beyond main (%v), want 2: part one kept, the revised part on top", count, err)
 	}
 	if _, err := f.Git.Run(context.Background(), f.Remote, "cat-file", "-e", "refs/heads/foreman/"+hbID+":sum.go"); err != nil {
 		t.Errorf("part one's work is gone from the branch: %v", err)
