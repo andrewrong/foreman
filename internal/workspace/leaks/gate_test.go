@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/privguard"
 )
 
@@ -295,5 +296,39 @@ func TestLeaksCommitHookReadsRawBytes(t *testing.T) {
 	var out strings.Builder
 	if code := RunHook(context.Background(), []string{"pre-commit", "main"}, &out); code != refusedExit || !strings.Contains(out.String(), "logo.png:0: github-pat") {
 		t.Errorf("exit %d, said %q", code, out.String())
+	}
+}
+
+// test:leaks-hook-says-how-past-a-marked-line (D-709): the hook refuses a marked
+// line, approved or not, so it says when a rewrite may go past it.
+func TestLeaksHookSaysHowPastAMarkedLine(t *testing.T) {
+	r, _ := newRepo(t, map[string]string{"a.txt": "a\n"})
+	r.git("config", "user.name", "a")
+	r.git("config", "user.email", "a@users.noreply.example")
+	bin, err := Binary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := t.TempDir() // the session's PATH holds gitleaks under this name
+	if err := os.Symlink(bin, filepath.Join(session, SessionName)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", session+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Chdir(r.dir)
+	said := func(content string) string {
+		t.Helper()
+		testkit.WriteFile(t, "cfg.txt", content)
+		r.git("add", "cfg.txt")
+		var out strings.Builder
+		if code := RunHook(context.Background(), []string{"pre-commit", "main"}, &out); code != refusedExit {
+			t.Fatalf("exit %d, said %q", code, out.String())
+		}
+		return out.String()
+	}
+	if got := said(marked()); !strings.Contains(got, "rewriting") || !strings.Contains(got, "commit --no-verify") {
+		t.Errorf("a marked line: %q", got)
+	}
+	if got := said(genericLine()); strings.Contains(got, "commit --no-verify") {
+		t.Errorf("a plain value: %q", got)
 	}
 }

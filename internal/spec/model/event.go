@@ -41,6 +41,10 @@ const (
 // MarkAskPrefix starts the Detail of a mark_needs_owner event.
 const MarkAskPrefix = "allow-mark: "
 
+// MarkTooManyPrefix is MarkAskPrefix for a question too long to show in full:
+// it offers no approval.
+const MarkTooManyPrefix = "allow-mark-too-many: "
+
 // Event is the value a stage returns after it acted (MD-7: stage packages
 // never import internal/pipeline; the scheduler converts the value into a
 // state.Event and calls state.Transition). Only the fields the named event

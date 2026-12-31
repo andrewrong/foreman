@@ -67,10 +67,13 @@ tests:
 - {"name":"test:agy-usage-parse","covers":["D-521"]}
 - {"name":"test:agy-usage-run","covers":["D-521"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
+- {"name":"test:allow-mark-button-only-for-what-is-shown","covers":["D-709"]}
+- {"name":"test:allow-mark-group-chat-cannot-approve","covers":["D-709"]}
 - {"name":"test:allow-mark-in-text-never-counts","covers":["D-709"]}
 - {"name":"test:allow-mark-needs-the-owner","covers":["D-709"]}
 - {"name":"test:allow-mark-owner-telegram-tap","covers":["D-709"]}
 - {"name":"test:allow-mark-owner-web-answer","covers":["D-709"]}
+- {"name":"test:allow-mark-real-revokes","covers":["D-709"]}
 - {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
 - {"name":"test:answer-by-window-needs-reason","covers":["D-387","D-421"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
@@ -349,7 +352,7 @@ tests:
 - {"name":"test:check-records-command-times","covers":["D-541","D-695"]}
 - {"name":"test:check-records-health-history","covers":["D-493"]}
 - {"name":"test:check-refuses-head-off-requirement-branch","covers":["D-668"]}
-- {"name":"test:check-refuses-private-step-diff","covers":["D-132"]}
+- {"name":"test:check-refuses-private-step-diff","covers":["D-132","D-709"]}
 - {"name":"test:check-sandbox-carries-toolchain-env","covers":["D-347"]}
 - {"name":"test:check-skips-prepare-at-a-linked-root","covers":["D-180"]}
 - {"name":"test:check-skips-stopped-and-install","covers":["D-480"]}
@@ -1150,6 +1153,7 @@ tests:
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
+- {"name":"test:leaks-hook-says-how-past-a-marked-line","covers":["D-709"]}
 - {"name":"test:leaks-known-compares-exact-lines","covers":["D-708"]}
 - {"name":"test:leaks-mark-in-a-commit-message-never-counts","covers":["D-709"]}
 - {"name":"test:leaks-marked-block-is-approved-as-a-whole","covers":["D-709"]}

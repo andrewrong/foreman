@@ -39,20 +39,20 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	}
 	if errors.As(err, &marked) {
 		advice = markAdvice
-		asked, err := env.Proof.Marks.Settle(ctx, env.Proof.Project, reqID, marked)
+		asked, offered, err := env.Proof.Marks.Settle(ctx, env.Proof.Project, reqID, marked)
 		if err != nil {
 			return model.Event{}, false, fmt.Errorf("check: privacy marks: %w", err)
 		}
 		if asked != "" {
 			ev := report(model.EventMarkAsk)
 			ev.Detail = model.MarkAskPrefix + asked
+			if !offered {
+				ev.Detail = model.MarkTooManyPrefix + asked
+			}
 			return ev, true, nil
 		}
 		// A new mark beside other findings is not the last failure again.
-		signature = "new allow marks:"
-		for _, m := range marked.Marks {
-			signature += " " + m.Hash
-		}
+		signature = "新加的放行标记：\n" + strings.Join(marked.Places(), "\n")
 	}
 	return report(model.EventCheckFail), true, nil
 }

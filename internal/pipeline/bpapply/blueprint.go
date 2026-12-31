@@ -308,8 +308,12 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 			changes: "环境修好后选继续，同一会话接着做；选放弃则需求结束",
 			options: []map[string]string{opt("resume", "环境已修好，继续", "同一会话接着做"), drop}, recommended: "resume"}
 	case "privacy": // D-709: two answers, no drop button
+		real := opt(OptionMarkReal, "是真的，删掉", "coder 改写提交去掉")
+		if what, ok := strings.CutPrefix(detail, model.MarkTooManyPrefix); ok {
+			return holdAsk{h: "H6", what: what, changes: "标记处太多，不提供放行。选删掉：coder 改写提交减少标记处", options: []map[string]string{real, drop}, recommended: OptionMarkReal}
+		}
 		return holdAsk{h: "H6", what: strings.TrimPrefix(detail, model.MarkAskPrefix), changes: "放行只能点 Telegram 按钮。选放行：记住这几行（仅本项目、仅现在的内容），不再询问；选删掉：coder 改写提交去掉它们",
-			options: []map[string]string{opt(OptionMarkOK, "是假的，放行", "这几行按现在的内容放行"), opt(OptionMarkReal, "是真的，删掉", "coder 改写提交去掉")}, recommended: OptionMarkReal}
+			options: []map[string]string{opt(OptionMarkOK, "是假的，放行", "这几行按现在的内容放行"), real}, recommended: OptionMarkReal}
 	case "guardrail": // D-039: the diff touches a path only the owner may approve (H6)
 		return holdAsk{h: "H6", what: fmt.Sprintf("改动触及护栏路径，合并前需要你批准：%s", firstNonEmpty(detail, "（未记录命中的路径）")),
 			changes: "选批准则按当前分支 head 合并，之后分支 head 变了会再次询问；选放弃则需求结束",

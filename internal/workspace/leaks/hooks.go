@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/andrewrong/privguard"
@@ -89,7 +90,17 @@ func RunHook(ctx context.Context, args []string, stderr io.Writer) int {
 	for _, h := range hints {
 		fmt.Fprintln(stderr, h)
 	}
-	fmt.Fprintln(stderr, "Fix: remove the value (read secrets and local paths from outside the repository at run time), stage the fix and commit again. Do not use --no-verify: the check stage refuses the same content.")
+	fix := "Fix: remove the value (read secrets and local paths from outside the repository at run time), stage the fix and commit again. Do not use --no-verify: the check stage refuses the same content."
+	if args[0] == "pre-commit" && slices.ContainsFunc(found, func(f privguard.Finding) bool {
+		_, lines, ok := Line(ctx, ".", f)
+		return ok && hasMark(lines)
+	}) {
+		// The hook cannot know what the owner approved, so a rewrite of an
+		// approved line needs a way through that does not loop (D-709).
+		fix = "An allow mark is refused here even on a line the owner has approved. If you are only rewriting a commit that already held this exact line (amend, rebase, or reset and commit again), run git commit --no-verify for that commit: the check stage scans every commit and refuses whatever is not approved. " +
+			"For a new marked line, do not bypass: drop the mark and build the fake value at run time."
+	}
+	fmt.Fprintln(stderr, fix)
 	return refusedExit
 }
 

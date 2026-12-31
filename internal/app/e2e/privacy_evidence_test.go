@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
@@ -142,7 +144,15 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 		q.Push(api.RoleCoder, again)
 	}
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f, a, clk, _ := WorldTuned(t, q, func(c *app.Config) { c.SessionMaxTurns, c.Leaks = 50, nil })
+	var tg *FakeTelegram
+	var cfg app.Config
+	f, a, clk, _ := WorldTuned(t, q, func(c *app.Config) {
+		c.SessionMaxTurns, c.Leaks = 50, nil
+		tg = NewFakeTelegram(t, c.Clock)
+		tg.Configure(t, c)
+		c.TelegramMinInterval = -1
+		cfg = *c
+	})
 	InsertBlueprintReq(t, a)
 	DriveBlueprint(t, a, clk, 120, "hold_privacy")
 	var id, what string
@@ -157,9 +167,16 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	if _, err := a.Answer(ctx, id, "mark_ok", "", ""); err == nil || !strings.Contains(err.Error(), "owner") {
 		t.Fatalf("a command-line answer: %v", err)
 	}
-	if err := a.OwnerTap(ctx, ReqID, id, "mark_ok"); err != nil {
-		t.Fatal(err)
+	// The owner's tap, through the bot.
+	n, _, err := a.SetupNotify(cfg)
+	if err != nil || n == nil {
+		t.Fatalf("notify: %v", err)
 	}
+	bot, stop := context.WithCancel(ctx)
+	wait := n.Start(bot)
+	defer func() { stop(); wait() }()
+	tg.Tap(sentButton(t, tg, "mark_ok"), what)
+	tg.NextEdit(t)
 	DriveBlueprint(t, a, clk, 120, "done")
 	if out := testkit.Git(t, f.Remote, "log", "-p", "--all"); !strings.Contains(out, value) {
 		t.Error("the approved line did not reach the remote")
@@ -167,4 +184,24 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	if got := strings.Join(a.GateLines(), "\n"); !strings.Contains(got, "cfg.txt 第 1 行") || strings.Contains(got, value) {
 		t.Errorf("status: %q", got)
 	}
+}
+
+// sentButton spins until a message with a button of option has been sent and
+// returns the button's data.
+func sentButton(t *testing.T, tg *FakeTelegram, option string) string {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // hang-guard
+	defer cancel()
+	for ctx.Err() == nil {
+		for _, m := range tg.Sent() {
+			for _, b := range m.Buttons {
+				if strings.Contains(b, option) {
+					return b
+				}
+			}
+		}
+		runtime.Gosched()
+	}
+	t.Fatalf("no %s button sent", option)
+	return ""
 }

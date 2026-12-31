@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/andrewrong/privguard"
 )
@@ -109,6 +110,25 @@ func (s *MarkStore) Approve(ctx context.Context, reqID string) error {
 	return s.put(ctx, ok)
 }
 
+// Revoke takes back whatever Approve let through for the question last asked
+// about reqID: an approval whose transition failed must not outlive "it is
+// real". Without such a question it does nothing.
+func (s *MarkStore) Revoke(ctx context.Context, reqID string) error {
+	v, err := s.get(ctx, markAskKey+reqID)
+	var q question
+	if err != nil || v == "" || json.Unmarshal([]byte(v), &q) != nil {
+		return err
+	}
+	return s.DB.Write(ctx, func(tx *sql.Tx) error {
+		for _, m := range q.Marks {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, markOKKey+q.Project+"/"+m.Rule+"/"+m.Hash); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 // Listing is what the owner let through in project, one line each.
 func (s *MarkStore) Listing(project string) []string {
 	var out []string
@@ -196,17 +216,43 @@ func lineKinds(marks []Mark) []string {
 	return at
 }
 
-// Settle keeps the owner's question about refused's marks and returns it; ""
-// when the refusal holds anything else, which goes back to the coder. Whether
-// the coder has had its round is the state machine's to say. A nil store never
-// asks.
-func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *MarkedRefusal) (string, error) {
+// Places is one line per marked file line: file, line and kinds.
+func (m *MarkedRefusal) Places() []string { return lineKinds(m.Marks) }
+
+// What one question may hold, so that all of it is on the owner's screen: the
+// sender cuts a long message, and the machine a long detail at 1500 runes.
+const (
+	maxPlaces        = 10
+	maxQuestionRunes = 1400
+)
+
+// Settle keeps the owner's question about refused's marks and returns it, with
+// whether it can offer the approval; "" when the refusal holds anything else, which
+// goes back to the coder. A question that cannot show every place offers no
+// approval and keeps nothing to approve. Whether the coder has had its round is
+// the state machine's to say. A nil store never asks.
+func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *MarkedRefusal) (question string, offered bool, err error) {
 	if s == nil || !refused.Only {
-		return "", nil
+		return "", false, nil
 	}
-	if err := s.ask(ctx, reqID, project, refused.Marks); err != nil {
-		return "", err
+	places := refused.Places()
+	head := fmt.Sprintf("项目 %s 的需求 %s：新加的放行标记盖着疑似密钥或隐私内容，coder 返工一轮后还在", project, reqID)
+	q := head + "：\n" + strings.Join(places, "\n") + "\n这些是假数据可以放行，还是真的要删掉？放行只认这几处现在的全部内容，改动后会再问。"
+	if len(places) <= maxPlaces && utf8.RuneCountInString(q) <= maxQuestionRunes {
+		if err := s.ask(ctx, reqID, project, refused.Marks); err != nil {
+			return "", false, err
+		}
+		return q, true, nil
 	}
-	return fmt.Sprintf("项目 %s 的需求 %s：新加的放行标记盖着疑似密钥或隐私内容，coder 返工一轮后还在：\n%s\n这些是假数据可以放行，还是真的要删掉？放行只认这几处现在的全部内容，改动后会再问。",
-		project, reqID, strings.Join(lineKinds(refused.Marks), "\n")), nil
+	if err := s.put(ctx, map[string]string{markAskKey + reqID: ""}); err != nil {
+		return "", false, err
+	}
+	q = head + fmt.Sprintf("。标记处太多或太长（%d 处），一条消息列不全，所以不能放行：coder 必须减少标记处（最多 %d 处）。前几处：", len(places), maxPlaces)
+	for _, p := range places {
+		if utf8.RuneCountInString(q)+utf8.RuneCountInString(p)+1 > maxQuestionRunes {
+			break
+		}
+		q += "\n" + p
+	}
+	return q, false, nil
 }

@@ -123,11 +123,14 @@ func (f *Bot) handle(w http.ResponseWriter, r *http.Request) {
 }
 
 // Tap queues a callback_query update from chat for ask option.
-func (f *Bot) Tap(updateID, chat int64, data string) {
+func (f *Bot) Tap(updateID, chat int64, data string) { f.TapFrom(updateID, chat, chat, data) }
+
+// TapFrom is Tap by user from in chat, as in a group.
+func (f *Bot) TapFrom(updateID, chat, from int64, data string) {
 	u, _ := json.Marshal(map[string]any{
 		"update_id": updateID,
 		"callback_query": map[string]any{
-			"id": "cb" + strconv.FormatInt(updateID, 10), "from": map[string]any{"id": chat, "is_bot": false, "first_name": "o"},
+			"id": "cb" + strconv.FormatInt(updateID, 10), "from": map[string]any{"id": from, "is_bot": false, "first_name": "o"},
 			"data":    data,
 			"message": map[string]any{"message_id": 101, "date": 1, "chat": map[string]any{"id": chat, "type": "private"}, "text": "old"},
 		},

@@ -150,7 +150,7 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 		if !errors.As(sortIn("demo"), &m) {
 			t.Fatal("not refused for a mark")
 		}
-		q, err := store.Settle(ctx, "demo", "R-demo-1", m)
+		q, _, err := store.Settle(ctx, "demo", "R-demo-1", m)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -243,7 +243,7 @@ func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
 		if err := sorted(t, r, store, gate, base); !errors.As(err, &m) || !m.Only {
 			t.Fatalf("%s: a marked block: %v", name, err)
 		}
-		if _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
+		if _, _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
 			t.Fatal(err)
 		}
 		if err := store.Approve(ctx, "R-demo-1"); err != nil {
@@ -295,7 +295,7 @@ func TestLeaksMarkedFileNameIsMasked(t *testing.T) {
 	if !errors.As(err, &m) || len(m.Marks) != 2 {
 		t.Fatalf("not refused for the marks: %v", err)
 	}
-	q, serr := store.Settle(context.Background(), "demo", "R-demo-1", &MarkedRefusal{Refusal: m.Refusal, Marks: m.Marks, Only: true})
+	q, _, serr := store.Settle(context.Background(), "demo", "R-demo-1", &MarkedRefusal{Refusal: m.Refusal, Marks: m.Marks, Only: true})
 	if serr != nil {
 		t.Fatal(serr)
 	}

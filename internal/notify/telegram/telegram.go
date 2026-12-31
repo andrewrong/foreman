@@ -167,12 +167,13 @@ func (n *Notifier) checked(text string) (privguard.Checked, bool) {
 	return c, true
 }
 
-// onTap handles a button press: ignore other chats, apply the answer, close
+// onTap handles a button press: ignore other chats and, in a private chat (its
+// id is the user's), other users, apply the answer, close
 // the callback, and replace the message so it cannot be tapped again.
 func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 	cq := u.CallbackQuery
 	msg := cq.Message.Message
-	if cq.Message.Type != models.MaybeInaccessibleMessageTypeMessage || msg == nil || msg.Chat.ID != n.cfg.ChatID {
+	if cq.Message.Type != models.MaybeInaccessibleMessageTypeMessage || msg == nil || msg.Chat.ID != n.cfg.ChatID || n.cfg.ChatID > 0 && cq.From.ID != n.cfg.ChatID {
 		return
 	}
 	askID, option, isNote, ok := ask.ParseCallbackNote(cq.Data)
