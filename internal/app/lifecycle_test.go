@@ -87,6 +87,7 @@ func launchStage(t *testing.T, exe string, onLaunch func(error), adapterErr erro
 // succeeded, or once the failure is older than the window. Preparation
 // failures that never reach the process start do not count.
 func TestForemanHealthFollowsLaunches(t *testing.T) {
+	t.Parallel()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	a := &App{}
 	health := serveHealth(t, a, clk)
@@ -144,6 +145,7 @@ func TestForemanHealthFollowsLaunches(t *testing.T) {
 // scheduler loop has not ticked for server.TickStale, whatever else is true, and a
 // drain, which is a state and not a fault, never makes it unhealthy.
 func TestForemanHealthNeedsRecentTick(t *testing.T) {
+	t.Parallel()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	a := &App{}
 	health := serveHealth(t, a, clk)
@@ -167,6 +169,7 @@ func TestForemanHealthNeedsRecentTick(t *testing.T) {
 // daemon drained no new session starts, running in-process Runs are waited
 // for and listed, and resuming lets work start again.
 func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	hooks := r.app.LifecycleHooks(r.clk)
 	r.submit("R-a-1")
@@ -204,6 +207,7 @@ func TestSchedulerStartsNothingWhileDraining(t *testing.T) {
 // test:foreman-drain-expires (D-140): a drain lifts itself after its ttl, so a
 // keeper that died cannot stop dispatch for good.
 func TestForemanDrainExpires(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	hooks := r.app.LifecycleHooks(r.clk)
 	r.submit("R-a-1")

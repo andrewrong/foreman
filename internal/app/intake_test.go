@@ -15,6 +15,7 @@ import (
 // [继续修改], and the tap submits through the inbox's path: for size s the
 // single step exists.
 func TestIntakeTelegramTurn(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.newDraft()
 	if got := r.api.Texts()[0]; !strings.Contains(got, owner) {
@@ -70,6 +71,7 @@ func TestIntakeTelegramTurn(t *testing.T) {
 // requirement with no steps and no planner Run; the long goal of a size l draft
 // is not held to the 300 characters of an explicit single_step.
 func TestSingleStepForEverySize(t *testing.T) {
+	t.Parallel()
 	for _, size := range []model.Size{model.SizeM, model.SizeL} {
 		t.Run(string(size), func(t *testing.T) {
 			r := newIntakeRig(t)
@@ -92,6 +94,7 @@ func TestSingleStepForEverySize(t *testing.T) {
 // A ready draft that fails the checks gets no [提交]; why it failed is in the
 // context of the next turn (D-098 ③).
 func TestIntakeValidationFailureReachesNextTurn(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.newDraft()
 	bad := ready(model.SizeS)
@@ -120,6 +123,7 @@ func TestIntakeValidationFailureReachesNextTurn(t *testing.T) {
 // Messages that arrive while an intake Run is in flight queue up and are
 // answered together by the next Run (D-098 ④): one Run at a time per draft.
 func TestIntakeQueuedMessagesMerged(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.newDraft()
 	r.q.push(partial(model.SizeM), "First answer.")
@@ -156,6 +160,7 @@ func TestIntakeQueuedMessagesMerged(t *testing.T) {
 // /cancel drops the draft: a Run that has not started is never started, one in
 // flight is discarded without a reply, and plain text then has no draft to land in.
 func TestIntakeCancel(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.newDraft()
 	r.write("first")
@@ -198,6 +203,7 @@ func TestIntakeCancel(t *testing.T) {
 // Only the configured chat is heard (D-098 ①): another chat's /new and text
 // change nothing and are not answered.
 func TestIntakeForeignChatIgnored(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.api.Say(r.nextID(), chattest.Chat+1, "/new")
 	r.api.Say(r.nextID(), chattest.Chat+1, "build me something")
@@ -216,6 +222,7 @@ func TestIntakeForeignChatIgnored(t *testing.T) {
 
 // A [提交] tap on an older reply does nothing: the owner wrote again after it.
 func TestIntakeStaleSubmitRefused(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.newDraft()
 	r.q.push(ready(model.SizeS), "Ready.")
@@ -238,6 +245,7 @@ func TestIntakeStaleSubmitRefused(t *testing.T) {
 // Message text is the owner's: it never reaches the daemon's log, not even
 // when a turn fails.
 func TestIntakeLogsHoldNoMessageText(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	const secret = "MY-PRIVATE-SENTENCE-4711" // gitleaks:allow fake test value
 	r.newDraft()
@@ -255,6 +263,7 @@ func TestIntakeLogsHoldNoMessageText(t *testing.T) {
 // D-098 ①: with one project, "/new <text>" is not a project name: the draft
 // opens and the text is its first owner turn.
 func TestIntakeNewWithText(t *testing.T) {
+	t.Parallel()
 	r := newIntakeRig(t)
 	r.q.push(partial(model.SizeS), "Which package?")
 	r.api.Say(r.nextID(), chattest.Chat, "/new calc 包加一个函数，返回两个整数中较大的那个")

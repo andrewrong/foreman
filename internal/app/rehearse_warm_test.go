@@ -15,6 +15,7 @@ import (
 // tried again, and a warm-up that still fails stops the rehearsal with its
 // reason instead of letting L0 fail on an empty cache.
 func TestRehearsalWarmRetriesFailedHead(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	m := newRemoteRig(t, nil).m // one commit on main
 	head, err := m.BranchSHA(ctx, "main")

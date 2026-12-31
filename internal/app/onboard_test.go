@@ -136,6 +136,7 @@ func onboardAgain(t *testing.T, a *App) {
 // hit of the terms lists in the default branch (OB-8, global or project list)
 // each stop the project; everything else in the baseline is only reported.
 func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	home := shortHome(t)
 	a := composeP(t, hub, home)
@@ -226,6 +227,7 @@ func TestProjectNotServedWithoutPrivacyConfig(t *testing.T) {
 // An unreadable terms list fails closed: OB-4 or OB-5 fails and the project is
 // not served, rather than being scanned with no terms.
 func TestUnreadableTermsListStopsProject(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
@@ -249,6 +251,7 @@ func TestUnreadableTermsListStopsProject(t *testing.T) {
 // tracked branch of a tracking-only project (its default branch may be behind),
 // else the mirror's default branch.
 func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	a := composeP(t, hub, shortHome(t))
@@ -269,6 +272,7 @@ func TestOnboardingReadsWorkflowsOnTrackedBranch(t *testing.T) {
 // non-noreply session identity is reported; the branch protection is never read
 // and no report or status line speaks of it, of services or of AGENTS.md.
 func TestAdmissionS6NoreplyOnly(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	hub.protStatus, hub.protBody = http.StatusForbidden, `{"message":"Resource not accessible by personal access token"}`
@@ -307,6 +311,7 @@ func TestAdmissionS6NoreplyOnly(t *testing.T) {
 // test:onboard-token-problem-fails-ob7 (D-681): a token GitHub refuses is
 // reported by OB-7, which stops the project; no other item is needed for it.
 func TestOnboardTokenProblemFailsOb7(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t) // everything outside the repository answers as usual
 	refused := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/repos/") {
@@ -330,6 +335,7 @@ func TestOnboardTokenProblemFailsOb7(t *testing.T) {
 // test:onboard-runs-rehearsal-first (D-425 3): `foreman onboard <p>` runs the
 // rehearsal first, so the check that follows already reads its S7 record.
 func TestOnboardRunsRehearsalFirst(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	profiles, err := schema.LoadEmbedded() // the admission items, S7 among them, need a language profile
 	if err != nil {
@@ -368,6 +374,7 @@ func TestOnboardRunsRehearsalFirst(t *testing.T) {
 // check's alone: neither `foreman onboard`, `foreman status` nor `foreman
 // config check` has an S2 item for it.
 func TestOnboardShowsNoHygieneItem(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	profiles, err := schema.LoadEmbedded()
 	if err != nil {

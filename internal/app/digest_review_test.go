@@ -13,6 +13,7 @@ import (
 // ran and the mean cache-write tokens per review, so the review packet's
 // effect can be compared before and after; other roles do not count.
 func TestReviewCacheWriteMeasured(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	yesterday := r.clk.Now().AddDate(0, 0, -1)
 	r.req("R-demo-1")

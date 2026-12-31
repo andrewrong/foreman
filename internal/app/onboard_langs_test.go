@@ -43,6 +43,7 @@ func optdeskLike() map[string]string {
 // project: python's uv is missing from mise.toml and java has no profile, yet
 // the project is served.
 func TestOnboardingDetectsLanguages(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	home := shortHome(t)
@@ -119,6 +120,7 @@ func TestOnboardingDetectsLanguages(t *testing.T) {
 // package manager, is S1's; a declared tool that cannot be resolved is still
 // reported by OB-9; there is no OB-12 or OB-13 item.
 func TestOnboardAdmissionS1AndToolchainGate(t *testing.T) {
+	t.Parallel()
 	hub := newWorkflowHub(t)
 	hub.set("secrets.yml", scanWorkflow)
 	profiles, err := schema.LoadEmbedded()

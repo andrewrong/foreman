@@ -15,6 +15,7 @@ import (
 // made must not starve the projects after it; the tick moves on to the next
 // due project and runs its check.
 func TestHealthTickSkipsUnmakeableCheck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newHealthRig(t)
 	r.app.Projects[0].health.Run = func(context.Context, string) (stagecheck.Health, error) {

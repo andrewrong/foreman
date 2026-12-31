@@ -45,6 +45,7 @@ func failedLine(a *App, name string) string {
 // unknown project, and `foreman status` shows a failed startup line that names
 // it, without the token.
 func TestProjectWireFailureSkipsProject(t *testing.T) {
+	t.Parallel()
 	cfg := isoConfig(t, badProject(t, "bad"))
 	a := composeApp(t, cfg) // a failing project must not stop the daemon
 	if len(a.Projects) != 1 || a.Project.ProjectID != "good" {
@@ -69,6 +70,7 @@ func TestProjectWireFailureSkipsProject(t *testing.T) {
 // test:first-project-wire-failure-skips-project (D-306): the first project
 // failing is skipped too; the next one becomes the first.
 func TestFirstProjectWireFailureSkipsProject(t *testing.T) {
+	t.Parallel()
 	cfg := isoConfig(t)
 	good := ProjectConfig{Name: cfg.Project, Remote: cfg.Remote, Repo: cfg.Repo}
 	bad := badProject(t, "bad")
@@ -82,6 +84,7 @@ func TestFirstProjectWireFailureSkipsProject(t *testing.T) {
 // test:all-projects-wire-failure-stops-daemon (D-306): every project failing
 // leaves nothing to serve; that stays a startup error.
 func TestAllProjectsWireFailureStopsDaemon(t *testing.T) {
+	t.Parallel()
 	cfg := isoConfig(t)
 	bad := badProject(t, "bad")
 	cfg.Project, cfg.Remote, cfg.Repo = bad.Name, bad.Remote, bad.Repo
@@ -95,6 +98,7 @@ func TestAllProjectsWireFailureStopsDaemon(t *testing.T) {
 // test:tracked-wire-failure-skips-project (D-306): the same for a
 // tracking-only project.
 func TestTrackedWireFailureSkipsProject(t *testing.T) {
+	t.Parallel()
 	cfg := isoConfig(t)
 	bad := badProject(t, "tbad")
 	cfg.Tracked = []TrackedConfig{{Name: bad.Name, Remote: bad.Remote, Branch: "main", Repo: bad.Repo}}

@@ -14,6 +14,7 @@ import (
 // outbound message that holds one is masked whatever its shape, and advisory
 // findings reach the app log. The values are fakes of no known format.
 func TestAppOwnSecretsReachPrivacyChecks(t *testing.T) {
+	t.Parallel()
 	gh, model := "fake-pat-9dk2-lm3q-xz81", "fake-model-key-7rt4-bn55"
 	cfg := Config{GitHubToken: gh, ModelToken: model}
 	own := cfg.OwnSecrets()

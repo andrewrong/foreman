@@ -14,6 +14,7 @@ import (
 // GitHub credential later fetches use; the daemon used to die on a private repo
 // with "terminal prompts disabled" because the token was injected after the clone.
 func TestFirstMirrorCloneUsesGitHubToken(t *testing.T) {
+	t.Parallel()
 	const token = "tok-0123456789abcdef" // gitleaks:allow fake test value
 	var seen []wsgit.Command
 	g, err := wsgit.New(wsgit.Config{
@@ -43,6 +44,7 @@ func TestFirstMirrorCloneUsesGitHubToken(t *testing.T) {
 // idle project's mirror up to the owner's push after ten minutes, in the
 // background, and Wait lets the daemon end with nothing left running.
 func TestIdleMirrorRefreshRunsFromTheLoop(t *testing.T) {
+	t.Parallel()
 	ctx, r := context.Background(), newRemoteRig(t, nil)
 	m, clk := r.m, r.clk
 	a := &App{Projects: []*Project{{ProjectID: "demo", Mirror: m}}}

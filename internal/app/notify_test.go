@@ -41,6 +41,7 @@ func bpState(t *testing.T, a *App, id string) string {
 }
 
 func TestNotifyOffLines(t *testing.T) {
+	t.Parallel()
 	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	home := t.TempDir()
 	cfg := Config{Home: home, Clock: clk, SecretsDir: t.TempDir()}

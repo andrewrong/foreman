@@ -33,6 +33,7 @@ func structuredAsk(situation string) *state.AskContent {
 // marked, within 1200 characters including the buttons; facts and inferred
 // are not sent; a long situation is cut with a pointer to foreman status.
 func TestTelegramAskCompact(t *testing.T) {
+	t.Parallel()
 	send := func(content *state.AskContent) (text string, row ask.Row, buttons []any, api *chattest.Bot) {
 		db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 		api = chattest.NewBot(t)
@@ -103,6 +104,7 @@ func TestTelegramAskCompact(t *testing.T) {
 // Rows made before D-134 have no category and no content: they are sent and
 // shown as before.
 func TestAskWithoutCategoryShowsAsBefore(t *testing.T) {
+	t.Parallel()
 	db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	id := openAsk(t, db, "R1", structuredAsk("a situation"))
 	chattest.Exec(t, db, `UPDATE asks SET category = NULL, content = NULL WHERE id = ?`, id)

@@ -90,6 +90,7 @@ func (o *opRig) handedOff(id string) {
 // ask closes, and a web_audit row records op, target, option, owner note and
 // the fake clock's time.
 func TestWebOpAnswer(t *testing.T) {
+	t.Parallel()
 	o := newOpRig(t)
 	askID, _ := bpAsk(t, o.r.app, o.r.clk, "R-w-1")
 	before := costCap(t, o.r.app, "R-w-1")
@@ -113,6 +114,7 @@ func TestWebOpAnswer(t *testing.T) {
 // and releases its ask; resume continues a handed-off requirement and hands the
 // owner's reason to the next coder Run as guidance; both are audited.
 func TestWebOpCancelResume(t *testing.T) {
+	t.Parallel()
 	o := newOpRig(t)
 	askID, _ := bpAsk(t, o.r.app, o.r.clk, "R-w-2")
 	got := o.post(server.WebOpPath("cancel"), map[string]any{"req": "R-w-2", "confirm": true})
@@ -150,6 +152,7 @@ func TestWebOpCancelResume(t *testing.T) {
 // does not offer, a cancel without confirm and a missing field are refused with
 // a Chinese reason, change nothing and are audited as refused.
 func TestWebOpRefusals(t *testing.T) {
+	t.Parallel()
 	o := newOpRig(t)
 	askID, _ := bpAsk(t, o.r.app, o.r.clk, "R-w-4")
 	o.handedOff("R-w-5")
@@ -202,6 +205,7 @@ func TestWebOpRefusals(t *testing.T) {
 // test:web-audit-list (D-507): GET /v1/web-audit returns the newest web_audit
 // rows first, bounded, with the target and the result.
 func TestWebAuditList(t *testing.T) {
+	t.Parallel()
 	o := newOpRig(t)
 	for i := 0; i < 25; i++ {
 		o.r.clk.Advance(time.Second)

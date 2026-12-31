@@ -44,6 +44,7 @@ func healthWithLog(t *testing.T, log string) (failure.HealthRecord, []failure.Is
 // an issue, the code gate closed) and names no failing test; a log with a real
 // failure in another package is a plain failure that names that one only.
 func TestHealthEnvNoRepair(t *testing.T) {
+	t.Parallel()
 	rec, issues := healthWithLog(t, pgEnvLog)
 	if rec.OK || !rec.Env || len(rec.Failing) != 0 {
 		t.Fatalf("record %+v, want an environment-class failure with no failing test", rec)
@@ -68,6 +69,7 @@ func TestHealthEnvNoRepair(t *testing.T) {
 // next to a network-class package makes the verdict a plain failure, with no
 // environment issue and the gate open.
 func TestHealthEnvBuildFailNotEnv(t *testing.T) {
+	t.Parallel()
 	rec, issues := healthWithLog(t, pgEnvLog+"FAIL\texample.test/broken [build failed]\n")
 	if rec.OK || rec.Env || rec.EnvSig != "" {
 		t.Fatalf("record %+v, want a plain failure when a package does not build", rec)

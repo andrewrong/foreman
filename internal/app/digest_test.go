@@ -193,6 +193,7 @@ func (r *digestRig) seedRecords() {
 }
 
 func TestDailyDigestFromRecords(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	r.seedRecords()
 	text, err := r.d.Build(r.ctx)
@@ -249,6 +250,7 @@ func TestDailyDigestFromRecords(t *testing.T) {
 }
 
 func TestTrackingOnlyReqDoneFromTrailer(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	if _, err := r.app.AddRequirement(r.ctx, "demo", "not allowed"); err == nil {
 		t.Fatal("req add accepted a project that is not tracking-only")
@@ -317,6 +319,7 @@ func TestTrackingOnlyReqDoneFromTrailer(t *testing.T) {
 // read only by the owner, so a line holding a secret is replaced and
 // everything else (account names, terms, addresses) stays visible.
 func TestDigestRedactsOnlySecrets(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "# owner terms\nacct-alpha\n")
 	token := "gh" + "p_" + "R7kQ2mX9vL4tP8wZ3bN6cD1fG5hJ0sA2yU9a" // built at run time: privguard scans tracked files
 	r.req("R-demo-2")
@@ -348,6 +351,7 @@ func TestDigestRedactsOnlySecrets(t *testing.T) {
 // D-143: the app reads merges-since-plan.md and the doc drift of the tracked
 // branch from the mirror.
 func TestDocsStatusFromTrackedMirror(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	run := func(args ...string) {
 		t.Helper()

@@ -19,6 +19,7 @@ import (
 // run watch, a refusal the daemon's own probe confirms holds the scheduler's
 // dispatch until the periodic probe sees access twice in a row.
 func TestVolumeLossHoldsDispatchAndResumes(t *testing.T) {
+	t.Parallel()
 	clk := clock.NewFake(time.Date(2026, 12, 20, 9, 49, 45, 0, time.UTC))
 	home := t.TempDir()
 	a := &App{breaker: failure.NewBreaker(nil, clk, nil, "v", "c")}
@@ -59,6 +60,7 @@ func TestVolumeLossHoldsDispatchAndResumes(t *testing.T) {
 // test:volume-note-reaches-main-window (D-542 5): a loss that does not heal
 // leaves one main_notes note from foreman, and nothing goes to Telegram.
 func TestVolumeNoteReachesMainWindow(t *testing.T) {
+	t.Parallel()
 	clk := clock.NewFake(time.Date(2026, 12, 20, 9, 49, 45, 0, time.UTC))
 	stores, err := sqlite.Open(context.Background(), filepath.Join(t.TempDir(), "db"), clk)
 	if err != nil {

@@ -108,6 +108,7 @@ func askOf(content []*state.AskContent) *state.AskContent {
 }
 
 func TestNotifyTapReachesState(t *testing.T) {
+	t.Parallel()
 	db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	ctx := context.Background()
 	askID, bp := chattest.BPAsk(t, db, clk, "R1")
@@ -142,6 +143,7 @@ func TestNotifyTapReachesState(t *testing.T) {
 }
 
 func TestAskCountsSingleSource(t *testing.T) {
+	t.Parallel()
 	db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	st := ask.Store{DB: db, Clock: clk}
 	chattest.BPAsk(t, db, clk, "R1")
@@ -176,6 +178,7 @@ func (r *recorder) SendText(_ context.Context, s privguard.Checked) error {
 }
 
 func TestNotifyQuietHoursQueue(t *testing.T) {
+	t.Parallel()
 	db, clk := newStores(t, time.Date(2026, 11, 28, 23, 0, 0, 0, time.UTC))
 	ctx := context.Background()
 	q, err := ask.ParseQuiet("22:00", "07:00", "")
@@ -207,6 +210,7 @@ func TestNotifyQuietHoursQueue(t *testing.T) {
 }
 
 func TestNotifyRetriesFailedSend(t *testing.T) {
+	t.Parallel()
 	db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	openAsk(t, db, "R1")
 	out := &recorder{fail: errors.New("down")}

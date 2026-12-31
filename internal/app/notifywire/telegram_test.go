@@ -73,6 +73,7 @@ func (r *rig) answeredWith() string {
 }
 
 func TestTelegramAskMessage(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	n := r.notifier()
 	p := &ask.Pump{Store: r.st, Out: n, Check: TextChecker(), Clock: r.clk}
@@ -106,6 +107,7 @@ func TestTelegramAskMessage(t *testing.T) {
 }
 
 func TestTelegramTapAnswersAndClosesMessage(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stop := r.run(r.notifier())
 	defer stop()
@@ -131,6 +133,7 @@ func TestTelegramTapAnswersAndClosesMessage(t *testing.T) {
 }
 
 func TestTelegramForeignChatIgnored(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stop := r.run(r.notifier())
 	defer stop()
@@ -146,6 +149,7 @@ func TestTelegramForeignChatIgnored(t *testing.T) {
 }
 
 func TestTelegramDoubleTap(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stop := r.run(r.notifier())
 	defer stop()
@@ -161,6 +165,7 @@ func TestTelegramDoubleTap(t *testing.T) {
 }
 
 func TestTelegramOffsetPersistedAcrossRestart(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	stop := r.run(r.notifier())
 	r.api.Tap(41, chattest.Chat, "ask|"+r.askID+"|drop")
@@ -186,6 +191,7 @@ func TestTelegramOffsetPersistedAcrossRestart(t *testing.T) {
 }
 
 func TestTelegramErrorsDoNotLeakToken(t *testing.T) {
+	t.Parallel()
 	r := newRig(t)
 	n := r.notifier()
 	r.api.Close()

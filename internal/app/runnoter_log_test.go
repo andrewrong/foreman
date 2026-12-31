@@ -9,6 +9,7 @@ import (
 
 // D-257: the noter's cost line is a normal event, not a warning.
 func TestNoterCostLoggedAtInfo(t *testing.T) {
+	t.Parallel()
 	var buf bytes.Buffer
 	n := &harnessNoter{log: slog.New(slog.NewJSONHandler(&buf, nil)),
 		logf: func(string, ...any) { t.Error("cost line went to the WARN logf") }}

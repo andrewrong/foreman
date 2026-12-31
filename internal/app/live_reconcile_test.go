@@ -123,6 +123,7 @@ func (r *liveRig) want(id, state, how, commit string) {
 // and service math_trainer share only the repo. A project whose repo has no
 // service is complete at merge.
 func TestLiveMappingByRepo(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, mathServices)
 	ctx := context.Background()
 	first := r.commit("src/a.go")
@@ -149,6 +150,7 @@ func TestLiveMappingByRepo(t *testing.T) {
 // is that commit, and a merge the deployed commit does not contain stays
 // pending. The pass is part of the digest tick, so a restarted foremand does it.
 func TestLiveReconcileBackfillsStuck(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, mathServices)
 	var merges []string
 	for i, f := range []string{"a.go", "b.go", "c.go"} {
@@ -169,6 +171,7 @@ func TestLiveReconcileBackfillsStuck(t *testing.T) {
 // services is live only when every service the change deploys runs a commit
 // that contains the merge; a change to one service is carried by it alone.
 func TestLiveReconcileEveryService(t *testing.T) {
+	t.Parallel()
 	r := newLiveRig(t, `
 [services.web]
 way = "docker"

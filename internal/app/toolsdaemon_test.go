@@ -13,6 +13,7 @@ import (
 // daemon's wired projects (target branch) and tracking-only projects (tracked
 // branch) from their mirrors, and skip an entry without a mirror.
 func TestToolVersionsDaemonWiring(t *testing.T) {
+	t.Parallel()
 	ctx, r := context.Background(), newRemoteRig(t, map[string]string{"mise.toml": "[tools]\ngo = \"1.27.1\"\n"})
 	m, clk, root := r.m, r.clk, r.root
 	stores, err := sqlite.Open(ctx, filepath.Join(root, "db"), clk)
@@ -41,6 +42,7 @@ func TestToolVersionsDaemonWiring(t *testing.T) {
 // daemon wires and syncs hourly shows no stale note on the tool page until two
 // sync periods pass without a fetch.
 func TestToolVersionsStaleTrackedWiring(t *testing.T) {
+	t.Parallel()
 	ctx, r := context.Background(), newRemoteRig(t, nil)
 	g, clk, root, remote := r.g, r.clk, r.root, r.remote
 	stores, err := sqlite.Open(ctx, filepath.Join(root, "db"), clk)

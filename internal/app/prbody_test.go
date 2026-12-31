@@ -14,6 +14,7 @@ import (
 // check fail (the integrate stage then opens no PR and reports l1_fail); it
 // must not pass on text that is no longer what the project required.
 func TestRedactedRequiredBodyLineFailsBodyMustMatch(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	testkit.WriteFile(t, filepath.Join(home, schema.Dir, schema.TermsFile), "acct-alpha\n")
 	must := []string{`^Account: .+$`, `^Req: R-demo-\d+$`}

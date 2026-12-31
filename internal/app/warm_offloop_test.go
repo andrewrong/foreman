@@ -93,6 +93,7 @@ func warmRig(t *testing.T, files map[string]string) (*App, *Project, Config, *cl
 // the check stage's checkout (exported from the integration directory, at
 // another path) without compiling anything; the directory holds no objects.
 func TestCacheWarmedFromOwnDirStillHits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -155,6 +156,7 @@ func TestCacheWarmedFromOwnDirStillHits(t *testing.T) {
 // D-687 (b): a warm-up refused because another one holds the cache is not a
 // failed head: the next look warms it.
 func TestWarmBusyHeadStaysEligible(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, p, cfg, _ := warmRig(t, nil)
 	lock, err := os.OpenFile(filepath.Join(p.CacheDir, ".warm.lock"), os.O_CREATE|os.O_RDWR, 0o600)
@@ -186,6 +188,7 @@ func TestWarmBusyHeadStaysEligible(t *testing.T) {
 // warm-up has built and not yet recorded), another look returns at once, and a
 // rehearsal is refused instead of warming from the same directory.
 func TestRunningWarmIsNeitherTrimmedNorWaitedFor(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, p, cfg, clk := warmRig(t, nil)
 	ver := filepath.Join(p.CacheDir, "v-1")
@@ -245,6 +248,7 @@ func TestRunningWarmIsNeitherTrimmedNorWaitedFor(t *testing.T) {
 // D-687, D-241: the daily trim waits for the startup warm-up, which would
 // otherwise find the cache taken, skip it and let the rounds start on a cold one.
 func TestCacheTrimWaitsForStartupWarm(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, p, cfg, _ := warmRig(t, nil)
 	if c, ran := p.warmIfAdvanced(ctx, cfg); !ran || !c.OK {
@@ -268,6 +272,7 @@ func TestCacheTrimWaitsForStartupWarm(t *testing.T) {
 // D-687 (e): closing the daemon ends a warm-up that is not the loop's own (the
 // onboarding rehearsal's) and waits for it; the head is not marked failed.
 func TestCloseCancelsAndAwaitsRehearsalWarm(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, p, cfg, _ := warmRig(t, nil)
 	a.ownWarms()

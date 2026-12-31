@@ -50,6 +50,7 @@ func costCap(t *testing.T, a *App, req string) (c float64) {
 // of an H4 hold_cost ask takes the same path as the Telegram tap: the
 // requirement leaves hold_cost with the raised cap stored and the ask closed.
 func TestAnswerCommandRaiseReachesState(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, sock := answerRig(t)
 	askID, _ := bpAsk(t, r.app, r.clk, "R-a-1")
@@ -75,6 +76,7 @@ func TestAnswerCommandRaiseReachesState(t *testing.T) {
 // test:answer-command-refuses-bad-input (D-281): an option the ask does not
 // offer, an unknown Q-id and a second answer are refused and change nothing.
 func TestAnswerCommandRefusesBadInput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, sock := answerRig(t)
 	askID, _ := bpAsk(t, r.app, r.clk, "R-a-2")
@@ -109,6 +111,7 @@ func TestAnswerCommandRefusesBadInput(t *testing.T) {
 // H-code, the first line of the question and the option ids of each open ask,
 // and leaves answered ones out.
 func TestAsksCommandListsOpenAsks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, sock := answerRig(t)
 	if out, err := client.Asks(ctx, sock); err != nil || !strings.Contains(out, "没有") {
@@ -139,6 +142,7 @@ func TestAsksCommandListsOpenAsks(t *testing.T) {
 // test:cancel-closes-open-hold-ask (D-281): cancelling a requirement that waits
 // on a hold ask closes that ask, so it is not asked again.
 func TestCancelClosesOpenHoldAsk(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, _ := answerRig(t)
 	askID, _ := bpAsk(t, r.app, r.clk, "R-a-5")
@@ -157,6 +161,7 @@ func TestCancelClosesOpenHoldAsk(t *testing.T) {
 // socket marks the merged requirement live in work.db and answers its title
 // for the keeper's one notice (D-331).
 func TestKeeperLiveReachesRequirements(t *testing.T) {
+	t.Parallel()
 	r, sock := answerRig(t)
 	home := t.TempDir() // the keeper's home: the service runs "d", which the report names
 	testkit.WriteFile(t, filepath.Join(home, "config", "services.toml"), "[services.demo]\nway = \"docker\"\nrepo = \"acme/demo\"\ndeploy = \"auto\"\n")

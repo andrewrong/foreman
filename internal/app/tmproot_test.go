@@ -10,6 +10,7 @@ import (
 
 // test:tmp-root-reaches-daemon-config (D-499): runtime.toml tmp_root reaches Config.
 func TestTmpRootReachesDaemonConfig(t *testing.T) {
+	t.Parallel()
 	home := shortHome(t)
 	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": "tmp_root = \"/ram\"\n" + modelTestRuntime, "roles.toml": rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n"})
@@ -20,6 +21,7 @@ func TestTmpRootReachesDaemonConfig(t *testing.T) {
 
 // runtime.toml [resources] model_quota_floor_percent reaches Config (the gate floor of RES-MODEL).
 func TestModelQuotaFloorReachesDaemonConfig(t *testing.T) {
+	t.Parallel()
 	home := shortHome(t)
 	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": modelTestRuntime + "[resources]\nmodel_quota_floor_percent = 5\n", "roles.toml": rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n"})
@@ -31,6 +33,7 @@ func TestModelQuotaFloorReachesDaemonConfig(t *testing.T) {
 // test:model-map-reaches-daemon-config (D-582): runtime.toml [models] reaches
 // Config as the environment variables claude reads.
 func TestModelMapReachesDaemonConfig(t *testing.T) {
+	t.Parallel()
 	home := shortHome(t)
 	testkit.WriteFiles(t, filepath.Join(home, "config"), map[string]string{"runtime.toml": modelTestRuntime + "[models]\nsonnet = \"claude-sonnet-5-6\"\n", "roles.toml": rolesTOML,
 		"projects/demo.toml": "repo_path = \"/srv/demo\"\ngithub_repo = \"acme/widgets\"\ndefault_branch = \"main\"\nl0 = [[\"go\", \"test\", \"./...\"]]\n"})

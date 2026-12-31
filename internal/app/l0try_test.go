@@ -28,6 +28,7 @@ FAIL	example.test/beta	0.01s
 // empty "环境类失败（）") and shows the redacted log tail, so the owner sees how
 // far the run got.
 func TestL0TryTimeoutShowsLogTailNotEmptyEnvClass(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	p := r.app.Projects[0]
 	p.try = func(context.Context, []string) (stagecheck.Health, error) {
@@ -52,6 +53,7 @@ func TestL0TryTimeoutShowsLogTailNotEmptyEnvClass(t *testing.T) {
 
 // A failure whose log names no failing package still shows the log tail.
 func TestL0TryUnparsedFailureShowsLogTail(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	r.app.Projects[0].try = func(context.Context, []string) (stagecheck.Health, error) {
 		return stagecheck.Health{Head: "c3c3c3c3c3c3c3c3c3", LogTail: "make: *** [build] Error 2"}, nil
@@ -71,6 +73,7 @@ func TestL0TryUnparsedFailureShowsLogTail(t *testing.T) {
 // and the H1..H3 class and hint of each; it only reads: no health record, no
 // requirement, no breaker trip, and the command that ran is the one given.
 func TestL0TryCollectsAllFailuresWithoutSideEffects(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	ctx := context.Background()
 	var ran [][]string

@@ -49,6 +49,7 @@ func noteRig(t *testing.T, withNotify bool) (a *App, api *chattest.Bot, socket s
 // Chinese notice, main lists it, and done hides it (D-378).
 // test:main-note-add-notifies-owner (D-378)
 func TestMainNoteAddNotifiesOwner(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, api, sock := noteRig(t, true)
 
@@ -91,6 +92,7 @@ func TestMainNoteAddNotifiesOwner(t *testing.T) {
 // With notify off the note is still saved; the answer says nobody was told.
 // test:main-note-saved-without-notify (D-378)
 func TestMainNoteSavedWithoutNotify(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	_, _, sock := noteRig(t, false)
 	msg, err := client.NoteAdd(ctx, sock, "optdesk", "keep this", "")
