@@ -23,32 +23,25 @@ const message = "commit message@"
 
 // Content is what a finding in a file is about.
 type Content struct {
-	Path  string
-	Found string // the lines the scanner names
-	Whole string // the lines an approval covers (extent)
-	Last  int    // the last line of Whole
-	Open  bool   // Whole is a private key whose end cannot be told
+	Path, Text string // Text is all lines of the finding
+	Last       int    // the last of them
+	Spans      bool   // the rule can go on over several lines, so Text need not be all (D-721)
 }
 
 // Line is the content of a finding in a file; false for any other finding (a
 // commit message, a whole file). File is "path@commit", with "+last" for a
-// finding of several lines.
+// finding of several lines or of a project's rule that can match over them.
 func Line(ctx context.Context, dir string, f privguard.Finding) (c Content, ok bool) {
 	at := strings.LastIndex(f.File, "@")
 	if at < 0 || f.Line < 1 || strings.HasPrefix(f.File, message) {
 		return Content{}, false
 	}
-	c.Path = f.File[:at]
+	c.Path, c.Last = f.File[:at], lastLine(f)
+	c.Spans = severalLines(f.Kind) || c.Last > 0
 	commit, _, _ := strings.Cut(f.File[at+1:], "+")
-	raw, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+c.Path)
-	if err != nil {
-		return c, false
-	}
-	body := string(raw)
-	c.Found = block(body, f.Line, lastLine(f))
-	last, known := extent(strings.Split(body, "\n"), f.Kind, f.Line, lastLine(f))
-	c.Whole, c.Last, c.Open = block(body, f.Line, last), last, !known
-	return c, c.Found != ""
+	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+c.Path)
+	c.Text = block(string(body), f.Line, c.Last)
+	return c, err == nil && c.Text != ""
 }
 
 // lastLine is where a finding of several lines ends, 0 for one of one line.
@@ -85,15 +78,7 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 		if t.Path != "" {
 			name = t.Path + "@" + t.Commit[:8]
 		}
-		lines := t.Lines
-		if t.Path != "" && slices.ContainsFunc(lines, func(l privguard.CommittedLine) bool { return l.InKey }) {
-			body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", t.Commit+":"+t.Path)
-			if err != nil {
-				return nil, nil, err
-			}
-			lines = append(slices.Clone(lines), changedKeys(strings.Split(string(body), "\n"), lines)...)
-		}
-		for _, l := range lines {
+		for _, l := range t.Lines {
 			if !hasMark(l.Text) {
 				continue
 			}
@@ -105,18 +90,63 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 			}
 		}
 	}
+	heads, err := markedAtHead(ctx, strict, dir, head, trusted)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, f := range heads {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
 	return out, func(name string) string { return maskName(strict, name) }, nil
 }
 
-// trustedMark reports whether the default branch's file, at rev, has the whole
-// content of a marked finding as it stands: that mark keeps working (D-709).
+// markedAtHead returns what strict finds on the marked lines of the changed
+// files as they are at head, of the kinds that can go on over several lines.
+func markedAtHead(ctx context.Context, strict *privguard.Scanner, dir, head, trusted string) ([]privguard.Finding, error) {
+	run := func(args ...string) (string, error) {
+		body, err := gitBytes(ctx, dir, nil, args...)
+		return string(body), err
+	}
+	paths, err := changedWithMark(run, trusted, head, gitleaksMark, privguardMark)
+	if err != nil {
+		return nil, err
+	}
+	var out []privguard.Finding
+	for _, path := range paths {
+		body, err := run("cat-file", "blob", head+":"+path)
+		if err != nil {
+			return nil, err
+		}
+		for i, text := range strings.Split(body, "\n") {
+			if !hasMark(text) {
+				continue
+			}
+			for _, f := range strict.ScanText(filepath.ToSlash(path), text) {
+				f.File, f.Line = path+"@"+head[:8], i+1
+				if severalLines(f.Kind) && !trustedMark(ctx, dir, trusted, f) {
+					out = append(out, f)
+				}
+			}
+		}
+	}
+	return out, nil
+}
+
+// trustedMark reports whether the default branch's file, at rev, has the content
+// of a marked finding as it stands: that mark keeps working (D-709).
 func trustedMark(ctx context.Context, dir, rev string, f privguard.Finding) bool {
 	c, ok := Line(ctx, dir, f)
 	if !ok {
 		return false
 	}
 	before, err := gitBytes(ctx, dir, nil, "cat-file", "blob", rev+":"+c.Path)
-	return err == nil && holds(string(before), c.Whole)
+	if err != nil || !c.Spans {
+		return err == nil && holds(string(before), c.Text)
+	}
+	now, err := gitBytes(ctx, dir, nil, "cat-file", "blob", f.File[len(c.Path)+1:]+":"+c.Path)
+	return err == nil && sameBlock(f.Kind, string(now), string(before), f.Line, c.Last)
 }
 
 func hasMark(line string) bool {

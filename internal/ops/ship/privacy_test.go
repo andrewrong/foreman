@@ -24,11 +24,11 @@ func TestShipOwnGate(t *testing.T) {
 // commits as they are, not what a replace ref puts in their place.
 func TestShipGitIgnoresReplaceRefs(t *testing.T) {
 	r := newRig(t)
-	git := Git{Dir: r.Git.Dir}
+	git := r.Git // with the fixture's identity: CI has none to fall back on
 	head := strings.TrimSpace(must(t, git, "rev-parse", "HEAD"))
 	must(t, git, "replace", head, strings.TrimSpace(must(t, git, "commit-tree", head+"^{tree}", "-m", "stand-in")))
 	for _, operator := range []bool{false, true} {
-		out, err := Git{Dir: git.Dir, Operator: operator}.Run(context.Background(), "log", "-1", "--format=%s", head)
+		out, err := Git{Dir: git.Dir, Env: git.Env, Operator: operator}.Run(context.Background(), "log", "-1", "--format=%s", head)
 		if err != nil || strings.TrimSpace(out) == "" || strings.Contains(out, "stand-in") {
 			t.Errorf("operator %v: subject %q, err %v", operator, out, err)
 		}

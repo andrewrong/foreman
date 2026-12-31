@@ -93,7 +93,7 @@ func RunHook(ctx context.Context, args []string, stderr io.Writer) int {
 	fix := "Fix: remove the value (read secrets and local paths from outside the repository at run time), stage the fix and commit again. Do not use --no-verify: the check stage refuses the same content."
 	if args[0] == "pre-commit" && slices.ContainsFunc(found, func(f privguard.Finding) bool {
 		c, ok := Line(ctx, ".", f)
-		return ok && hasMark(c.Found)
+		return ok && hasMark(c.Text)
 	}) {
 		// The hook cannot know what the owner approved, so a rewrite of an
 		// approved line needs a way through that does not loop (D-709).

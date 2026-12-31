@@ -213,25 +213,22 @@ func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, bas
 	return store.Sort(ctx, project, r.dir, found, strict, mask)
 }
 
-// test:leaks-marked-block-is-approved-as-a-whole (D-709): a finding of several
-// lines is approved as all of them; the same header over another body is asked
-// again, in the same file and in another one.
+// test:leaks-marked-block-is-approved-as-a-whole (D-709, D-721): a finding of
+// several lines is one entry for all of them, each body its own; since D-721 it
+// is offered no approval.
 func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
 	t.Parallel()
-	first := fakeKey("one", inlineMark)
 	store := &MarkStore{DB: openMeta(t)}
 	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
-	settled := r.commit(map[string]string{"k.txt": first})
-	approve(t, r, store, base)
-	for name, next := range map[string]map[string]string{
-		"the same file, replaced": {"k.txt": fakeKey("two", inlineMark)},
-		"the same file, added":    {"k.txt": first + fakeKey("two", inlineMark)},
-		"another file":            {"l.txt": fakeKey("two", inlineMark)},
-	} {
-		r.git("reset", "-q", "--hard", settled)
-		r.commit(next)
-		if m := refusedMarks(t, r, store, base); len(m.Marks) == 0 {
-			t.Errorf("%s: another body is not asked about", name)
+	r.commit(map[string]string{"k.txt": fakeKey("one", inlineMark)})
+	r.commit(map[string]string{"k.txt": fakeKey("two", inlineMark)})
+	q, offered, err := store.Settle(context.Background(), "demo", "R-demo-1", refusedMarks(t, r, store, base))
+	if err != nil || offered {
+		t.Errorf("approval offered %v, err %v", offered, err)
+	}
+	for _, i := range []string{"1", "2"} {
+		if want := "- k.txt 第 1 到 5 行，同一位置有 2 种不同的内容，这是第 " + i + " 种（类型：private-key）"; !strings.Contains(q, want) {
+			t.Errorf("%q missing from:\n%s", want, q)
 		}
 	}
 }
