@@ -307,7 +307,7 @@ func (a *App) StatusViews(cfg Config, home string) server.Source {
 	return server.Source{Work: a.Stores.Work, Clock: cfg.Clock, Home: home, Alive: stages.ProcAlive,
 		Startup: a.StartupLines, Health: a.HealthLines, Issues: a.IssueLines, Caches: a.CacheLines,
 		Gates:     a.GateLines,
-		Privacy:   func() []string { return a.Privacy.Lines(a.Stores.Global) },
+		Privacy:   func() []string { return append(a.Privacy.Lines(a.Stores.Global), a.sandbox.Lines(a.Stores.Global)...) },
 		Checkouts: func() []string { return window.CheckoutLines(home) }, Resources: a.ResourceStatus,
 		Jobs: func() []string { return a.jobs.Lines(a.Stores.Global) }, Breaker: a.breaker.Reason, QuotaPause: a.breaker.PausedUntil, OnboardLines: a.OnboardLines}
 }

@@ -318,6 +318,7 @@ type App struct {
 	healthWG    sync.WaitGroup
 	Privacy     privreview.Daily
 	jobs        jobs.Runner // D-693
+	sandbox     failure.SandboxProbe
 	// the periodic default branch look (D-371); basePolled is owned by the one running it.
 	baseBusy   atomic.Bool
 	ghBusy     atomic.Bool  // the GitHub mirror pass (D-494) is running

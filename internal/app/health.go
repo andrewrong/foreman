@@ -109,13 +109,6 @@ func short12(sha string) string {
 	return sha
 }
 
-// newHealthRunner builds the run function of a project: the check stage's
-// sandbox environment, a clean checkout of the head in the short run directory
-// of <home>/health/<project> (stagecheck.HealthRunDir).
-func newHealthRunner(home, project string, p *Project, c stages.Check) func(context.Context, string) (stagecheck.Health, error) {
-	return healthRunnerAt(home, project, p, c, healthRunID, "")
-}
-
 // rehearsalRunID and rehearsalRunLang give the onboarding rehearsal its own run
 // directory (D-464): it runs the same L0 as the health check, in the same
 // sandbox and access settings, but may overlap a health tick.
@@ -124,8 +117,9 @@ const (
 	rehearsalRunLang = "rehearse"
 )
 
-// healthRunnerAt is newHealthRunner over the run directory of lang with run id
-// runID.
+// healthRunnerAt builds the run function of a project: the check stage's
+// sandbox environment and a clean checkout of the head in the short run
+// directory of lang under <home>/health/<project> (stagecheck.HealthRunDir).
 func healthRunnerAt(home, project string, p *Project, c stages.Check, runID, lang string) func(context.Context, string) (stagecheck.Health, error) {
 	return func(ctx context.Context, sha string) (stagecheck.Health, error) {
 		if err := p.Integ.SyncFromMirror(ctx); err != nil {

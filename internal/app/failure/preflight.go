@@ -59,9 +59,14 @@ func (p Preflight) Report(ctx context.Context, rec HealthRecord) error {
 	now := p.Clock.Now().UTC().Format("2006-01-02T15:04:05Z")
 	msg := fmt.Sprintf("项目 %s 开工前自检未通过（%s）：%s；该项目暂停派发新的 code 会话，已转给主窗口修复\n你要做的：无需操作（主窗口修复 foreman 后，下次启动自检通过会自动恢复派发）",
 		p.Project, short7(rec.Head), why)
-	return p.Work.Write(ctx, func(tx *sql.Tx) error {
+	return queueNotice(ctx, p.Work, "preflight/"+p.Project+"@"+now, msg, now)
+}
+
+// queueNotice queues one message of the environment's self checks to the owner.
+func queueNotice(ctx context.Context, work *sqlite.DB, subject, msg, now string) error {
+	return work.Write(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at) VALUES (?, NULL, ?, ?, ?)`,
-			kindPreflight, "preflight/"+p.Project+"@"+now, msg, now)
+			kindPreflight, subject, msg, now)
 		return err
 	})
 }

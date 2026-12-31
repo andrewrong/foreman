@@ -1765,6 +1765,12 @@ tests:
 - {"name":"test:sandbox-layout-policy","covers":["D-068"]}
 - {"name":"test:sandbox-log-dirs-denied","covers":["D-650"]}
 - {"name":"test:sandbox-loopback-live-ports-denied","covers":["D-650"]}
+- {"name":"test:sandbox-probe-daily-alerts-once-per-change","covers":["D-719"]}
+- {"name":"test:sandbox-probe-daily-cannot-run-fails","covers":["D-719"]}
+- {"name":"test:sandbox-probe-daily-covers-both-srt-builds","covers":["D-719"]}
+- {"name":"test:sandbox-probe-daily-is-bounded","covers":["D-719"]}
+- {"name":"test:sandbox-probe-daily-loop","covers":["D-719"]}
+- {"name":"test:sandbox-probe-daily-real-srt","covers":["D-719"]}
 - {"name":"test:sandbox-probe-git-commit","covers":["D-060"]}
 - {"name":"test:sandbox-probe-no-credentials","covers":["C-08","D-045","D-056"]}
 - {"name":"test:sandbox-probe-port-deny","covers":["D-716"]}
