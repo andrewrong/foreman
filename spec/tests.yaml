@@ -2313,6 +2313,7 @@ tests:
 - {"name":"test:web-write-operations","covers":["D-507"]}
 - {"name":"test:window-abilities-cover-commands","covers":["D-706"]}
 - {"name":"test:window-abilities-file-problems","covers":["D-706"]}
+- {"name":"test:window-abilities-load-as-plugin","covers":["D-717"]}
 - {"name":"test:window-ability-probes","covers":["D-706"]}
 - {"name":"test:window-ability-short-list","covers":["D-706"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
@@ -2361,6 +2362,7 @@ tests:
 - {"name":"test:window-keychain-write","covers":["D-578"]}
 - {"name":"test:window-launch-snapshot","covers":["D-706"]}
 - {"name":"test:window-list-caps","covers":["D-706"]}
+- {"name":"test:window-list-marks-missing-abilities","covers":["D-717"]}
 - {"name":"test:window-list-shows-pending-notes","covers":["D-387"]}
 - {"name":"test:window-list-stale-instructions","covers":["D-706"]}
 - {"name":"test:window-list-status-from-claude-agents","covers":["D-373","D-375"]}

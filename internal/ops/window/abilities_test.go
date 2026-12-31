@@ -18,7 +18,7 @@ func (r *rig) launch(id string) (prompt, skill string) {
 	r.t.Helper()
 	r.ok("_exec", id)
 	prompt = r.flag("--append-system-prompt")
-	skill = r.read(filepath.Join(r.flag("--add-dir"), ".claude", "skills", "window-abilities", "SKILL.md"))
+	skill = r.read(filepath.Join(r.flag("--plugin-dir"), "skills", "window-abilities", "SKILL.md"))
 	return prompt, skill
 }
 
@@ -91,7 +91,7 @@ func TestWindowDiagnosingSkill(t *testing.T) {
 	contains(t, "other plugin skills", line(t, prompt, "plugin skills (tdd"), "NOT AVAILABLE", "plugins off")
 	contains(t, "abilities skill", abilities, "## diagnosing-bugs", "/diagnosing-bugs")
 
-	root := filepath.Join(r.flag("--add-dir"), ".claude", "skills")
+	root := filepath.Join(r.flag("--plugin-dir"), "skills")
 	file := filepath.Join(root, "diagnosing-bugs", "SKILL.md")
 	skill := r.read(file)
 	if !strings.HasPrefix(skill, "---\nname: diagnosing-bugs\ndescription: ") {
@@ -100,7 +100,7 @@ func TestWindowDiagnosingSkill(t *testing.T) {
 	contains(t, "the one source", skill, r.read(filepath.Join("..", "..", "..", "prompts", "skills", "diagnosing-bugs.md")))
 	contains(t, "adapter", skill, "these rules win", "Never edit the project", "never commit", "$TMPDIR", "foreman' prod", "ask the owner", "into the requirement")
 	// What `window list` compares covers the new skill too.
-	mark := strings.ReplaceAll(prompt+abilities+skill, shellQuote(r.exe), "foreman")
+	mark := strings.ReplaceAll(prompt+abilities+skill, shellQuote(r.exe), "foreman") + "--plugin-dir"
 	if got := strings.TrimSpace(r.read(r.win("p0-req", "instructions.sha256"))); got != fmt.Sprintf("%x", sha256.Sum256([]byte(mark))) {
 		t.Errorf("the recorded digest does not cover the diagnosing skill")
 	}
@@ -114,7 +114,7 @@ func TestWindowDiagnosingSkill(t *testing.T) {
 	}
 	noSkill := func(what string) {
 		t.Helper()
-		if _, err := os.Stat(filepath.Join(r.flag("--add-dir"), ".claude", "skills", "diagnosing-bugs")); err == nil {
+		if _, err := os.Stat(filepath.Join(r.flag("--plugin-dir"), "skills", "diagnosing-bugs")); err == nil {
 			t.Errorf("%s was given a second copy", what)
 		}
 	}
@@ -270,10 +270,10 @@ func TestWindowLaunchSnapshot(t *testing.T) {
 		flags, settings []string
 		env             []string
 	}{
-		{"main", []string{"--dangerously-skip-permissions", "--name", "--settings", "--append-system-prompt", "--add-dir", "--autocompact", "--model", "--effort"},
+		{"main", []string{"--dangerously-skip-permissions", "--name", "--settings", "--append-system-prompt", "--plugin-dir", "--autocompact", "--model", "--effort"},
 			[]string{"crossSessionInbound", "env", "hooks", "statusLine"},
 			[]string{"CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "CLAUDE_CODE_SUBAGENT_MODEL", "FOREMAN_CALLER", "FOREMAN_HOME", "FOREMAN_ROLE"}},
-		{"p0-req", []string{"--dangerously-skip-permissions", "--name", "--settings", "--append-system-prompt", "--add-dir", "--autocompact"},
+		{"p0-req", []string{"--dangerously-skip-permissions", "--name", "--settings", "--append-system-prompt", "--plugin-dir", "--autocompact"},
 			[]string{"crossSessionInbound", "enabledPlugins", "env", "hooks", "statusLine"},
 			[]string{"CARGO_HOME", "CLAUDE_CODE_DISABLE_ADVISOR_TOOL", "FOREMAN_CALLER", "FOREMAN_HOME", "FOREMAN_ROLE",
 				"GOBIN", "GOCACHE", "GOMODCACHE", "GOPATH", "MISE_CACHE_DIR", "PIP_CACHE_DIR", "TMPDIR", "UV_CACHE_DIR", "XDG_CACHE_HOME",
