@@ -115,7 +115,7 @@ func TestAgyOneshotRefusesWithoutBoxOrHome(t *testing.T) {
 			t.Errorf("%s: ran", name)
 		}
 	}
-	if _, err := consult(t, bin).Oneshot(context.Background(), Spec{Prompt: strings.Repeat("a", ArgLimit+1)}); err == nil {
+	if _, err := consult(t, bin).Oneshot(context.Background(), Spec{Prompt: strings.Repeat("a", PromptLimit+1)}); err == nil {
 		t.Error("a prompt over the limit must be an error")
 	}
 	if _, err := os.Stat(rec); err == nil {

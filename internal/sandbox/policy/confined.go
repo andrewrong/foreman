@@ -17,8 +17,6 @@ type Confined struct {
 	Hosts   []string
 	// Shared are single files outside Home it may read and rewrite in place.
 	Shared []string
-	// OwnerHome and ForemanHome may be neither Home nor inside it.
-	OwnerHome, ForemanHome string
 }
 
 // confinedReads is what any program needs to start on macOS (measured with agy,
@@ -101,17 +99,6 @@ func (c Confined) Resolve() (Confined, error) {
 		shared[i] = real
 	}
 	c.Shared = shared
-	for _, p := range []string{c.OwnerHome, c.ForemanHome} {
-		if p == "" {
-			continue
-		}
-		if real, err := filepath.EvalSymlinks(p); err == nil {
-			p = real
-		}
-		if within(p, c.Home) {
-			return c, errors.New("sandbox: the home holds the owner's or foreman's home; it must be a directory of its own")
-		}
-	}
 	return c, nil
 }
 

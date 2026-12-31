@@ -21,9 +21,9 @@ import (
 // Command is the CLI foremand finds on its PATH.
 const Command = "agy"
 
-// ArgLimit is the largest prompt in bytes; a larger prompt is refused, never
+// PromptLimit is the largest prompt in bytes; a larger prompt is refused, never
 // truncated.
-const ArgLimit = 900 * 1024
+const PromptLimit = 900 * 1024
 
 // DirectAnswer leads every prompt (D-430): in plan mode the CLI otherwise
 // writes its answer into a plan file under its own home and asks for
@@ -73,8 +73,8 @@ type Box interface {
 // (ctx done), an oversize prompt or an empty reply is an error.
 func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 	switch {
-	case len(s.Prompt) > ArgLimit:
-		return "", fmt.Errorf("agy: prompt of %d bytes is over the %d byte limit", len(s.Prompt), ArgLimit)
+	case len(s.Prompt) > PromptLimit:
+		return "", fmt.Errorf("agy: prompt of %d bytes is over the %d byte limit", len(s.Prompt), PromptLimit)
 	case c.Home == "":
 		return "", errors.New("agy: no dedicated home, nothing is sent (owner action: set window.agy_home in runtime.toml, D-711)")
 	case c.Box == nil:

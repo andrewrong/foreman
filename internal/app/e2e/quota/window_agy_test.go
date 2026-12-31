@@ -33,7 +33,6 @@ type agyRig struct {
 	window    schema.RuntimeWindow
 	project   schema.Project
 	logs      bytes.Buffer
-	ctx       context.Context
 }
 
 // agyToken is where the Agy CLI keeps its login under its HOME.
@@ -62,9 +61,6 @@ func newAgyRig(t *testing.T) *agyRig {
 	r.cfg = app.Config{Home: home, Clock: clock.NewFake(time.Unix(1_800_000_000, 0)), SrtPath: filepath.Join(tools, "srt"), NodeDir: tools, GitHubToken: "made-up-own-value-91"}
 	r.window = schema.RuntimeWindow{AgyCommand: filepath.Join(tools, "agy"), AgyHome: r.agyHome}
 	r.project.Window = schema.ProjectWindow{AgyEnabled: true, AgyMaxPromptBytes: 100000, AgyTimeout: schema.Duration(time.Minute), AgyPerHour: 50}
-	var cancel context.CancelFunc
-	r.ctx, cancel = context.WithCancel(context.Background())
-	t.Cleanup(cancel)
 	return r
 }
 
@@ -85,9 +81,10 @@ func (r *agyRig) serve() func(model, prompt string) (string, error) {
 		r.t.Fatal(err)
 	}
 	done := make(chan struct{})
-	go func() { defer close(done); _ = server.Serve(r.ctx, ln, server.Source{WindowCap: hook}.Handler()) }()
-	ctx, cancel := context.WithCancel(r.ctx)
-	r.t.Cleanup(func() { cancel() })
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { defer close(done); _ = server.Serve(ctx, ln, server.Source{WindowCap: hook}.Handler()) }()
+	// The server is gone before the home is removed.
+	r.t.Cleanup(func() { cancel(); <-done })
 	return func(model, prompt string) (string, error) {
 		return client.WindowCap(ctx, server.SocketPath(r.home), "req-a", "agy", model, prompt)
 	}
@@ -348,5 +345,6 @@ func TestWindowAgyRemovesLeftoversAtStart(t *testing.T) {
 
 // agyScratchPrefix is how the scratch directories of the daemon of home start.
 func agyScratchPrefix(home string) string {
-	return fmt.Sprintf("/tmp/fm-agy-%x-", sha256.Sum256([]byte(home)))[:len("/tmp/fm-agy-")+6] + "-"
+	sum := sha256.Sum256([]byte(home))
+	return fmt.Sprintf("/tmp/fm-agy-%x-", sum[:3])
 }

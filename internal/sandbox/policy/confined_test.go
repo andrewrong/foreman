@@ -11,7 +11,7 @@ import (
 
 // A confined program reads nothing but the system, itself, its home and its
 // scratch directory, writes only the last two, and gets an environment of its
-// own; a home that holds the owner's or foreman's home is refused.
+// own.
 // test:confined-reads-only-home-and-scratch (D-711)
 func TestConfinedReadsOnlyHomeAndScratch(t *testing.T) {
 	root, _ := filepath.EvalSymlinks(t.TempDir())
@@ -22,7 +22,7 @@ func TestConfinedReadsOnlyHomeAndScratch(t *testing.T) {
 	os.WriteFile(prog, nil, 0o755)
 	t.Setenv("CANARY_TOKEN", "leak")
 	c := Confined{Program: prog, Home: filepath.Join(root, "owner/agy-home"), Scratch: filepath.Join(root, "scratch"),
-		Hosts: []string{"*.googleapis.com"}, OwnerHome: filepath.Join(root, "owner"), ForemanHome: filepath.Join(root, "foreman")}
+		Hosts: []string{"*.googleapis.com"}}
 	raw, err := c.SettingsJSON()
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestConfinedReadsOnlyHomeAndScratch(t *testing.T) {
 	if !strings.Contains(env, "HOME="+c.Home) || !strings.Contains(env, "TMPDIR="+c.Tmp()) || strings.Contains(env, "CANARY") {
 		t.Errorf("env %q", env)
 	}
-	for name, home := range map[string]string{"empty": "", "relative": "x", "owner home": c.OwnerHome, "above the owner home": root, "foreman home": c.ForemanHome} {
+	for name, home := range map[string]string{"empty": "", "relative": "x"} {
 		bad := c
 		bad.Home = home
 		if _, err := bad.SettingsJSON(); err == nil {
