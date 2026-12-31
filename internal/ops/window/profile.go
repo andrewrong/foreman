@@ -85,6 +85,10 @@ func (s *sbpl) testSockets(tmp string, roots ...string) {
 	}
 }
 
+// noBrowsers: a browser of /Applications crashes in a sandbox and macOS shows
+// the owner a pop-up (D-712); tools/srt-browser-patch.sh adds the same rule.
+const noBrowsers = `(deny process-exec* (regex #"^/Applications/(Google Chrome( Canary)?|Chromium|Microsoft Edge|Brave Browser)[.]app/"))`
+
 // reqProfile keeps a requirement window from changing project code and the live
 // environment (D-372, D-374). The profile language applies the last matching
 // rule, so each allow after a deny is an exception.
@@ -94,6 +98,7 @@ func reqProfile(s *sbpl, e Env, m machine, w Window, secrets []string, headless 
 	dir := windowDir(e.Home, w.ID)
 
 	s.rule("deny file-write*", `(subpath "/")`)
+	s.b.WriteString(noBrowsers + "\n")
 	// Temporary files, claude's own state, the window's own caches, and the
 	// usual devices.
 	cache, tmp := privateDirs(e, w.ID)

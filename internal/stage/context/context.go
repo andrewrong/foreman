@@ -124,9 +124,9 @@ type Input struct {
 	// Assumptions what its window did not verify (D-522); both roles.
 	Inputs      []InputRef
 	Assumptions []string
-	// Design are the design files of a frontend requirement and Shell the
-	// headless browser that can render a page (D-524); Shell is empty when
-	// none is configured.
+	// Design are the design files of a frontend requirement (D-524) and Shell
+	// the headless browser a session can render a page with (D-712); Shell is
+	// empty when none is configured.
 	Design []DesignRef
 	Shell  string
 	// RenderScripts are the project's own screenshot or render scripts found in

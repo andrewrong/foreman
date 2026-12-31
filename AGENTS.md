@@ -30,6 +30,7 @@ foreman 是 agent-crew 的 Go 重写：程序驱动的 AI 开发流水线。spec
   定时的事用 foremand 自己的定时，做不到才先问，owner 明确同意后才装（owner 2026-12-30）
 - launchd 启动的脚本不得执行 foreman 二进制（路径每次发版都变，macOS 会重新索要卷访问权限，D-629）
 - 项目要 SysV IPC（内嵌 Postgres）：access.sysv_ipc + tools/srt-sysv-patch.sh 生成的 srt（D-313）
+- srt_path 与 srt_sysv_path 指向的副本都经 tools/srt-browser-patch.sh，沙箱内不能启动 /Applications 的浏览器（D-712）
 
 ## 改 spec
 - spec 与代码冲突时停下，报告冲突，不要自行改 spec 迁就代码

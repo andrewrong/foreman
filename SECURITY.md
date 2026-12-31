@@ -53,10 +53,11 @@ Sessions get an environment built from scratch from an explicit allowlist (`Poli
 Sessions run under `srt` (`@anthropic-ai/sandbox-runtime`, seatbelt on macOS). The configuration is generated per run: allowed domains, local binding off by default, and file system allow and deny lists.
 
 - foremand refuses to start with config that lacks `sandbox.srt_path` or `sandbox.deny_roots`, and launching a session fails if the `srt` binary cannot be resolved. An empty `srt_path` is a pass-through that exists only for scripted test sessions; the claude adapter refuses it.
-- foreman carries two local patches to `srt`, as scripts in `tools/`. Both copy srt's `node_modules` tree and patch one file; both fail if the expected code is not found, and both were written against srt 0.78.
+- foreman carries three local patches to `srt`, as scripts in `tools/`. Each copies srt's `node_modules` tree and patches one file; each fails if the expected code is not found, and all were written against srt 0.78.
   - `srt-sysv-patch.sh` adds seatbelt rules for System V shared memory and semaphores, which embedded Postgres needs. srt has no setting for that. It is used only for projects that set `access.sysv_ipc`.
   - `srt-depdirs-patch.sh` lets dependency installs write directory names srt always denies (for example `.vscode` or `.idea`) beneath `node_modules`. `.git/hooks` and `.git/config` stay denied.
-  If you do not run projects that need those, you do not need the patches.
+  - `srt-browser-patch.sh` denies starting the browsers in `/Applications` (Chrome, Chromium, Edge, Brave) inside a session.
+  If you do not run projects that need the first two, you do not need the patches.
 
 ## Autonomy: what happens without a human
 

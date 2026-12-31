@@ -21,6 +21,21 @@ import (
 // the configured headless shell.
 func TestBlueprintDesignReachesSessions(t *testing.T) {
 	t.Parallel()
+	blueprintRender(t, true)
+}
+
+// test:headless-shell-without-design (D-712): a requirement with no attached
+// design still tells its sessions how to use the configured headless shell and
+// never to start the system Chrome.
+func TestHeadlessShellWithoutDesign(t *testing.T) {
+	t.Parallel()
+	blueprintRender(t, false)
+}
+
+// blueprintRender runs one blueprint requirement to done with a headless shell
+// configured and checks what its sessions were told.
+func blueprintRender(t *testing.T, design bool) {
+	t.Helper()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", map[string]string{"sum.go": SumGo, "sum_test.go": SumTst}))
 	shellDir, err := filepath.EvalSymlinks(t.TempDir())
@@ -46,6 +61,9 @@ func TestBlueprintDesignReachesSessions(t *testing.T) {
 			Outcome: []model.Acceptance{{ID: "A1", EARS: "When Sum(1,2) is called the system shall return 3",
 				Verify: model.VerifyTest, VerifyDetail: "go test ./...", SandboxOK: true}},
 			Design: []model.Design{{Path: "design/home.png", Note: "home page at 1280x800"}}}}
+	if !design {
+		req.Spec.Design = nil
+	}
 	if err := state.InsertRequirement(context.Background(), a.Stores.Work, req); err != nil {
 		t.Fatal(err)
 	}
@@ -76,15 +94,24 @@ func TestBlueprintDesignReachesSessions(t *testing.T) {
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'coder' ORDER BY length(id), id LIMIT 1`, &coder)
 	Query(t, a, `SELECT id FROM runs WHERE req_id = 'R-m1' AND role = 'reviewer' ORDER BY length(id), id LIMIT 1`, &reviewer)
 	for _, run := range []string{coder, reviewer} {
+		if !design {
+			wantSection(t, run, contexts[run], "Headless browser", shell+" --no-sandbox --single-process", "one context per launch", "Never start the system Chrome")
+			continue
+		}
 		path := filepath.Join(f.Home, "runs", run, "design", "home.png")
 		if files[path] != png {
 			t.Errorf("run %s: design file %s = %q, want the stored screenshot", run, path, files[path])
 		}
-		sec := Sections(contexts[run])["Design attachments"]
-		for _, want := range []string{path, "home page at 1280x800", shell, "--screenshot="} {
-			if !strings.Contains(sec, want) {
-				t.Errorf("run %s: design section lacks %q:\n%s", run, want, sec)
-			}
+		wantSection(t, run, contexts[run], "Design attachments", path, "home page at 1280x800", shell, "--screenshot=")
+	}
+}
+
+func wantSection(t *testing.T, run, context, name string, wants ...string) {
+	t.Helper()
+	sec := Sections(context)[name]
+	for _, want := range wants {
+		if !strings.Contains(sec, want) {
+			t.Errorf("run %s: %s section lacks %q:\n%s", run, name, want, sec)
 		}
 	}
 }
