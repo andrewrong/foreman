@@ -102,12 +102,15 @@ type Config struct {
 // Ship is one configured run.
 type Ship struct {
 	Config
-	Git       Git
-	Clock     clock.Clock
-	CI        CI
-	Gates     Gates
-	Spec      SpecTools
-	Deploy    Deployer
+	Git    Git
+	Clock  clock.Clock
+	CI     CI
+	Gates  Gates
+	Spec   SpecTools
+	Deploy Deployer
+	// Privacy is foreman's own privacy gate over base..head of the repository
+	// at dir (D-715); nil publishes nothing.
+	Privacy   func(ctx context.Context, dir, base, head string) error
 	Out       io.Writer
 	ProcGuard func() error  // nil: no process-group check
 	Pressure  func() string // why the machine is too busy for the gates ("" if quiet); nil: no machine check (D-587)

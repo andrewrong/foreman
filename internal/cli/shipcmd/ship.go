@@ -187,6 +187,10 @@ func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir strin
 		return nil, fmt.Errorf("find the git common dir: %w", err)
 	}
 	svcs := cosourced(all, eff, svc)
+	privacy, err := ownGate(clk, home, repo, eff, proj, tok.Reveal(), out)
+	if err != nil {
+		return nil, err
+	}
 	return &ship.Ship{
 		Config: ship.Config{
 			Remote: cfg.Remote, Dev: cfg.DevBranch, CIBranch: cfg.CIBranch,
@@ -195,7 +199,7 @@ func buildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, dir strin
 			GateTokenFile: filepath.Join(eff.Runtime.SecretsDir, "foreman."+clicore.GithubTokenSecret),
 			LockPath:      filepath.Join(strings.TrimSpace(common), "foreman-ship.lock"), Session: shipSession(), RecordDir: filepath.Join(repo, ".local", "logs", "ship"),
 		},
-		Git: git, Clock: clk, Out: out,
+		Git: git, Clock: clk, Out: out, Privacy: privacy,
 		CI:     shipci.CI{Client: fc, Owner: owner, Repo: name, Workflow: cfg.Workflow},
 		Gates:  mk(withCPU(gateConfig(repo, localRoot(repo, common), eff.Runtime, out), clk)),
 		Spec:   gate.New(withCPU(gate.Config{Dir: repo, Out: out}, clk)),

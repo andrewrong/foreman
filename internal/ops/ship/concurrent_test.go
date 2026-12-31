@@ -25,7 +25,7 @@ func (r *rig) sibling(t *testing.T) *rig {
 	s.ci.head = r.ci.head
 	cfg := r.Config
 	cfg.RecordDir = s.logDir
-	s.Ship = &Ship{Config: cfg, Git: r.work, Clock: r.clk, CI: s.ci, Gates: s.gates, Spec: s.spec, Deploy: s.dep, Out: s.out}
+	s.Ship = &Ship{Config: cfg, Git: r.work, Privacy: r.Privacy, Clock: r.clk, CI: s.ci, Gates: s.gates, Spec: s.spec, Deploy: s.dep, Out: s.out}
 	s.greenScript(t)
 	return s
 }

@@ -67,7 +67,7 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	e.git(base, "init", "-q", "--bare", "-b", "dev/v1", e.remote)
 	e.git(base, "init", "-q", "-b", "dev/v1", e.repo)
 	e.git(e.repo, "config", "user.name", "t")
-	e.git(e.repo, "config", "user.email", "t@example.invalid")
+	e.git(e.repo, "config", "user.email", "t@users.noreply.example")
 	e.git(e.repo, "remote", "add", "origin", e.remote)
 	e.write(e.repo, "go.mod", "module example.com/t\n\ngo 1.21\n")
 	e.write(e.repo, ".gitignore", ".local/\n")
@@ -119,6 +119,9 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 			"[sandbox]\nsrt_path = \"/srv/srt\"\nnode_dir = \"/srv/node\"\nread_paths = [\"/srv/go\"]\ndeny_roots = [\"/srv/home\"]\n[session_git]\nname = \"fm\"\nemail = \"fm@users.noreply.example\"\n",
 		"roles.toml":            clitest.LeakRolesTOML,
 		"projects/foreman.toml": "repo_path = \"/srv/foreman\"\ngithub_repo = \"acme/foreman\"\ndefault_branch = \"dev/v1\"\nl0 = [[\"true\"]]\n",
+		// The privacy gate refuses a home without the owner's word list (D-715).
+		"sensitive-terms.txt":        globalWord + "\n",
+		"projects/foreman.terms.txt": projectWord + "\n",
 	})
 	t.Setenv("FOREMAN_HOME", e.home)
 	return e

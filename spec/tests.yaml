@@ -1917,6 +1917,7 @@ tests:
 - {"name":"test:ship-no-red-check","covers":["D-329"]}
 - {"name":"test:ship-only-deploy","covers":["D-267"]}
 - {"name":"test:ship-only-deploy-dry-run","covers":["D-329"]}
+- {"name":"test:ship-own-gate","covers":["D-715"]}
 - {"name":"test:ship-per-branch-gate-skips","covers":["D-330"]}
 - {"name":"test:ship-per-branch-skip-unknown","covers":["D-330"]}
 - {"name":"test:ship-private-worktree-shared-refs","covers":["D-344"]}

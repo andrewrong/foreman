@@ -137,6 +137,16 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	if c, ok := interrupted(ctx, false); ok {
 		return fail(c)
 	}
+	// Before the slow gates, so that a finding costs little (D-715).
+	merged, err := s.head(ctx)
+	if err != nil {
+		return fail(ExitGate)
+	}
+	s.save(rec, "privacy")
+	passed := s.cleared(ctx, rec.Base, merged)
+	if !passed && !s.Check {
+		return fail(ExitGate)
+	}
 	s.save(rec, "gate")
 	if err := s.Gates.Fast(ctx, in); err != nil {
 		s.say("fast gate failed: %v", err)
@@ -147,16 +157,19 @@ func (s *Ship) work(ctx context.Context, rec *Record) outcome {
 	} else {
 		s.verdict("fast", true)
 	}
-	tested, err := s.Git.Run(ctx, "rev-parse", "HEAD")
+	tested, err := s.head(ctx)
 	if err != nil {
 		return fail(ExitGate)
 	}
-	tested = strings.TrimSpace(tested)
 	if s.Check {
 		return outcome{code: s.checkSlow(ctx, in), kept: kept}
 	}
 	if s.DryRun {
 		return outcome{code: s.dryRunTail(ctx, in, tested), kept: kept}
+	}
+	// Both pushes below send tested: a commit added since the gate is scanned too.
+	if tested != merged && !s.cleared(ctx, rec.Base, tested) {
+		return fail(ExitGate)
 	}
 	ciGit := s.Git
 	ciGit.Operator = true
