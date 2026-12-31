@@ -127,15 +127,20 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	q := NewScriptQueue(t)
 	value, secret := testkit.FakeSecret()
 	marked := map[string]string{"cfg.txt": strings.TrimSuffix(secret, "\n") + " # gitleaks:allow\n"}
+	bare := map[string]string{"cfg.txt": secret}
 	first := CoderCommits("implement Sum", OkFiles())
 	first.Actions = slices.Insert(first.Actions, len(first.Actions)-2,
-		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: marked["cfg.txt"]}},
+		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: bare["cfg.txt"]}},
 		scripted.Action{Git: []string{"add", "-A"}},
 		scripted.Action{Git: []string{"commit", "-q", "--no-verify", "-m", "add config"}})
-	again := CoderCommits("keep the config", marked)
-	again.Actions = slices.Insert(again.Actions, 0, scripted.Action{Git: []string{"reset", "-q", "--soft", "HEAD~1"}})
 	q.Push(api.RoleCoder, first)
-	q.Push(api.RoleCoder, again)
+	// The refused bare secret, then a mark on it, then nothing new: the usual
+	// path ends at the owner, not at a repeated failure.
+	for range 2 {
+		again := CoderCommits("keep the config", marked)
+		again.Actions = slices.Insert(again.Actions, 0, scripted.Action{Git: []string{"reset", "-q", "--soft", "HEAD~1"}})
+		q.Push(api.RoleCoder, again)
+	}
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 	f, a, clk, _ := WorldTuned(t, q, func(c *app.Config) { c.SessionMaxTurns, c.Leaks = 50, nil })
 	InsertBlueprintReq(t, a)

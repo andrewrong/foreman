@@ -42,7 +42,7 @@ func (a *App) runWebOp(ctx context.Context, op string, c server.WebOpCommand) (s
 		if c.Option == "" {
 			return "", errors.New("请选择一个选项")
 		}
-		return a.Answer(context.WithValue(ctx, ownerKey{}, true), c.Ask, c.Option, "", c.Reason)
+		return a.Answer(ctx, c.Ask, c.Option, "", c.Reason)
 	case "cancel":
 		if c.Req == "" {
 			return "", errors.New("缺少需求编号")

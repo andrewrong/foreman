@@ -2,8 +2,10 @@ package leaks
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os/exec"
 	"path/filepath"
 	"slices"
@@ -61,7 +63,7 @@ func TestLeaksPrivguardAllowDoesNotSuppress(t *testing.T) {
 	r.commit(map[string]string{"old.txt": "n\n" + old})
 	gate := privguard.PushGate{BuiltinOnly: true}
 	marks := func() []string {
-		got, err := Marked(context.Background(), gate, r.dir, base, r.git("rev-parse", "HEAD"), "main")
+		got, _, err := Marked(context.Background(), gate, r.dir, base, r.git("rev-parse", "HEAD"), "main")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -114,9 +116,8 @@ func (m metaTable) Write(ctx context.Context, f func(*sql.Tx) error) error {
 	return tx.Commit()
 }
 
-// test:leaks-marked-lines-are-approved-per-content (D-709): the coder gets one
-// round, then one question for all marked lines; an approval lets through that
-// content, in that project, and nothing else.
+// test:leaks-marked-lines-are-approved-per-content (D-709): one question for all
+// marked lines; an approval lets through that content, in that project, and nothing else.
 func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -133,7 +134,7 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		strict, err := Marked(ctx, gate, r.dir, base, head, "main")
+		strict, mask, err := Marked(ctx, gate, r.dir, base, head, "main")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,7 +142,7 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 		if errors.As(gate.Check(ctx, r.dir, base, head), &refused) {
 			found = append(found, refused.Findings...)
 		}
-		return store.Sort(ctx, project, r.dir, found, strict)
+		return store.Sort(ctx, project, r.dir, found, strict, mask)
 	}
 	settle := func() string {
 		t.Helper()
@@ -154,9 +155,6 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 			t.Fatal(err)
 		}
 		return q
-	}
-	if q := settle(); q != "" {
-		t.Errorf("asked before the coder had its round: %s", q)
 	}
 	q := settle()
 	for _, want := range []string{"项目 demo", "需求 R-demo-1", "cfg.txt 第 1 行", "b.txt 第 2 行", "generic-api-key"} {
@@ -194,5 +192,114 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 	got := lineKinds([]Mark{{File: "a", Line: 1, Kind: "x"}, {File: "a", Line: 1, Kind: "y"}, {File: "b", Line: 2, Kind: "x"}})
 	if want := []string{"- a 第 1 行（类型：x、y）", "- b 第 2 行（类型：x）"}; !slices.Equal(got, want) {
 		t.Errorf("kinds per line: %q", got)
+	}
+}
+
+// fakeKey is a private key block that is none, its body made from seed.
+func fakeKey(seed, mark string) string {
+	dashes := "-----"
+	out := dashes + "BEGIN PRIVATE " + "KEY" + dashes + mark + "\n"
+	for i := range 3 {
+		out += fmt.Sprintf("%x\n", sha256.Sum256(fmt.Appendf(nil, "%s-%d", seed, i)))
+	}
+	return out + dashes + "END PRIVATE " + "KEY" + dashes + "\n"
+}
+
+const inlineMark = " # gitleaks:allow"
+
+// sorted runs both scanners over base..HEAD and sorts them against store.
+func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, base string) error {
+	t.Helper()
+	ctx := context.Background()
+	head := r.git("rev-parse", "HEAD")
+	found, err := Scanner{}.Scan(ctx, r.dir, base, head, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	strict, mask, err := Marked(ctx, gate, r.dir, base, head, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store.Sort(ctx, "demo", r.dir, found, strict, mask)
+}
+
+// test:leaks-marked-block-is-approved-as-a-whole (D-709): a finding of several
+// lines is approved as all of them; the same header over another body is asked
+// again, in the same file and in another one.
+func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	gate := privguard.PushGate{BuiltinOnly: true}
+	first := fakeKey("one", inlineMark)
+	for name, next := range map[string]map[string]string{
+		"the same file, replaced": {"k.pem": fakeKey("two", inlineMark)},
+		"the same file, added":    {"k.pem": first + fakeKey("two", inlineMark)},
+		"another file":            {"l.pem": fakeKey("two", inlineMark)},
+	} {
+		store := &MarkStore{DB: openMeta(t)}
+		r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
+		r.commit(map[string]string{"k.pem": first})
+		var m *MarkedRefusal
+		if err := sorted(t, r, store, gate, base); !errors.As(err, &m) || !m.Only {
+			t.Fatalf("%s: a marked block: %v", name, err)
+		}
+		if _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Approve(ctx, "R-demo-1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := sorted(t, r, store, gate, base); err != nil {
+			t.Fatalf("%s: the approved block: %v", name, err)
+		}
+		r.commit(next)
+		if err := sorted(t, r, store, gate, base); !errors.As(err, &m) {
+			t.Errorf("%s: another body passed: %v", name, err)
+		}
+	}
+}
+
+// test:leaks-old-mark-covers-only-its-whole-block (D-709): a mark of the default
+// branch keeps working for the block it is on, not for its header line over
+// another body.
+func TestLeaksOldMarkCoversOnlyItsWholeBlock(t *testing.T) {
+	t.Parallel()
+	old := fakeKey("one", inlineMark)
+	r, base := newRepo(t, map[string]string{"k.pem": old})
+	r.commit(map[string]string{"k.pem": "moved\n" + old})
+	if got := r.found(base, "main"); got != "" {
+		t.Errorf("the block as the default branch has it: %s", got)
+	}
+	for _, next := range []map[string]string{{"l.pem": fakeKey("two", inlineMark)}, {"k.pem": old + fakeKey("three", inlineMark)}} {
+		from := r.git("rev-parse", "HEAD")
+		r.commit(next)
+		if got := r.found(from, "main"); !strings.Contains(got, "private-key") {
+			t.Errorf("another body under the old header: %q", got)
+		}
+	}
+}
+
+// test:leaks-marked-file-name-is-masked (D-709): a listed word in a file name
+// is in neither the refusal nor what is kept for the owner.
+func TestLeaksMarkedFileNameIsMasked(t *testing.T) {
+	t.Parallel()
+	const word = "zebrafixtureword"
+	terms := filepath.Join(t.TempDir(), "terms")
+	testkit.WriteFile(t, terms, word+"\n")
+	mail := "someone" + "@" + "corp-internal.io"
+	store := &MarkStore{DB: openMeta(t)}
+	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
+	r.commit(map[string]string{word + ".txt": marked(), word + ".md": mail + " privguard:allow\n", word + ".ini": genericLine()})
+	err := sorted(t, r, store, privguard.PushGate{TermsPath: terms}, base)
+	var m *MarkedRefusal
+	if !errors.As(err, &m) || len(m.Marks) != 2 {
+		t.Fatalf("not refused for the marks: %v", err)
+	}
+	q, serr := store.Settle(context.Background(), "demo", "R-demo-1", &MarkedRefusal{Refusal: m.Refusal, Marks: m.Marks, Only: true})
+	if serr != nil {
+		t.Fatal(serr)
+	}
+	if got := fmt.Sprintf("%v %+v %s", m.Findings, m.Marks, q); strings.Contains(got, word) {
+		t.Errorf("the word is in the report: %s", got)
 	}
 }

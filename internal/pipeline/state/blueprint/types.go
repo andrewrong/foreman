@@ -50,7 +50,7 @@ func Cap(counter string) int {
 		return 2
 	case "infra":
 		return 4
-	case "silent", "hold_reminders", "ci_extra_round", "ci_never":
+	case "silent", "hold_reminders", "ci_extra_round", "ci_never", "mark_rounds":
 		return 1
 	case "access_requests":
 		return 5

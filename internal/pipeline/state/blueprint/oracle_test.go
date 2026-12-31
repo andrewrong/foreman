@@ -79,6 +79,8 @@ func (d specDoc) rowsFor(state, event string) []specRow {
 // counterName is the counter a "counter" guard refers to for (state, event).
 func counterName(state, event string) string {
 	switch event {
+	case "mark_needs_owner":
+		return "mark_rounds"
 	case "bad_result":
 		return "bad_result"
 	case "plan_fail", "plan_max_turns":

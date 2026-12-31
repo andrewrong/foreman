@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -51,8 +52,9 @@ func ident(i wsgit.Identity) string { return i.Name + " <" + i.Email + ">" }
 // privguard reads a missing list as no words (D-708).
 func (a *App) textChecker(cfg Config) privguard.Checker {
 	terms := privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}
-	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath}
-	checker := listedChecker{Checker: terms, lists: func() error { return integrate.GateLists(lists, cfg.Project) }}
+	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath, OwnSecrets: terms.OwnSecrets}
+	checker := listedChecker{Checker: terms, lists: func() error { return integrate.GateLists(lists, cfg.Project) },
+		marked: func(text string) error { return leaks.MarkedText(lists, text) }}
 	if strings.TrimSpace(cfg.SecretScanWaive) != "" {
 		return checker
 	}
@@ -63,10 +65,12 @@ func (a *App) textChecker(cfg Config) privguard.Checker {
 	return leaks.Checker{Inner: checker, Scanner: scanner}
 }
 
-// listedChecker is Checker behind the lists it needs.
+// listedChecker is Checker behind the lists it needs; marked refuses what
+// only a mark would let Checker pass (D-709).
 type listedChecker struct {
 	privguard.Checker
-	lists func() error
+	lists  func() error
+	marked func(string) error
 }
 
 func (c listedChecker) Check(text string) (out privguard.Checked, n int, err error) {
@@ -74,6 +78,9 @@ func (c listedChecker) Check(text string) (out privguard.Checked, n int, err err
 		return privguard.Checked{}, 0, err
 	}
 	err = leaks.Safely(func() (failed error) {
+		if failed = c.marked(text); failed != nil {
+			return fmt.Errorf("privacy gate: a marked line of the text matches, nothing sent: %w", failed)
+		}
 		out, n, failed = c.Checker.Check(text)
 		return failed
 	})

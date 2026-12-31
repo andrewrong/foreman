@@ -31,6 +31,6 @@ type (
 )
 
 // GateMarked is leaks.Marked.
-func GateMarked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) ([]privguard.Finding, error) {
+func GateMarked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) ([]privguard.Finding, func(string) string, error) {
 	return leaks.Marked(ctx, gate, dir, base, head, trusted)
 }

@@ -14,8 +14,8 @@ import (
 // privacy is the check-stage scan of D-131 1: the step's commits since the
 // squash base go through the same gate as a push. A finding is check_fail (the
 // coder fixes it before merge-back); a scan that cannot run is an error. What
-// only an allow mark covers, and the coder has been told about, asks the owner
-// (D-709).
+// only an allow mark covers goes to the machine as one question (D-709): it
+// gives the coder one round, then asks the owner.
 func privacy(ctx context.Context, env Env, r Request, head string) (model.Event, bool, error) {
 	reqID := strings.TrimPrefix(r.SessionBranch, "foreman/")
 	base, err := env.Integ.StepBase(ctx, reqID, integrate.StepRefPrefix+"steps/"+r.StepID)
@@ -32,7 +32,11 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	case !errors.As(err, &refused):
 		return model.Event{}, false, fmt.Errorf("check: privacy scan: %w", err)
 	}
-	advice := ""
+	advice, signature := "", ""
+	report := func(name string) model.Event {
+		return model.Event{Name: name, Head: head, Detail: signature, FailingTests: []string{"privguard"},
+			LogTail: refused.Report("step") + advice + rewriteAdvice(base)}
+	}
 	if errors.As(err, &marked) {
 		advice = markAdvice
 		asked, err := env.Proof.Marks.Settle(ctx, env.Proof.Project, reqID, marked)
@@ -40,11 +44,17 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 			return model.Event{}, false, fmt.Errorf("check: privacy marks: %w", err)
 		}
 		if asked != "" {
-			return model.Event{Name: model.EventMarkAsk, Head: head, Detail: model.MarkAskPrefix + asked}, true, nil
+			ev := report(model.EventMarkAsk)
+			ev.Detail = model.MarkAskPrefix + asked
+			return ev, true, nil
+		}
+		// A new mark beside other findings is not the last failure again.
+		signature = "new allow marks:"
+		for _, m := range marked.Marks {
+			signature += " " + m.Hash
 		}
 	}
-	return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"privguard"},
-		LogTail: refused.Report("step") + advice + rewriteAdvice(base)}, true, nil
+	return report(model.EventCheckFail), true, nil
 }
 
 const markAdvice = "\nA new gitleaks:allow or privguard:allow mark does not count: only the owner can let a marked line through. Do not mark a fake secret or address: build it at run time (assemble or generate it in the test), so that no scanner finds it in any file or commit."

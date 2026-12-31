@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -74,7 +75,7 @@ func runsVersion(ctx context.Context, bin string) bool {
 
 type leak struct {
 	RuleID, File, Commit string
-	StartLine            int
+	StartLine, EndLine   int
 }
 
 type leakScan struct {
@@ -152,16 +153,20 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	}
 	var out []privguard.Finding
 	seen := map[string]bool{}
-	// By the line's text too: a changed line at the same place is new content,
-	// which an approval of the old one must not hide (D-709).
+	// By the text too: changed lines at the same place are new content, which
+	// an approval of the old ones must not hide (D-709).
 	keyOf := func(f leak, commit string) string {
-		return fmt.Sprint(f.RuleID, f.File, f.StartLine, s.lineAt(commit, f))
+		return fmt.Sprint(f.RuleID, f.File, f.StartLine, s.blockAt(commit, f))
 	}
 	add := func(f leak, commit string) {
 		if seen[keyOf(f, commit)] || s.grandfathered(trusted, commit, f) {
 			return
 		}
-		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: f.File + "@" + commit[:min(8, len(commit))], Line: f.StartLine})
+		at := f.File + "@" + commit[:min(8, len(commit))]
+		if f.EndLine > f.StartLine {
+			at += "+" + strconv.Itoa(f.EndLine) // Line reads the whole finding back
+		}
+		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: at, Line: f.StartLine})
 		seen[keyOf(f, commit)] = true
 	}
 	for _, f := range append(each, merged...) {
@@ -183,33 +188,39 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	return out, nil
 }
 
-// lineAt is the finding's line in the file at at, its exact bytes; "" if there
-// is none.
-func (s leakScan) lineAt(at string, f leak) string {
-	now, err := s.output(s.gitDir, "show", at+":"+f.File)
-	lines := strings.Split(now, "\n")
-	if err != nil || f.StartLine < 1 || f.StartLine > len(lines) {
-		return ""
-	}
-	return lines[f.StartLine-1]
-}
-
-// grandfathered reports whether the finding's line carries a mark and is, as it
-// stands, in the default branch's file: that mark keeps working (D-709).
-func (s leakScan) grandfathered(trusted, at string, f leak) bool {
-	return strings.Contains(s.lineAt(at, f), gitleaksMark) && s.known(trusted, at, f)
-}
-
-// known reports whether the line found in the file at at is already in it at rev.
-func (s leakScan) known(rev, at string, f leak) bool {
+// blockAt is every line of the finding in the file at at, their exact bytes;
+// "" if there are none.
+func (s leakScan) blockAt(at string, f leak) string {
 	// exact bytes: a trimmed blank first line would shift every line number
 	now, err := s.output(s.gitDir, "show", at+":"+f.File)
-	lines := strings.Split(now, "\n")
-	if err != nil || f.StartLine < 1 || f.StartLine > len(lines) {
-		return false
+	if err != nil {
+		return ""
 	}
+	return block(now, f.StartLine, f.EndLine)
+}
+
+// block is lines start..end of body, "" when body has no such lines.
+func block(body string, start, end int) string {
+	lines := strings.Split(body, "\n")
+	end = max(start, end)
+	if start < 1 || end > len(lines) {
+		return ""
+	}
+	return strings.Join(lines[start-1:end], "\n")
+}
+
+// grandfathered reports whether the finding carries a mark and is, as it stands,
+// in the default branch's file: that mark keeps working (D-709).
+func (s leakScan) grandfathered(trusted, at string, f leak) bool {
+	return strings.Contains(s.blockAt(at, f), gitleaksMark) && s.known(trusted, at, f)
+}
+
+// known reports whether all the lines found in the file at at are already in it
+// at rev, together and in that order.
+func (s leakScan) known(rev, at string, f leak) bool {
+	found := s.blockAt(at, f)
 	before, err := s.output(s.gitDir, "show", rev+":"+f.File)
-	return err == nil && slices.Contains(strings.Split(before, "\n"), lines[f.StartLine-1])
+	return found != "" && err == nil && strings.Contains("\n"+before+"\n", "\n"+found+"\n")
 }
 
 // merges returns what only the merge commits selected by revs add. git shows a

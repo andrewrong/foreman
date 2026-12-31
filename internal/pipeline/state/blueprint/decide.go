@@ -85,6 +85,8 @@ func counterOf(state, event string) string {
 			return "base_moves"
 		}
 		return event
+	case "mark_needs_owner": // D-709
+		return "mark_rounds"
 	case "coder_env_blocked":
 		return "env_blocks"
 	case "access_request":
@@ -129,7 +131,7 @@ func guardValue(dim string, m Machine, ev Event) string {
 		if ev.Name == "ci_fail" && ev.BaseRed {
 			name = "base_red_waits"
 		}
-		if name == "ci_extra_round" && m.PostHandoff { // D-223 4: after the owner's continue nothing is repaired automatically
+		if (name == "ci_extra_round" || name == "mark_rounds") && m.PostHandoff { // D-223 4, inv13: after the owner's continue nothing is repaired automatically
 			return "at_cap"
 		}
 		return pick(m.Counters[name] >= Cap(name) || name == "infra" && sameInfra(m, ev) >= SameInfraLimit, "at_cap", "below")

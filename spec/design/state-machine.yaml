@@ -218,6 +218,7 @@ blueprint:
     reminded: [no, yes]                 # hold 的 H17 式提醒是否已发过
     fault:    [resumable, held]         # handed_off 的 new_release（D-368）：交接是否 foreman 自身故障（infra、silent、foreman_defect、unexpected，或 check_fail 且同一失败签名已在另一个需求的 handed_off 上，D-382），且当前版本既不是交接时的版本、也还没自动恢复过它
   caps:
+    mark_rounds:      { cap: 1,  reset: [owner_continue], note: "新加放行标记的那一轮返工（D-709）" }
     repair_rounds:    { cap: 2,  reset: [never], note: "check_fail、review_changes、ci_fail、merge_conflict 共用；第 1 轮 resume 同一会话 + 失败输出；第 2 轮新会话 + 基线 diff + 失败摘要；用尽则交接" }
     coder_turn_segment: { value: 40, note: "每段回合建议值；最后一段截到当前上限" }
     coder_turn_ceiling: { initial: by_size, step: 100, note: "起点按 spec 的 est_lines 分档（D-642）：<200 或缺失 100、200-399 150、≥400 250；只数 coder 回合（含修复轮会话），不含 reviewer、intake；owner 选继续则上限 += 100（owner 可另给数）；到新上限再问" }
@@ -328,7 +329,8 @@ blueprint:
     - { id: B104, from: [reviewing], event: merge_back_conflict, guard: { rounds: below, repeat: seen }, to: handed_off, effects: ["add_findings:check", notify_handoff], note: "D-298：同一冲突签名再次出现" }
     - { id: B105, from: [reviewing], event: merge_back_conflict, guard: { rounds: at_cap },              to: handed_off, effects: ["add_findings:check", notify_handoff] }
     - { id: B74, from: [merging], event: guardrail_hit, guard: { granted: new }, to: hold_guardrail, effects: ["req_hold:owner:guardrail", record_resume_stage, create_owner_ask], note: "D-170 的合并守卫询问保留，选项只剩 批准 / 放弃（replan 选项随 D-223 ⑤ 取消）" }
-    - { id: B126, from: [checking], event: mark_needs_owner, to: hold_privacy, effects: ["req_hold:owner:privacy", record_resume_stage, create_owner_ask], note: "D-709：新加的放行标记经一轮返工仍盖着命中内容；一个需求问一次，只列文件、行、类型" }
+    - { id: B126, from: [checking], event: mark_needs_owner, guard: { counter: at_cap }, to: hold_privacy, effects: ["req_hold:owner:privacy", record_resume_stage, create_owner_ask], note: "D-709：返工过一轮后仍只剩新加的放行标记盖着命中内容；只列文件、行、类型" }
+    - { id: B125, from: [checking], event: mark_needs_owner, guard: { counter: below }, to: queued, effects: ["inc:mark_rounds", "set:next_session=continue", "add_findings:check"], note: "D-709：新加的放行标记第一次出现，给 coder 一轮返工；不占 repair_rounds，也不按重复失败交接" }
     - { id: B75, from: [merging], event: ci_progress, guard: { counter: below },  to: merging,    effects: [extend_deadline, "inc:merge_waits"], note: "含 lease_wait" }
     - { id: B76, from: [merging], event: ci_progress, guard: { counter: at_cap }, to: handed_off, effects: [kill_run, notify_handoff] }
     - { id: B77, from: [merging], event: base_moved, guard: { counter: below },  to: ci_wait,    effects: ["inc:base_moves", "create_run:ci_watch"], note: "合并前基线前进（update-branch）：只重跑 CI，不再有增量 review" }
@@ -343,7 +345,7 @@ blueprint:
     - { id: B93, from: [hold_env],       event: owner_continue, to: queued, effects: ["set:next_session=continue", release_hold], note: "owner 确认环境已修好或给了绕过办法" }
     - { id: B94, from: [hold_guardrail], event: owner_grant,    to: merging, effects: ["set:guardrail_approved_sha=head", release_hold, "create_run:merge"] }
     - { id: B122, from: [hold_privacy]  , event: owner_mark_ok,   to: checking, effects: [release_hold, start_check], note: "D-709：owner 本人放行；放行在迁移前记下" }
-    - { id: B123, from: [hold_privacy], event: owner_mark_real, guard: { rounds: below },  to: queued,     effects: ["set:next_session=continue", "add_findings:check", release_hold], note: "D-709：owner 说是真的，coder 改写提交去掉" }
+    - { id: B123, from: [hold_privacy], event: owner_mark_real, guard: { rounds: below },  to: queued,     effects: ["inc:repair_rounds", "set:next_session=continue", "add_findings:check", release_hold], note: "D-709：owner 说是真的，coder 改写提交去掉" }
     - { id: B124, from: [hold_privacy], event: owner_mark_real, guard: { rounds: at_cap }, to: handed_off, effects: ["add_findings:check", release_hold, notify_handoff], note: "D-709：返工已用尽（含转人工之后继续）时不再自动派 coder" }
     - { id: B98, from: [hold_review], event: owner_continue, guard: { cost: ok },   to: reviewing, effects: ["reset:bad_result", release_hold, "create_run:reviewer"], note: "D-228：owner 选继续，bad_result 计数清零，重新启动 reviewer" }
     - { id: B100, from: [hold_review], event: owner_continue, guard: { cost: over }, to: hold_cost, effects: ["req_hold:owner:cost", "set:resume_stage=reviewing", create_owner_ask], note: "D-228：继续前先判费用；超限则先问提高上限，B92 之后回到 reviewing" }

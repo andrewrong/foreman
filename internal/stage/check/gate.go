@@ -121,11 +121,11 @@ func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base,
 		}
 		refused.Findings = append(refused.Findings, found...)
 	}
-	strict, err := integrate.GateMarked(ctx, gate, dir, base, head, p.DefaultRef)
+	strict, mask, err := integrate.GateMarked(ctx, gate, dir, base, head, p.DefaultRef)
 	if err != nil {
 		return err
 	}
-	return p.Marks.Sort(ctx, p.Project, dir, refused.Findings, strict)
+	return p.Marks.Sort(ctx, p.Project, dir, refused.Findings, strict, mask)
 }
 
 // allowed refuses before anything is scanned: the environment is not fit.

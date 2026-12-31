@@ -20,7 +20,7 @@ type metaDB interface {
 }
 
 // Mark is one finding that only an allow mark would keep from the gate: the
-// rule, a hash of the line and where it is. Never the line or the value.
+// rule, a hash of all its lines and where it is. Never the lines or the value.
 type Mark struct {
 	Rule, Hash, File, Kind string
 	Line                   int
@@ -37,14 +37,13 @@ type MarkedRefusal struct {
 // Unwrap makes it a *privguard.Refusal to every caller.
 func (m *MarkedRefusal) Unwrap() error { return m.Refusal }
 
-// MarkStore keeps, in global.db meta, which marked lines a requirement's coder
-// was told about, what the owner was asked and what he let through.
+// MarkStore keeps, in global.db meta, what the owner was asked and what he let
+// through.
 type MarkStore struct{ DB metaDB }
 
 const (
-	markOKKey   = "privacy.mark.ok."   // + project/rule/hash
-	markToldKey = "privacy.mark.told." // + requirement/rule/hash
-	markAskKey  = "privacy.mark.ask."  // + requirement
+	markOKKey  = "privacy.mark.ok."  // + project/rule/hash
+	markAskKey = "privacy.mark.ask." // + requirement
 )
 
 type question struct {
@@ -81,26 +80,6 @@ func (s *MarkStore) approved(ctx context.Context, project string, m Mark) (bool,
 	}
 	v, err := s.get(ctx, markOKKey+project+"/"+m.Rule+"/"+m.Hash)
 	return v != "", err
-}
-
-// told records marks as given back to reqID's coder and reports whether every
-// one had been already.
-func (s *MarkStore) told(ctx context.Context, reqID string, marks []Mark) (bool, error) {
-	all, add := true, map[string]string{}
-	for _, m := range marks {
-		key := markToldKey + reqID + "/" + m.Rule + "/" + m.Hash
-		v, err := s.get(ctx, key)
-		if err != nil {
-			return false, err
-		}
-		if v == "" {
-			all, add[key] = false, "1"
-		}
-	}
-	if len(add) == 0 {
-		return all, nil
-	}
-	return all, s.put(ctx, add)
 }
 
 // ask keeps what the owner is asked about reqID.
@@ -154,8 +133,8 @@ func (s *MarkStore) Listing(project string) []string {
 
 // Sort sorts the gate's findings: found by the ordinary scanners, strict those
 // of the pass that honours no mark (Marked). It returns nil, what the owner
-// approved for project aside, or the refusal.
-func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict []privguard.Finding) error {
+// approved for project aside, or the refusal, its file names shown by mask.
+func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict []privguard.Finding, mask func(string) string) error {
 	var out []privguard.Finding
 	var marks []Mark
 	only := true
@@ -174,12 +153,13 @@ func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict
 		case !slices.Contains(strict, f):
 			ok = false
 		}
+		f.File = mask(f.File)
 		if !ok {
 			out, only = append(out, f), false
 			continue
 		}
-		m := Mark{Rule: Name(f), Kind: f.Kind, File: privguard.Redact(path), Line: f.Line,
-			Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(strings.TrimSuffix(line, "\r"))))}
+		m := Mark{Rule: Name(f), Kind: f.Kind, File: mask(path), Line: f.Line,
+			Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(line)))}
 		yes, err := s.approved(ctx, project, m)
 		if err != nil {
 			return err
@@ -216,20 +196,17 @@ func lineKinds(marks []Mark) []string {
 	return at
 }
 
-// Settle records that reqID's coder was told about refused's marks and returns
-// the owner's question once nothing but marks he was already told about is
-// left; "" means the refusal goes back to the coder. A nil store never asks.
+// Settle keeps the owner's question about refused's marks and returns it; ""
+// when the refusal holds anything else, which goes back to the coder. Whether
+// the coder has had its round is the state machine's to say. A nil store never
+// asks.
 func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *MarkedRefusal) (string, error) {
-	if s == nil {
+	if s == nil || !refused.Only {
 		return "", nil
-	}
-	told, err := s.told(ctx, reqID, refused.Marks)
-	if err != nil || !told || !refused.Only {
-		return "", err
 	}
 	if err := s.ask(ctx, reqID, project, refused.Marks); err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("项目 %s 的需求 %s：新加的放行标记盖着疑似密钥或隐私内容，coder 返工一轮后还在：\n%s\n这些是假数据可以放行，还是真的要删掉？放行只认这几行现在的内容，改动后会再问。",
+	return fmt.Sprintf("项目 %s 的需求 %s：新加的放行标记盖着疑似密钥或隐私内容，coder 返工一轮后还在：\n%s\n这些是假数据可以放行，还是真的要删掉？放行只认这几处现在的全部内容，改动后会再问。",
 		project, reqID, strings.Join(lineKinds(refused.Marks), "\n")), nil
 }
