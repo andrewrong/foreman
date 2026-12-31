@@ -65,11 +65,15 @@ type listedChecker struct {
 	lists func() error
 }
 
-func (c listedChecker) Check(text string) (privguard.Checked, int, error) {
+func (c listedChecker) Check(text string) (out privguard.Checked, n int, err error) {
 	if err := c.lists(); err != nil {
 		return privguard.Checked{}, 0, err
 	}
-	return c.Checker.Check(text)
+	err = leaks.Safely(func() (failed error) {
+		out, n, failed = c.Checker.Check(text)
+		return failed
+	})
+	return out, n, err
 }
 
 // GateLines is the status section of the privacy gate, per served project.

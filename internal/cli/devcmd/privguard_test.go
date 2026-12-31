@@ -121,7 +121,7 @@ func TestPrivguardScanOwnerTerms(t *testing.T) {
 func TestPrivguardScanUsage(t *testing.T) {
 	home := homeWithTerms(t, "zorkmid\n")
 	t.Setenv("FOREMAN_HOME", home)
-	const usageLine = "usage: foreman privguard scan <dir>\n"
+	const usageLine = "usage: foreman privguard scan <dir> | lists\n"
 	for _, args := range [][]string{{"privguard"}, {"privguard", "scan"}, {"privguard", "redact", "x"}, {"privguard", "scan", "a", "b"}} {
 		var out, errb bytes.Buffer
 		if code := run(args, &out, &errb); code != 2 || errb.String() != usageLine || out.Len() != 0 {
@@ -135,6 +135,30 @@ func TestPrivguardScanUsage(t *testing.T) {
 	dir := testkit.NewRepo(t, map[string]string{"a.txt": "hello\n"})
 	if code, out, errb := scanRepo(t, clitest.KeeperHome(t, ""), dir); code != 2 || out != "" || errb != "foreman privguard scan: the owner's sensitive-terms list is missing, unreadable or empty (config/sensitive-terms.txt)\n" {
 		t.Fatalf("no terms list: code %d stdout %q stderr %q", code, out, errb)
+	}
+}
+
+// test:privguard-lists-command (D-714): the word lists are judged as the gate
+// judges them, printing file, line and kind of problem and no word.
+func TestPrivguardListsCommand(t *testing.T) {
+	home := homeWithTerms(t, "C#\nzorkmid\n")
+	t.Setenv("FOREMAN_HOME", home)
+	lists := func() (int, string) {
+		var out, errb bytes.Buffer
+		code := run([]string{"privguard", "lists"}, &out, &errb)
+		return code, out.String() + errb.String()
+	}
+	if code, out := lists(); code != 0 || out != "" {
+		t.Fatalf("good lists: code %d %q", code, out)
+	}
+	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "# c\nzorkmid # money\n", "projects/pub.terms.txt": "ok\nquux\rplan\n"})
+	want := "config/sensitive-terms.txt:2: comment after the word\nconfig/projects/pub.terms.txt:2: carriage return without line feed\n"
+	if code, out := lists(); code != 1 || out != want {
+		t.Fatalf("code %d %q", code, out)
+	}
+	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "# nothing\n", "projects/pub.terms.txt": "quux\n"})
+	if code, out := lists(); code != 1 || out != "config/sensitive-terms.txt:0: no word\n" {
+		t.Fatalf("empty global list: code %d %q", code, out)
 	}
 }
 

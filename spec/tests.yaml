@@ -621,6 +621,7 @@ tests:
 - {"name":"test:draft-check-oversized-names-bundle","covers":["D-630"]}
 - {"name":"test:draft-check-passes-clean-title-and-goal","covers":["D-459"]}
 - {"name":"test:draft-check-private-terms-unreadable","covers":["D-649"]}
+- {"name":"test:draft-check-private-terms-unusable","covers":["D-714"]}
 - {"name":"test:draft-check-refuses-private-data","covers":["D-649"]}
 - {"name":"test:draft-check-refuses-private-data-in-part","covers":["D-649"]}
 - {"name":"test:draft-check-refuses-private-design-file","covers":["D-649"]}
@@ -804,6 +805,7 @@ tests:
 - {"name":"test:gate-hidden-secrets-never-pushed","covers":["D-708"]}
 - {"name":"test:gate-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:gate-proof-uses-pinned-scanner","covers":["D-704"]}
+- {"name":"test:gate-unusable-list-never-crashes","covers":["D-714"]}
 - {"name":"test:gate-waiver-shows-in-status","covers":["D-708"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:git-checkout-held","covers":["D-629"]}
@@ -1130,6 +1132,8 @@ tests:
 - {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
 - {"name":"test:launcher-denies-configured-live-ports","covers":["D-650","D-652"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
+- {"name":"test:leaks-asset-generic-keys","covers":["D-714"]}
+- {"name":"test:leaks-asset-private-values","covers":["D-714"]}
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
@@ -1139,11 +1143,13 @@ tests:
 - {"name":"test:leaks-oversized-blob-is-not-read","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-trouble-and-cache","covers":["D-708"]}
+- {"name":"test:leaks-privguard-panic-is-an-error","covers":["D-714"]}
 - {"name":"test:leaks-raw-bytes-of-every-blob","covers":["D-708"]}
 - {"name":"test:leaks-refuses-hidden-text","covers":["D-708"]}
 - {"name":"test:leaks-scans-only-what-is-added","covers":["D-704"]}
 - {"name":"test:leaks-submodule-replaced-by-file","covers":["D-708"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
+- {"name":"test:leaks-unusable-word-lists","covers":["D-714"]}
 - {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
@@ -1307,6 +1313,7 @@ tests:
 - {"name":"test:onboard-shows-no-hygiene-item","covers":["D-681"]}
 - {"name":"test:onboard-token-problem-fails-ob7","covers":["D-681"]}
 - {"name":"test:onboard-unreadable-repo-files-no-rectification","covers":["D-633","D-681"]}
+- {"name":"test:onboard-unusable-list-holds-and-resumes","covers":["D-714"]}
 - {"name":"test:onboarding-accepts-bun","covers":["D-349"]}
 - {"name":"test:onboarding-cancelled-check-keeps-state","covers":["D-643"]}
 - {"name":"test:onboarding-checks-overlap","covers":["D-364"]}
@@ -1432,6 +1439,7 @@ tests:
 - {"name":"test:privacy-review-unreviewed-with-blocks-left","covers":["D-667"]}
 - {"name":"test:privacy-review-unwritten-note-stays-new","covers":["D-691"]}
 - {"name":"test:privacy-review-upgrade-keeps-position","covers":["D-685"]}
+- {"name":"test:privguard-lists-command","covers":["D-714"]}
 - {"name":"test:privguard-rule-doc-strict","covers":["privguard:P2"]}
 - {"name":"test:privguard-scan-all-branches","covers":["D-483"]}
 - {"name":"test:privguard-scan-approved-image","covers":["D-636"]}

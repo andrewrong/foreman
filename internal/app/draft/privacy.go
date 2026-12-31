@@ -10,6 +10,7 @@ import (
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/spec/validate"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
 
@@ -27,7 +28,7 @@ func loadTerms(home, project string) ([]string, error) {
 	if err := schema.RequireGlobalTerms(home); err != nil {
 		return nil, err
 	}
-	return privguard.LoadTermsAll(schema.TermsPaths(home, project)...)
+	return leaks.LoadTerms(schema.TermsPaths(home, project)...)
 }
 
 // TextCheck is the privguard check of the draft fields that end up in commit
@@ -39,7 +40,11 @@ func TextCheck(home, project string) func(field, text string) []string {
 		terms, err := loadTerms(home, project)
 		if err == nil {
 			var out []string
-			if out, err = privguard.FieldProblems(terms, field, text); err == nil {
+			err = leaks.Safely(func() (failed error) {
+				out, failed = privguard.FieldProblems(terms, field, text)
+				return failed
+			})
+			if err == nil {
 				return out
 			}
 		}
@@ -56,7 +61,7 @@ func PrivacyCheck(home, project string) func([]validate.DraftText) []string {
 		terms, err := loadTerms(home, project)
 		var sc *privguard.Scanner
 		if err == nil {
-			sc, err = privguard.New(privguard.Config{Literals: terms})
+			sc, err = leaks.NewScanner(privguard.Config{Literals: terms})
 		}
 		if err != nil {
 			return []string{fmt.Sprintf("draft: %s: privguard cannot check this draft (%v)", privateCode, err)}

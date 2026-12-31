@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
 
@@ -23,7 +24,7 @@ func StrictTree(ctx context.Context, dir string, terms []string, approved ...pri
 		st.Detail = "allow.yaml 无法解析：" + err.Error()
 		return st
 	}
-	sc, err := privguard.New(privguard.Config{Literals: terms, AllowReasons: ids, Approved: approved})
+	sc, err := leaks.NewScanner(privguard.Config{Literals: terms, AllowReasons: ids, Approved: approved})
 	if err != nil {
 		st.Detail, st.Class = err.Error(), ClassForeman
 		return st

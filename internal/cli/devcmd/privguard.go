@@ -13,15 +13,20 @@ import (
 	"github.com/andrewrong/foreman/internal/app"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
 
-const privguardUsage = "usage: foreman privguard scan <dir>"
+const privguardUsage = "usage: foreman privguard scan <dir> | lists"
 
 // Privguard is "foreman privguard scan <dir>": the privacy check of a first
 // publication (D-483), run by the owner before the first push of a new project
-// leaves the machine. It needs no daemon.
+// leaves the machine, and "foreman privguard lists" (D-714). Neither needs the
+// daemon.
 func Privguard(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 1 && args[0] == "lists" {
+		return checkLists(stdout, stderr)
+	}
 	if len(args) != 2 || args[0] != "scan" {
 		fmt.Fprintln(stderr, privguardUsage)
 		return 2
@@ -70,11 +75,15 @@ func scanPublication(ctx context.Context, dir string) ([]string, error) {
 			approved = append(approved, stages.ApprovedImages(p)...)
 		}
 	}
-	terms, err := privguard.LoadTermsAll(paths...)
+	terms, err := leaks.LoadTerms(paths...)
 	if err != nil {
 		return nil, err
 	}
-	found, err := privguard.ScanPublication(ctx, dir, terms, approved...)
+	var found []privguard.Finding
+	err = leaks.Safely(func() (failed error) {
+		found, failed = privguard.ScanPublication(ctx, dir, terms, approved...)
+		return failed
+	})
 	if err != nil {
 		return nil, err
 	}

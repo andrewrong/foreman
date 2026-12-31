@@ -12,7 +12,7 @@ import (
 	"github.com/andrewrong/foreman/internal/pipeline/onboard"
 	"github.com/andrewrong/foreman/internal/resource/gate"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
-	"github.com/andrewrong/privguard"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 )
 
 // `foreman onboard rehearse <project>` (D-425): the rehearsal over the
@@ -59,7 +59,7 @@ func (a *App) rehearseInputs(cfg Config) func(context.Context, string) (rehearse
 		if err != nil {
 			return rehearse.Inputs{}, err
 		}
-		terms, err := privguard.LoadTermsAll(TermsPath(cfg.Home), ProjectTermsPath(cfg.Home, name))
+		terms, err := leaks.LoadTerms(TermsPath(cfg.Home), ProjectTermsPath(cfg.Home, name))
 		if err != nil {
 			return rehearse.Inputs{}, err
 		}
