@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/prompts"
 )
 
 // SkillName is the skill that holds the usage of every ability.
@@ -36,8 +38,48 @@ func (s Set) ShortList() string {
 	return b.String()
 }
 
-// Skill is the SKILL.md of window-abilities.
-func (s Set) Skill() string {
+// diagnosingSkill is also the pipeline's name for it (prompts/skills).
+const diagnosingSkill = "diagnosing-bugs"
+
+// Skill is one generated SKILL.md of a window.
+type Skill struct{ Name, Text string }
+
+// Skills are every skill a window is given.
+type Skills []Skill
+
+// Text is all of them, for the digest of what a window started with.
+func (s Skills) Text() string {
+	var b strings.Builder
+	for _, k := range s {
+		b.WriteString(k.Text)
+	}
+	return b.String()
+}
+
+// Skills returns window-abilities and the skill of each ability that has one.
+func (s Set) Skills() Skills {
+	out := Skills{{SkillName, s.abilities()}}
+	if slices.ContainsFunc(s.List, func(a Ability) bool { return a.Name == diagnosingSkill }) {
+		out = append(out, Skill{diagnosingSkill, diagnosing(s.foreman)})
+	}
+	return out
+}
+
+// diagnosing is the pipeline's text behind the rules of a requirement window.
+func diagnosing(foreman string) string {
+	return "---\nname: " + diagnosingSkill + "\ndescription: Diagnosis loop for a bug or performance regression whose cause is not obvious. " +
+		"Use before writing the requirement.\n---\n\n# Diagnosing bugs in a requirement window\n\n" +
+		"The method below is the one foreman's pipeline uses. Where it speaks of the pipeline, of the requirement it is fixing, " +
+		"of a context with failing tests, or of editing and committing, these rules win:\n" +
+		"- Never edit the project and never commit. Reproduce in a copy under $TMPDIR; instrument and try a fix only in that copy.\n" +
+		"- Read live evidence with `" + foreman + " prod` (the window-abilities skill says how).\n" +
+		"- You may ask the owner.\n" +
+		"- Do not deliver a fix. Put the cause, the command that shows it, its output and the hypothesis that held into the requirement.\n\n" +
+		prompts.SkillBody(diagnosingSkill)
+}
+
+// abilities is the SKILL.md of window-abilities.
+func (s Set) abilities() string {
 	var b strings.Builder
 	b.WriteString("---\nname: " + SkillName + "\ndescription: How to use each ability of this foreman window (prod logs and databases, " +
 		"web, requirements, waiting, configuration, local scripts). Load before using one.\n---\n\n# Window abilities\n")
@@ -59,16 +101,26 @@ func (s Set) Skill() string {
 	return b.String()
 }
 
-// writeSkill writes the skill under the window's directory, outside every
+// writeSkills writes the skills under the window's directory, outside every
 // repository and ~/.claude, and returns the directory to hand to claude's
 // --add-dir, whose .claude/skills claude loads.
-func writeSkill(windowDir, skill string) (string, error) {
+func writeSkills(windowDir string, skills Skills) (string, error) {
 	root := filepath.Join(windowDir, "abilities")
-	dir := filepath.Join(root, ".claude", "skills", SkillName)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	all := filepath.Join(root, ".claude", "skills")
+	// A skill of an earlier start that this one does not have must go.
+	if err := os.RemoveAll(all); err != nil {
 		return "", err
 	}
-	return root, os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(skill), 0o600)
+	for _, k := range skills {
+		dir := filepath.Join(all, k.Name)
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return "", err
+		}
+		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(k.Text), 0o600); err != nil {
+			return "", err
+		}
+	}
+	return root, nil
 }
 
 // digestFile records, outside what the window can write, what it was started with.
@@ -108,8 +160,8 @@ func (s Set) Missing() string {
 
 // Start writes what a starting window needs and returns claude's arguments for
 // it. Neither write may keep the window from opening: trouble goes to stderr.
-func Start(windowDir, skill, instructions string, stderr io.Writer) (args []string) {
-	if dir, err := writeSkill(windowDir, skill); err != nil {
+func Start(windowDir string, skills Skills, instructions string, stderr io.Writer) (args []string) {
+	if dir, err := writeSkills(windowDir, skills); err != nil {
 		fmt.Fprintf(stderr, "foreman window: 能力说明 skill 未生成：%v\n", err)
 	} else {
 		args = []string{"--add-dir", dir}

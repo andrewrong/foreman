@@ -1868,3 +1868,9 @@ decisions:
     enforced_by: "test:gate-hidden-secrets-never-pushed；test:leaks-raw-bytes-of-every-blob；test:leaks-refuses-hidden-text；test:gate-accepts-only-own-commits；test:leaks-messages-are-scanned；test:leaks-merge-only-content；test:leaks-word-lists-must-be-there；test:leaks-pr-text-is-scanned；test:gate-pr-text-is-scanned；test:leaks-commit-hook-reads-raw-bytes；test:leaks-pr-text-trouble-and-cache；test:pr-text-finding-or-trouble；test:merge-stage-text-finding-or-trouble；test:leaks-submodule-replaced-by-file；test:leaks-oversized-blob-is-not-read；test:onboard-broken-lists-hold-and-tell-once；test:gate-waiver-shows-in-status；test:leaks-known-compares-exact-lines；test:required-terms-holds-only-its-project"
     status: active
     # end D-708
+  - id: D-710
+    date: 2026-12-31
+    statement: "（任务 723；补充 D-706，并修订其 ④ 中 lean 关掉插件一项。事因：需求窗口关插件，diagnosing-bugs 在能力清单里只能标不可用。）D-710：① lean 需求窗口开窗时，把流水线自带的诊断正文（prompts/skills/diagnosing-bugs.md，唯一来源）写成 diagnosing-bugs skill，放在生成目录里 window-abilities 旁边；不开启任何插件。② 正文不复制、不改写；窗口的限制写在前面的短适配段里并优先：不改项目、不提交，在 $TMPDIR 下的副本复现，现场证据用 foreman prod，结论写进需求。③ 能力清单里 diagnosing-bugs 标为可用；tdd 与其余插件 skill 仍标不可用。④ 插件开着的窗口（主窗口、full 窗口）不给第二份，重开时删掉旧的。⑤ 要重开的哈希覆盖该 skill。"
+    enforced_by: "test:window-diagnosing-skill"
+    status: active
+    # end D-710

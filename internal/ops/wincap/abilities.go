@@ -124,7 +124,12 @@ func Builtin(f Facts) []Ability {
 			Off: f.off(!f.Agy, "the project has not enabled agy")},
 		{Name: "advisor", When: "a second opinion", How: "The built-in advisor tool is disabled in every window.",
 			Off: "the built-in advisor is off and no replacement is registered"},
-		{Name: "plugin skills", Alias: "diagnosing-bugs, tdd", Windows: lean, When: "skills of the plugins installed on this machine",
+		// D-710: the one plugin skill a lean window is given back, from the
+		// pipeline's own text; no plugin is turned on for it.
+		{Name: diagnosingSkill, Windows: lean, How: "Load the skill: `/" + diagnosingSkill + "`.",
+			When: "a bug whose cause is not obvious, before writing the requirement: reproduce in a copy under $TMPDIR, " +
+				"read live evidence with foreman prod, never edit the project; the result goes into the requirement"},
+		{Name: "plugin skills", Alias: "tdd and the others", Windows: lean, When: "skills of the plugins installed on this machine",
 			How: "Lean windows turn installed plugins off. Follow the method yourself.", Off: "lean windows turn installed plugins off"},
 	}
 }
@@ -148,6 +153,7 @@ func Excluded() map[string]string {
 type Set struct {
 	List     []Ability
 	Problems []Problem
+	foreman  string // Facts.Foreman
 }
 
 // Open assembles the set of one window of project: the built-in entries probed
@@ -182,7 +188,7 @@ func Open(home, project string, f Facts) Set {
 		// A lean-only entry has an empty list in a full window.
 		return (a.Windows != nil && !slices.Contains(a.Windows, f.Kind)) || (a.Name == "advisor" && replaced)
 	})
-	return Set{List: append(builtin, mine...), Problems: problems}
+	return Set{List: append(builtin, mine...), Problems: problems, foreman: f.Foreman}
 }
 
 // loadLocal reads abilities.toml and compares it with tools/. A key this build

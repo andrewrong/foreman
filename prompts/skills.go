@@ -43,15 +43,20 @@ func skillNames(role, reqKind string) []string {
 	return nil
 }
 
+// SkillBody is the embedded body of one skill.
+func SkillBody(name string) string {
+	b, err := files.ReadFile("skills/" + name + ".md")
+	if err != nil {
+		panic(fmt.Sprintf("prompts: no skill body %q", name))
+	}
+	return string(b)
+}
+
 // SkillsFor returns the embedded skills injected into a role's session.
 func SkillsFor(role, reqKind string) []Skill {
 	var out []Skill
 	for _, n := range skillNames(role, reqKind) {
-		b, err := files.ReadFile("skills/" + n + ".md")
-		if err != nil {
-			panic(fmt.Sprintf("prompts: no skill body %q", n))
-		}
-		out = append(out, Skill{Name: n, Body: string(b)})
+		out = append(out, Skill{Name: n, Body: SkillBody(n)})
 	}
 	return out
 }

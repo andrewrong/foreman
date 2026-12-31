@@ -183,15 +183,15 @@ func abilitySet(e Env, m machine, w Window) wincap.Set {
 	return wincap.Open(e.Home, w.Project, wincap.Facts{Kind: kind, Lean: w.Profile == "lean", Foreman: shellQuote(m.Foreman), Prod: e.Prod})
 }
 
-// instructions are the standing text and the generated skill; mark is both
+// instructions are the standing text and the generated skills; mark is both
 // with the binary's path, which every release moves, taken out.
-func instructions(e Env, m machine, w Window) (prompt, skill, mark string, err error) {
+func instructions(e Env, m machine, w Window) (prompt string, skills wincap.Skills, mark string, err error) {
 	set := abilitySet(e, m, w)
 	if prompt, err = rolePrompt(e, m, w, set.ShortList()); err != nil {
-		return "", "", "", err
+		return "", nil, "", err
 	}
-	skill = set.Skill()
-	return prompt, skill, strings.ReplaceAll(prompt+skill, shellQuote(m.Foreman), "foreman"), nil
+	skills = set.Skills()
+	return prompt, skills, strings.ReplaceAll(prompt+skills.Text(), shellQuote(m.Foreman), "foreman"), nil
 }
 
 // withEnv returns environ with the given variables set; drop removes others.
@@ -260,7 +260,7 @@ func execWindow(id string, cont bool, e Env) error {
 	}
 	vars := map[string]string{"FOREMAN_ROLE": id, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
 	maps.Copy(vars, e.ModelEnv) // D-582: the alias mapping; safehouse gets the names through --env-pass
-	prompt, skill, mark, err := instructions(e, m, w)
+	prompt, skills, mark, err := instructions(e, m, w)
 	if err != nil {
 		return err
 	}
@@ -295,7 +295,7 @@ func execWindow(id string, cont bool, e Env) error {
 
 	argv := []string{claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
 		"--append-system-prompt", prompt}
-	argv = append(argv, wincap.Start(windowDir(e.Home, id), skill, mark, e.Stderr)...)
+	argv = append(argv, wincap.Start(windowDir(e.Home, id), skills, mark, e.Stderr)...)
 	argv = append(argv, "--autocompact", autoCompactWindow)
 	// D-376: the development window always starts on Opus with medium effort,
 	// fresh or resumed. Requirement windows keep claude's own defaults.
