@@ -101,3 +101,19 @@ func TestWindowCapDailyLimitSurvivesRestart(t *testing.T) {
 		t.Error("an unreadable count let a call through")
 	}
 }
+
+// A count file holding anything that is not a record of calls, null included,
+// refuses; nothing is sent.
+// test:window-cap-refuses-bad-usage-file (D-711)
+func TestWindowCapRefusesBadUsageFile(t *testing.T) {
+	for _, body := range []string{"null", "[]", "not json"} {
+		r := newRig(t)
+		r.b.Usage = filepath.Join(t.TempDir(), "usage.json")
+		if err := os.WriteFile(r.b.Usage, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.call("a-req", "agy", "fine"); err == nil || !strings.Contains(err.Error(), "没有发送") || len(r.ran) != 0 {
+			t.Errorf("%s: %v, ran %v", body, err, r.ran)
+		}
+	}
+}

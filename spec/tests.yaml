@@ -62,6 +62,7 @@ tests:
 - {"name":"test:agy-oneshot-failure-is-error","covers":["D-426"]}
 - {"name":"test:agy-oneshot-prompt-goes-on-stdin-not-argv","covers":["D-711"]}
 - {"name":"test:agy-oneshot-refuses-without-box-or-home","covers":["D-711"]}
+- {"name":"test:agy-oneshot-removes-its-home-when-it-fails","covers":["D-711"]}
 - {"name":"test:agy-usage-keeps-own-home","covers":["D-711"]}
 - {"name":"test:agy-usage-parse","covers":["D-521"]}
 - {"name":"test:agy-usage-run","covers":["D-521"]}
@@ -486,7 +487,9 @@ tests:
 - {"name":"test:config-reload-surfaces-record-failure","covers":["D-207"]}
 - {"name":"test:config-revision-rollback","covers":["D-022"]}
 - {"name":"test:config-role-model-defaults","covers":["D-040","D-044"]}
+- {"name":"test:confined-login-home-is-its-own","covers":["D-711"]}
 - {"name":"test:confined-reads-only-home-and-scratch","covers":["D-711"]}
+- {"name":"test:confined-sandbox-real-srt","covers":["D-711"]}
 - {"name":"test:confined-start-is-sandboxed","covers":["D-711"]}
 - {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
@@ -821,6 +824,7 @@ tests:
 - {"name":"test:github-pr-closed-while-waiting-for-ci","covers":["D-196","D-266"]}
 - {"name":"test:github-secondary-rate-limit-backs-off","covers":["D-196"]}
 - {"name":"test:gitleaks-text-ignores-allow-marks","covers":["D-711"]}
+- {"name":"test:gitleaks-text-scans-binary-looking-text","covers":["D-711"]}
 - {"name":"test:global-terms-list-missing-refuses","covers":["D-662"]}
 - {"name":"test:go-cache-hold-exclusive-yields-to-users","covers":["D-629"]}
 - {"name":"test:go-cache-hold-runs-command","covers":["D-629"]}
@@ -2302,14 +2306,20 @@ tests:
 - {"name":"test:window-agy-end-to-end","covers":["D-426","D-430"]}
 - {"name":"test:window-browser-text","covers":["D-712"]}
 - {"name":"test:window-agy-ability-text","covers":["D-711"]}
+- {"name":"test:window-agy-call-has-its-own-home","covers":["D-711"]}
+- {"name":"test:window-agy-checks-every-projects-words","covers":["D-711"]}
 - {"name":"test:window-agy-end-to-end","covers":["D-426","D-430","D-711"]}
+- {"name":"test:window-agy-ends-what-a-call-leaves-running","covers":["D-711"]}
+- {"name":"test:window-agy-refuses-model-text","covers":["D-711"]}
 - {"name":"test:window-agy-refuses-private-prompt","covers":["D-711"]}
+- {"name":"test:window-agy-removes-leftovers-at-start","covers":["D-711"]}
 - {"name":"test:window-agy-sends-nothing-without-check-or-sandbox","covers":["D-711"]}
 - {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
 - {"name":"test:window-cap-checks-the-prompt-first","covers":["D-711"]}
 - {"name":"test:window-cap-daily-limit-survives-restart","covers":["D-711"]}
 - {"name":"test:window-cap-limits-simultaneous-calls","covers":["D-711"]}
 - {"name":"test:window-cap-rate-limits-per-project","covers":["D-426"]}
+- {"name":"test:window-cap-refuses-bad-usage-file","covers":["D-711"]}
 - {"name":"test:window-cap-refuses-oversize-prompt","covers":["D-426"]}
 - {"name":"test:window-cap-refuses-when-disabled","covers":["D-426"]}
 - {"name":"test:window-cap-route-carries-large-prompt","covers":["D-426"]}

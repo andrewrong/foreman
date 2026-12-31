@@ -239,12 +239,20 @@ func (s leakScan) texts(texts map[string]string) ([]leak, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// gitleaks does not read a file whose first bytes are those of a binary
+	// format, and a text may start with them. One blank line longer than the
+	// furthest such mark (ISO 9660, at 32769) goes ahead of it.
+	head := strings.Repeat(" ", 33<<10) + "\n"
 	for name, text := range texts {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text+"\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(head+text+"\n"), 0o600); err != nil {
 			return nil, err
 		}
 	}
-	return s.run([]string{"dir"}, dir)
+	found, err := s.run([]string{"dir"}, dir)
+	for i := range found {
+		found[i].StartLine-- // the blank line
+	}
+	return found, err
 }
 
 // Text returns what gitleaks' default rules find in text bound for GitHub. A

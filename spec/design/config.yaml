@@ -234,7 +234,7 @@ keys:
   - { key: window.agy_max_prompt_bytes,            file: projects/<p>.toml, type: int,    default: "100000", source: D-426, note: "单次提示词字节上限，范围 1..921600（提示词经 stdin 传给 agy，D-711）" }
   - { key: window.agy_timeout,                     file: projects/<p>.toml, type: duration, default: "300s", source: D-426, note: "单次调用时限，范围 1s..15m，注入时钟计时，到点杀进程" }
   - { key: window.agy_command,                     file: runtime.toml, type: string, default: "agy", source: D-426, note: "foremand 为窗口调用的 agy 可执行文件；foremand 没有 mise PATH，可填绝对路径，只写本机 runtime.toml" }
-  - { key: window.agy_home,                        file: runtime.toml, type: string, default: "unset", source: D-426, note: "agy 进程的 HOME，放 owner 专用的 agy 登录；必需，未设置则 foreman agy 一律拒绝（D-711）；不得等于或包含 owner HOME 或 FOREMAN_HOME；只写本机 runtime.toml" }
+  - { key: window.agy_home,                        file: runtime.toml, type: string, default: "unset", source: D-426, note: "owner 专用的 agy 登录目录；每次调用另建临时 HOME，只以链接共享其中的登录文件；必需，未设置则 foreman agy 一律拒绝（D-711）；必须是独立目录（不含、也不在主目录外的凭据目录之内）；只写本机 runtime.toml" }
   - { key: window.agy_per_hour,                    file: projects/<p>.toml, type: int,    default: "20",   source: D-426, note: "该项目每小时最多实际执行的调用数（滑动 1 小时窗口），范围 1..600" }
   - { key: access.r1_declared,                       file: projects/<p>.toml, type: string_list, default: "unset", source: D-365, note: "R1 声明的外部主机（如 github.com、*.example.test），并入该项目每次启动（会话、L0、体检）的沙箱网络白名单；不写则白名单不变，无通配" }
   - { key: access.r2_approved,                        file: projects/<p>.toml, type: string_list, default: "unset", source: CF-06 }

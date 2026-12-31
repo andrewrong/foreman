@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"sync"
 	"time"
 
@@ -123,6 +124,10 @@ func (b *Broker) call(ctx context.Context, q Request, rec *Record) (string, erro
 		rec.Outcome = OutcomeTooLarge
 		return "", fmt.Errorf("提示词 %d 字节，超过项目 %s 的上限 %d（%s_max_prompt_bytes）", len(q.Input), project, p.MaxInputBytes, q.Capability)
 	}
+	if q.Arg != "" && !argPattern().MatchString(q.Arg) {
+		rec.Outcome = OutcomeBlocked
+		return "", errors.New("模型名只能用字母、数字、点、横线、下划线、空格和括号，以字母或数字开头，最多 64 字节；没有发送")
+	}
 	if err := b.check(project, q); err != nil {
 		rec.Outcome = OutcomeBlocked
 		return "", err
@@ -157,3 +162,7 @@ func (b *Broker) check(project string, q Request) error {
 	}
 	return b.Check(project, q.Capability, text)
 }
+
+// argPattern is what a capability's setting may be: it ends up as an argument of
+// a process, so it is a short plain name and no carrier of text (D-711).
+func argPattern() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._() -]{0,63}$`) }

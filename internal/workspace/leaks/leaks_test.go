@@ -173,3 +173,16 @@ func TestGitleaksTextIgnoresAllowMarks(t *testing.T) {
 		t.Fatalf("got %v, %v: want a finding", got, err)
 	}
 }
+
+// A text that starts like a binary file is read all the same.
+// test:gitleaks-text-scans-binary-looking-text (D-711)
+func TestGitleaksTextScansBinaryLookingText(t *testing.T) {
+	token := "gh" + "p_" + "x7Kq2mVbN9cLpR4tWzYhD1sFgJ8aQeU3oI6k"
+	for name, head := range map[string]string{"pdf": "%PDF-1.7", "exe": "MZ", "zip": "PK\x03\x04", "png": "\x89PNG\r\n\x1a\n",
+		"gzip": "\x1f\x8b\x08", "elf": "\x7fELF", "iso": strings.Repeat(" ", 32769) + "CD001", "tar": strings.Repeat("a ", 128) + " ustar"} {
+		got, err := Scanner{}.Text(context.Background(), head+"\nkey = "+token)
+		if err != nil || len(got) == 0 {
+			t.Errorf("%s: got %v, %v: want a finding", name, got, err)
+		}
+	}
+}

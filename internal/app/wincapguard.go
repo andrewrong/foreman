@@ -22,6 +22,31 @@ import (
 // agyHosts is all the Agy CLI may talk to (D-711): Google's APIs and sign-in.
 func agyHosts() []string { return []string{"*.googleapis.com", "accounts.google.com"} }
 
+// termLists are the owner's word list and every project's (D-711): the caller
+// says which window it is, so no one project's list decides what it may send.
+// Each must pass the gate's test.
+func termLists(home, project string) ([]string, error) {
+	pattern := ProjectTermsPath(home, "*")
+	found, err := filepath.Glob(pattern)
+	if err != nil {
+		return nil, err
+	}
+	names := []string{project}
+	before, after, _ := strings.Cut(pattern, "*")
+	for _, p := range found {
+		names = append(names, strings.TrimSuffix(strings.TrimPrefix(p, before), after))
+	}
+	lists := []string{TermsPath(home)}
+	for _, name := range names {
+		gate := privguard.PushGate{TermsPath: TermsPath(home), ProjectTermsPath: ProjectTermsPath(home, name)}
+		if err := integrate.GateLists(gate, name); err != nil {
+			return nil, err
+		}
+		lists = append(lists, gate.ProjectTermsPath)
+	}
+	return lists, nil
+}
+
 // promptScanLimit bounds the gitleaks run over one prompt.
 const promptScanLimit = time.Minute
 
@@ -31,11 +56,11 @@ const promptScanLimit = time.Minute
 // that did not happen sends nothing; no waiver or allow mark counts. The error
 // names kinds, never a value.
 func checkPrompt(cfg Config, project, text string) error {
-	gate := privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, project)}
-	if err := integrate.GateLists(gate, project); err != nil {
+	lists, err := termLists(cfg.Home, project)
+	if err != nil {
 		return fmt.Errorf("敏感词表不可用，提示词没有发送（owner 动作：修好词表）：%w", err)
 	}
-	terms, err := privguard.LoadTermsAll(gate.TermsPath, gate.ProjectTermsPath)
+	terms, err := privguard.LoadTermsAll(lists...)
 	if err != nil {
 		return errors.New("敏感词表读不出来，提示词没有发送")
 	}
@@ -67,8 +92,8 @@ func checkPrompt(cfg Config, project, text string) error {
 	return fmt.Errorf("提示词里有不能发给外部服务的内容（种类：%s），提示词没有发送；删掉这些内容再问", strings.Join(slices.Compact(kinds), "、"))
 }
 
-// agyBox runs the Agy CLI under srt, where it reaches nothing but its own home
-// and an empty directory (D-711).
+// agyBox runs the Agy CLI under srt, where it reaches nothing but the call's
+// own directory and the login (D-711).
 type agyBox struct{ cfg Config }
 
 // Run implements agy.Box.
@@ -88,12 +113,18 @@ func (b agyBox) Run(ctx context.Context, c agy.Call) error {
 	if err != nil {
 		return fmt.Errorf("no owner home to keep out of the sandbox: %w", err)
 	}
-	p, err := l.Confined(ctx, policy.Confined{Program: program, Home: c.Home, Scratch: c.Scratch, Hosts: agyHosts(),
+	if err := policy.DedicatedHome(c.Login, owner, b.cfg.Home, b.cfg.SecretsDir); err != nil {
+		return err
+	}
+	p, err := l.Confined(ctx, policy.Confined{Program: program, Home: c.Home, Scratch: c.Scratch, Shared: c.Shared, Hosts: agyHosts(),
 		OwnerHome: owner, ForemanHome: b.cfg.Home}, c.Args, launch.IO{Stdin: c.Stdin, Stdout: c.Stdout, Stderr: c.Stderr})
 	if err != nil {
 		return err
 	}
 	exit, err := p.Wait()
+	// What the CLI left running in its group ends with the call; usually there
+	// is nothing to end.
+	_ = p.Kill()
 	if err == nil && exit.Code != 0 {
 		err = fmt.Errorf("exit status %d", exit.Code)
 	}

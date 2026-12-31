@@ -35,8 +35,22 @@ func (b *box) Run(ctx context.Context, c Call) error {
 	return cmd.Run()
 }
 
-func consult(bin string) Consult {
-	return Consult{Command: bin, Home: "/srv/example/agy-home", Box: &box{}}
+// login is a dedicated home holding a made-up login.
+func login(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	p := filepath.Join(home, tokenFile)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte("made-up-login\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func consult(t *testing.T, bin string) Consult {
+	return Consult{Command: bin, Home: login(t), Box: &box{}}
 }
 
 // The prompt reaches agy as one stream-json line on stdin, behind the
@@ -48,7 +62,8 @@ func TestAgyOneshotPromptGoesOnStdinNotArgv(t *testing.T) {
 	bin := fake(t, `{ echo "ARGS:$*"; printf 'STDIN:%s\n' "$(cat)"; echo "LS:$(ls -A | wc -l | tr -d ' ')"; } > "`+rec+`"
 `+answer("the reply"))
 	b := &box{}
-	got, err := Consult{Command: bin, Home: "/srv/example/agy-home", Box: b}.Oneshot(context.Background(), Spec{Model: "agy-x", Prompt: "secret prompt \"text\"\nline two"})
+	home := login(t)
+	got, err := Consult{Command: bin, Home: home, Box: b}.Oneshot(context.Background(), Spec{Model: "agy-x", Prompt: "secret prompt \"text\"\nline two"})
 	if err != nil || got != "the reply" {
 		t.Fatalf("reply %q, %v", got, err)
 	}
@@ -71,10 +86,12 @@ func TestAgyOneshotPromptGoesOnStdinNotArgv(t *testing.T) {
 			t.Errorf("instruction lacks %q", want)
 		}
 	}
-	if !strings.Contains(stdin, "LS:0") {
-		t.Errorf("working directory is not empty: %q", stdin)
+	// This box runs in the scratch directory, which holds the call's HOME alone.
+	if !strings.Contains(stdin, "LS:1") {
+		t.Errorf("scratch holds more than the HOME: %q", stdin)
 	}
-	if b.last.Home != "/srv/example/agy-home" || b.last.Program != bin {
+	if b.last.Login != home || b.last.Home != filepath.Join(b.last.Scratch, "h") || b.last.Program != bin ||
+		len(b.last.Shared) != 1 || b.last.Shared[0] != filepath.Join(home, tokenFile) {
 		t.Errorf("call %+v", b.last)
 	}
 	// The sandbox puts a unix socket under <scratch>/tmp, and macOS takes 103 bytes.
@@ -98,7 +115,7 @@ func TestAgyOneshotRefusesWithoutBoxOrHome(t *testing.T) {
 			t.Errorf("%s: ran", name)
 		}
 	}
-	if _, err := consult(bin).Oneshot(context.Background(), Spec{Prompt: strings.Repeat("a", ArgLimit+1)}); err == nil {
+	if _, err := consult(t, bin).Oneshot(context.Background(), Spec{Prompt: strings.Repeat("a", ArgLimit+1)}); err == nil {
 		t.Error("a prompt over the limit must be an error")
 	}
 	if _, err := os.Stat(rec); err == nil {
@@ -109,15 +126,15 @@ func TestAgyOneshotRefusesWithoutBoxOrHome(t *testing.T) {
 // A failing CLI is an error that carries its stderr, not an empty reply.
 // test:agy-oneshot-failure-is-error (D-426)
 func TestAgyOneshotFailureIsError(t *testing.T) {
-	got, err := consult(fake(t, "echo 'not logged in' >&2\nexit 3\n")).Oneshot(context.Background(), Spec{Prompt: "x"})
+	got, err := consult(t, fake(t, "echo 'not logged in' >&2\nexit 3\n")).Oneshot(context.Background(), Spec{Prompt: "x"})
 	if err == nil || !strings.Contains(err.Error(), "not logged in") {
 		t.Fatalf("got %q, %v: want an error with the CLI's stderr", got, err)
 	}
-	if _, err := consult(filepath.Join(t.TempDir(), "absent")).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
+	if _, err := consult(t, filepath.Join(t.TempDir(), "absent")).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
 		t.Error("a missing CLI must be an error")
 	}
 	for name, body := range map[string]string{"empty-stdout": "exit 0\n", "blank-response": answer("  ")} {
-		if _, err := consult(fake(t, body)).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
+		if _, err := consult(t, fake(t, body)).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
 			t.Errorf("%s: an empty reply must be an error", name)
 		}
 	}
@@ -134,12 +151,32 @@ func TestAgyOneshotBadOutputIsClearError(t *testing.T) {
 		"failed":    {`{"event":"result","result":{"status":"ERROR","response":"half","error":"quota"}}`, `quota`},
 		"plan-file": {`{"event":"result","result":{"status":"SUCCESS","response":"see [implementation_plan.md](file:///agy-home/brain/u1/implementation_plan.md)"}}`, "plan file"},
 	} {
-		got, err := consult(fake(t, "cat <<'EOF'\n"+c.out+"\nEOF\n")).Oneshot(context.Background(), Spec{Prompt: "x"})
+		got, err := consult(t, fake(t, "cat <<'EOF'\n"+c.out+"\nEOF\n")).Oneshot(context.Background(), Spec{Prompt: "x"})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %q, %v: want an error containing %q", name, got, err, c.want)
 		}
 		if got != "" {
 			t.Errorf("%s: reply %q must be empty on error", name, got)
+		}
+	}
+}
+
+// A call that fails or is cancelled leaves no HOME behind, and the start of a
+// daemon removes what an earlier one of the same tag left.
+// test:agy-oneshot-removes-its-home-when-it-fails (D-711)
+func TestAgyOneshotRemovesItsHomeWhenItFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		body string
+	}{"exit": {context.Background(), "echo x > \"$PWD/kept\"; exit 3\n"}, "cancelled": {ctx, "exit 0\n"}} {
+		b := &box{}
+		if _, err := (Consult{Command: fake(t, c.body), Home: login(t), Box: b}).Oneshot(c.ctx, Spec{Prompt: "x"}); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if _, err := os.Stat(b.last.Scratch); b.last.Scratch == "" || err == nil {
+			t.Errorf("%s: %q was not removed", name, b.last.Scratch)
 		}
 	}
 }

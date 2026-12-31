@@ -21,7 +21,10 @@ const agyPerDay = 100
 // the CLI runs in a sandbox of its own (D-711); every call, refused or not, is
 // logged without its text.
 func WindowCap(cfg Config, rt schema.RuntimeWindow, project func(name string) (schema.Project, bool), log *slog.Logger) func(ctx context.Context, window, capability, arg, input string) (string, error) {
-	gem := agy.Consult{Command: rt.AgyCommand, Home: rt.AgyHome, Box: agyBox{cfg}}
+	gem := agy.Consult{Command: rt.AgyCommand, Home: rt.AgyHome, Box: agyBox{cfg}, Tag: agy.Tag(cfg.Home)}
+	if err := agy.Sweep(gem.Tag); err != nil { // calls a killed daemon left
+		log.Warn("agy leftovers not removed", "err", err)
+	}
 	b := &wincap.Broker{
 		Clock:   cfg.Clock,
 		Project: func(id string) (string, error) { return window.ProjectOf(cfg.Home, id) },

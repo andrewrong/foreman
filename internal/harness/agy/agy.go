@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -41,25 +42,29 @@ type Spec struct {
 }
 
 // Consult runs one-shot consults. Command overrides the CLI path (foremand has
-// no mise-activated PATH); Home is the HOME of a consult, where the owner's
-// dedicated agy login lives, and Box runs it: without either no consult runs.
-// Usage keeps foremand's own HOME.
+// no mise-activated PATH); Home is the dedicated directory holding the owner's
+// agy login, and Box runs the CLI: without either no consult runs. Tag marks
+// the scratch directories of one daemon, for Sweep. Usage keeps foremand's own
+// HOME.
 type Consult struct {
-	Command, Home string
-	Box           Box
+	Command, Home, Tag string
+	Box                Box
 }
 
 // Call is one run of the CLI: Scratch is an empty directory of its own, removed
-// afterwards, and Home the only other place it has a use for.
+// afterwards, Home the HOME of this call alone inside it, Login the dedicated
+// home and Shared the files of it this call reaches through links in Home.
 type Call struct {
 	Program        string
 	Args           []string
 	Home, Scratch  string
+	Login          string
+	Shared         []string
 	Stdin          io.Reader
 	Stdout, Stderr io.Writer
 }
 
-// Box runs a Call where it can reach nothing but Home and Scratch (D-711).
+// Box runs a Call where it can reach nothing but Scratch and Shared (D-711).
 type Box interface {
 	Run(ctx context.Context, c Call) error
 }
@@ -81,11 +86,18 @@ func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 	}
 	// Not os.TempDir: the sandbox puts a unix socket under here, and the path of
 	// one is bounded (103 bytes on macOS).
-	dir, err := os.MkdirTemp("/tmp", "fm-agy-")
+	dir, err := os.MkdirTemp(scratchRoot, scratchPrefix+c.Tag+"-")
 	if err != nil {
 		return "", fmt.Errorf("agy: %w", err)
 	}
 	defer os.RemoveAll(dir)
+	home := filepath.Join(dir, "h")
+	token, err := ownHome(c.Home, home)
+	if err != nil {
+		return "", err
+	}
+	// Before the scratch directory goes: what the CLI renewed is kept.
+	defer keepLogin(filepath.Join(home, tokenFile), token)
 	// The prompt goes on stdin, one stream-json message, so that it is in no
 	// process table.
 	msg, err := json.Marshal(userMessage{Event: "user", Message: message{Role: "user", Content: DirectAnswer + s.Prompt}})
@@ -101,7 +113,7 @@ func (c Consult) Oneshot(ctx context.Context, s Spec) (string, error) {
 	}
 	args = append(args, "-p", "")
 	var stdout, stderr bytes.Buffer
-	if err := c.Box.Run(ctx, Call{Program: bin, Args: args, Home: c.Home, Scratch: dir,
+	if err := c.Box.Run(ctx, Call{Program: bin, Args: args, Home: home, Scratch: dir, Login: c.Home, Shared: []string{token},
 		Stdin: bytes.NewReader(append(msg, '\n')), Stdout: &stdout, Stderr: &stderr}); err != nil {
 		if ctx.Err() != nil {
 			return "", fmt.Errorf("agy: %w", ctx.Err())

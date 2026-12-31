@@ -69,3 +69,33 @@ func TestConfinedReadsOnlyHomeAndScratch(t *testing.T) {
 		}
 	}
 }
+
+// The dedicated home is a directory of its own: not the owner's or foreman's
+// home, not above them, not under foreman's home or a place credentials live,
+// also through a link.
+// test:confined-login-home-is-its-own (D-711)
+func TestConfinedLoginHomeIsItsOwn(t *testing.T) {
+	root, _ := filepath.EvalSymlinks(t.TempDir())
+	owner, foreman, secrets := filepath.Join(root, "owner"), filepath.Join(root, "foreman"), filepath.Join(root, "secrets")
+	bad := []string{owner, root, foreman, filepath.Join(foreman, "agy"), secrets, filepath.Join(secrets, "x"),
+		filepath.Join(owner, ".ssh"), filepath.Join(owner, ".config/agy"), filepath.Join(owner, ".claude/x"), filepath.Join(owner, ".gemini"),
+		filepath.Join(owner, ".aws"), filepath.Join(owner, ".gnupg"), filepath.Join(owner, "Library/Keychains")}
+	good := []string{filepath.Join(owner, "agy-home"), filepath.Join(root, "elsewhere/agy-home"), filepath.Join(owner, ".sshx")}
+	for _, d := range append(append([]string{}, bad...), good...) {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(root, "link")
+	os.Symlink(filepath.Join(owner, ".ssh"), link)
+	for _, d := range append(bad, link, "", "x") {
+		if err := DedicatedHome(d, owner, foreman, secrets, ""); err == nil {
+			t.Errorf("%q accepted", d)
+		}
+	}
+	for _, d := range good {
+		if err := DedicatedHome(d, owner, foreman, secrets, ""); err != nil {
+			t.Errorf("%q: %v", d, err)
+		}
+	}
+}

@@ -78,6 +78,9 @@ func (b *Broker) load() error {
 			if err := json.Unmarshal(raw, &calls); err != nil {
 				return err
 			}
+			if calls == nil { // "null" is no record either
+				return errors.New("the call counts file holds no record")
+			}
 		}
 	}
 	b.calls = calls

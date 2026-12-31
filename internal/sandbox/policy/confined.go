@@ -15,6 +15,8 @@ type Confined struct {
 	Home    string // its HOME, a directory dedicated to it
 	Scratch string // an empty directory; Tmp under it is writable
 	Hosts   []string
+	// Shared are single files outside Home it may read and rewrite in place.
+	Shared []string
 	// OwnerHome and ForemanHome may be neither Home nor inside it.
 	OwnerHome, ForemanHome string
 }
@@ -41,6 +43,42 @@ func (c Confined) Tmp() string { return filepath.Join(c.Scratch, "tmp") }
 // SettingsPath lies outside everything the program can write.
 func (c Confined) SettingsPath() string { return filepath.Join(c.Scratch, "srt-settings.json") }
 
+// DedicatedHome refuses a home that is not a directory of its own (D-711): one
+// that holds the owner's home, foreman's or a directory of others, or lies in
+// foreman's, in one of others, or where the owner's credentials live.
+func DedicatedHome(home, owner, foreman string, others ...string) error {
+	if !filepath.IsAbs(home) {
+		return fmt.Errorf("sandbox: the dedicated home %q is not an absolute path", home)
+	}
+	home, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return fmt.Errorf("sandbox: dedicated home: %w", err)
+	}
+	real := func(p string) string {
+		if r, err := filepath.EvalSymlinks(p); err == nil {
+			return r
+		}
+		return p
+	}
+	closed := append([]string{foreman}, others...)
+	if owner != "" {
+		for _, d := range []string{".ssh", ".config", ".claude", ".codex", ".gemini", ".aws", ".gnupg", ".kube", ".docker", "Library"} {
+			closed = append(closed, filepath.Join(owner, d))
+		}
+	}
+	for _, d := range closed {
+		if d != "" && within(home, real(d)) {
+			return errors.New("sandbox: the dedicated home lies in foreman's home or where credentials live; it must be a directory of its own")
+		}
+	}
+	for _, d := range append([]string{owner, foreman}, others...) {
+		if d != "" && within(real(d), home) {
+			return errors.New("sandbox: the dedicated home holds the owner's or foreman's home; it must be a directory of its own")
+		}
+	}
+	return nil
+}
+
 // Resolve replaces the paths by their real ones, which are what the sandbox
 // compares, and checks them.
 func (c Confined) Resolve() (Confined, error) {
@@ -54,6 +92,15 @@ func (c Confined) Resolve() (Confined, error) {
 		}
 		*p = real
 	}
+	shared := make([]string, len(c.Shared))
+	for i, p := range c.Shared {
+		real, err := filepath.EvalSymlinks(p)
+		if err != nil {
+			return c, fmt.Errorf("sandbox: shared file: %w", err)
+		}
+		shared[i] = real
+	}
+	c.Shared = shared
 	for _, p := range []string{c.OwnerHome, c.ForemanHome} {
 		if p == "" {
 			continue
@@ -79,8 +126,8 @@ func (c Confined) SettingsJSON() ([]byte, error) {
 		Network: srtNetwork{AllowedDomains: c.Hosts, DeniedDomains: []string{}, AllowUnixSockets: []string{}, AllowLocalBinding: true},
 		Filesystem: srtFilesystem{
 			DenyRead:   []string{"/"},
-			AllowRead:  append(confinedReads(), c.Program, c.Home, c.Tmp()),
-			AllowWrite: []string{c.Home, c.Tmp(), "/dev/null"},
+			AllowRead:  append(append(confinedReads(), c.Program, c.Home, c.Tmp()), c.Shared...),
+			AllowWrite: append([]string{c.Home, c.Tmp(), "/dev/null"}, c.Shared...),
 			DenyWrite:  []string{},
 		},
 		Weaker: true, // certificate verification

@@ -46,7 +46,7 @@ func TestAgyLiveOneCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := Config{Home: root, SrtPath: os.Getenv("FOREMAN_TEST_SRT"), NodeDir: os.Getenv("FOREMAN_TEST_NODE_DIR")}
-	c := agy.Consult{Command: os.Getenv("FOREMAN_TEST_AGY"), Home: home, Box: allowRead{agyBox{cfg}, outside}}
+	c := agy.Consult{Command: os.Getenv("FOREMAN_TEST_AGY"), Home: home, Tag: "live", Box: allowRead{agyBox{cfg}, outside}}
 	// Cancelling kills the CLI's whole process group.
 	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second) // real-clock: bounds the one external call
 	defer cancel()
