@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"syscall"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/app"
@@ -28,6 +29,7 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
+	"github.com/andrewrong/privguard"
 )
 
 func Main(m *testing.M) {
@@ -38,6 +40,9 @@ func Main(m *testing.M) {
 	// It inherits the scripted child's environment, so this comes first: a hook
 	// that replayed the script would recurse.
 	if len(os.Args) > 1 && os.Args[1] == leaks.HookFlag {
+		// Replace the image: a -race binary sleeps a second in its own exit, and
+		// every commit of a scripted coder runs two hooks.
+		_ = syscall.Exec("/usr/bin/true", []string{"true"}, nil)
 		os.Exit(0)
 	}
 	scripted.MaybeRunChild() // the test binary doubles as the scripted model process
@@ -96,6 +101,13 @@ type Fixture struct {
 	Main *FakeMainWindow
 }
 
+// reportsClean is the secret scanner of the cases that are not about the gate.
+type reportsClean struct{}
+
+func (reportsClean) Scan(context.Context, string, string, string, string) ([]privguard.Finding, error) {
+	return nil, nil
+}
+
 func (f *Fixture) Must(_ string, err error) {
 	f.T.Helper()
 	if err != nil {
@@ -127,6 +139,8 @@ func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Ev
 		L0:     [][]string{{f.GoBin, "test", "-count=1", "-vet=off", "./..."}},
 		Ledger: ledger.New(), OnTransition: on, Constitution: "C-01: only Transition writes state.",
 		MainWindow: f.Main.Window(),
+		// Only the cases that prove the gate start the real gitleaks (nil).
+		Leaks:      reportsClean{},
 		SpawnCheck: func(f func()) { f() }, // inline: a Tick that starts the L0 run also ends it (D-202)
 	}
 }

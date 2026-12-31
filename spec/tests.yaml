@@ -799,6 +799,7 @@ tests:
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
 - {"name":"test:forge-workflows-read","covers":["D-633"]}
 - {"name":"test:forge-workflows-read-unreadable-repo","covers":["D-633"]}
+- {"name":"test:gate-proof-uses-pinned-scanner","covers":["D-704"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:git-checkout-held","covers":["D-629"]}
 - {"name":"test:git-checkout-removes-read-only-tree","covers":["D-601"]}

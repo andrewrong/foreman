@@ -43,6 +43,7 @@ func TestBlueprintPrivacyGateRunsRecorded(t *testing.T) {
 	var lines []string
 	f, a, clk, _ := WorldTuned(t, q, func(c *app.Config) {
 		c.SessionMaxTurns = 50
+		c.Leaks = nil // the real gitleaks
 		c.Logf = func(format string, args ...any) {
 			if s := fmt.Sprintf(format, args...); strings.HasPrefix(s, "privacy gate: ") {
 				mu.Lock()
@@ -95,7 +96,7 @@ func TestBlueprintPrivacyGateRunsRecorded(t *testing.T) {
 // refuses what only gitleaks rejects and sends nothing.
 func TestPushRefusesAGitleaksFinding(t *testing.T) {
 	t.Parallel()
-	f, a, _, _ := WorldTuned(t, NewScriptQueue(t), func(*app.Config) {})
+	f, a, _, _ := WorldTuned(t, NewScriptQueue(t), func(c *app.Config) { c.Leaks = nil })
 	_, secret := testkit.FakeSecret()
 	integ := a.Projects[0].Integ.Path
 	testkit.Git(t, integ, "checkout", "-q", "-b", "foreman/R-x", "refs/remotes/mirror/main")

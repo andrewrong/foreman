@@ -25,7 +25,11 @@ func (a *App) pushGuard(cfg Config) integrate.PushGuard {
 }
 
 func (a *App) gateProof(cfg Config) stagecheck.GateProof {
-	return stagecheck.GateProof{Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: leaks.Scanner{Clean: &sync.Map{}}, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
+	scanner := cfg.Leaks
+	if scanner == nil {
+		scanner = leaks.Scanner{Clean: &sync.Map{}}
+	}
+	return stagecheck.GateProof{Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: scanner, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
 		Record: func(ctx context.Context, run stagecheck.GateRun) {
 			stagecheck.RecordGateRun(ctx, a.Stores.Global, cfg.Logf, run)
 		}}

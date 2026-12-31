@@ -42,6 +42,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -241,6 +242,8 @@ type Config struct {
 	// RequireTerms is require_terms of the project (D-692).
 	RequireTerms    bool
 	SecretScanWaive string // secret_scan_waive (D-704)
+	// Leaks replaces the pinned gitleaks in tests; no configuration sets it.
+	Leaks stagecheck.LeakScanner
 	// Logf, if set, receives failures that do not stop a requirement.
 	Logf func(format string, args ...any)
 	// SpawnCheck, if set, starts the background L0 run (D-202) in place of a goroutine.
