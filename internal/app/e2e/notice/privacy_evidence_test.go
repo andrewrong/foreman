@@ -248,3 +248,28 @@ func TestPrivacyGateTimeoutFailsClosed(t *testing.T) {
 		t.Errorf("record = %q", log.last())
 	}
 }
+
+// test:gate-hidden-secrets-never-pushed (D-708): through the composed gate, a
+// token in a file named like an image and an emptied global list both keep the
+// branch off the remote.
+func TestGateHiddenSecretsNeverPushed(t *testing.T) {
+	t.Parallel()
+	a, cfg, _, log := composeGated(t, nil)
+	_, secret := testkit.FakeSecret()
+	token := "gh" + "p_" + strings.NewReplacer("-", "a", "_", "b").Replace(secret[len(secret)-38:len(secret)-2])
+	onRemote := func(req string) bool {
+		return exec.Command("git", "--git-dir", cfg.Remote, "rev-parse", "--verify", "-q", "refs/heads/foreman/"+req).Run() == nil
+	}
+	err := commitAndPush(t, a, "r1", map[string]string{"logo.png": "\x00\x00" + token + "\x00"})
+	if err == nil || !strings.Contains(err.Error(), "logo.png") || onRemote("r1") {
+		t.Errorf("a token in an image name: err %v, on the remote %v", err, onRemote("r1"))
+	}
+	writeList(t, app.TermsPath(cfg.Home), "# emptied\n")
+	err = commitAndPush(t, a, "r2", map[string]string{"a.txt": "two\n"})
+	if err == nil || !strings.Contains(err.Error(), "config/sensitive-terms.txt") || onRemote("r2") {
+		t.Errorf("an empty global list: err %v, on the remote %v", err, onRemote("r2"))
+	}
+	if l := log.last(); !strings.Contains(l, "result=error") || !strings.Contains(l, "rules=not-run") {
+		t.Errorf("record = %q", l)
+	}
+}

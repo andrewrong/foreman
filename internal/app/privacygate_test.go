@@ -2,9 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/testkit"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
@@ -38,5 +41,81 @@ func TestGateProofUsesPinnedScanner(t *testing.T) {
 	}
 	if got := (&App{}).gateProof(Config{Leaks: reportsClean{}}).Leaks; got != (reportsClean{}) {
 		t.Errorf("an injected scanner is not used: %#v", got)
+	}
+}
+
+// test:gate-pr-text-is-scanned (D-708): what the daemon sends to GitHub as pull
+// request or merge text passes gitleaks too, unless the project waives it.
+func TestGatePrTextIsScanned(t *testing.T) {
+	t.Parallel()
+	cfg := Config{Home: testkit.ShortDir(t, "pt"), Project: "p"}
+	_, secret := testkit.FakeSecret()
+	// Without a usable global list nothing is sent, waived or not, and it is no
+	// finding: nobody is asked to change the text.
+	for _, waive := range []string{"", "scanned elsewhere"} {
+		cfg.SecretScanWaive = waive
+		got, _, err := (&App{}).textChecker(cfg).Check("a plain body")
+		var refused *privguard.Refusal
+		if err == nil || errors.As(err, &refused) || got.String() != "" {
+			t.Errorf("no list, waive %q: sent %q, err %v", waive, got.String(), err)
+		}
+	}
+	testkit.WriteFile(t, TermsPath(cfg.Home), "fixtureownerword\n")
+	for _, c := range []struct {
+		name, waive, text string
+		sent              bool
+	}{{"clean", "", "a plain body", true}, {"secret", "", secret, false}, {"waived", "scanned elsewhere", secret, true}} {
+		cfg.SecretScanWaive = c.waive
+		got, _, err := (&App{}).textChecker(cfg).Check(c.text)
+		if (err == nil) != c.sent || (got.String() != "") != c.sent {
+			t.Errorf("%s: sent %q, err %v", c.name, got.String(), err)
+		}
+	}
+}
+
+// A project whose gitleaks is waived says so in `foreman status` (D-708).
+func TestGateWaiverShowsInStatus(t *testing.T) {
+	t.Parallel()
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), newWorkflowHub(t).srv.URL)
+	cfg.SecretScanWaive = "scanned elsewhere"
+	got := strings.Join(composeApp(t, cfg).GateLines(), "\n")
+	if !strings.Contains(got, "gitleaks 已豁免") || !strings.Contains(got, "scanned elsewhere") {
+		t.Errorf("status line %q", got)
+	}
+}
+
+// test:gate-accepts-only-own-commits (D-708): through the daemon's proof, a
+// commit of another identity or with a control character is a refusal the coder
+// gets back, and a commit GitHub already has is not judged again.
+func TestGateAcceptsOnlyOwnCommits(t *testing.T) {
+	t.Parallel()
+	dir := testkit.ShortDir(t, "oc")
+	testkit.Git(t, dir, "init", "-q", "-b", "main")
+	testkit.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "seed")
+	home := testkit.ShortDir(t, "oh")
+	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n")
+	cfg := Config{Home: home, Project: "p", SessionGit: wsgit.Identity{Name: "coder", Email: "coder@users.noreply.example"}}
+	proof := (&App{}).gateProof(cfg)
+	proof.Record = nil
+	scan := func() error {
+		return proof.Scan(context.Background(), privguard.PushGate{TermsPath: TermsPath(home)}, "r1", "", dir, "HEAD~1", "HEAD")
+	}
+	commit := func(name, message string) {
+		testkit.Git(t, dir, "-c", "user.name="+name, "-c", "user.email="+name+"@users.noreply.example", "commit", "-q", "--allow-empty", "-m", message)
+	}
+	for _, c := range []struct {
+		name, message string
+		ok            bool
+	}{{"coder", "s", true}, {"foreman", "s", true}, {"someone", "s", false}, {"coder", "s\x1ehidden", false}} {
+		commit(c.name, c.message)
+		var refused *privguard.Refusal
+		if err := scan(); (err == nil) != c.ok || (!c.ok && !errors.As(err, &refused)) {
+			t.Errorf("%s %q: %v", c.name, c.message, err)
+		}
+	}
+	commit("someone", "made on GitHub")
+	testkit.Git(t, dir, "update-ref", "refs/foreman/remote/foreman/r1", "HEAD")
+	if err := scan(); err != nil {
+		t.Errorf("a published commit: %v", err)
 	}
 }

@@ -45,7 +45,6 @@ import (
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
-	"github.com/andrewrong/privguard"
 )
 
 // ProjectConfig is one project of a daemon that serves several (D-100 ①).
@@ -96,6 +95,7 @@ type Project struct {
 	checkEnv     stagecheck.Env                                               // the L0 sandbox, for the cache warm-up
 	override     map[string]model.ProfileOverride                             // [profile.<lang>] of the project (D-135)
 	rectifyUntil string                                                       // admission.rectify_until (D-323)
+	leaksWaived  string                                                       // secret_scan_waive, shown in status (D-708)
 	try          func(context.Context, []string) (stagecheck.Health, error)   // `foreman l0 try` (D-324); nil only in tests
 	rehearsalL0  func(context.Context, string) (stagecheck.Health, error)     // the health check's L0 for the onboarding rehearsal (D-464); nil only in tests
 	// health is the D-104 health state; nil only in tests.
@@ -189,7 +189,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if err := a.Ops.EnsureFresh(ctx); err != nil {
 		return fmt.Errorf("compose: GitHub rate limit probe: %w", err)
 	}
-	sh := shared{foreman: wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}, session: cfg.SessionGit}
+	sh := shared{foreman: foremanGit(), session: cfg.SessionGit}
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman, Logf: cfg.Logf}); err != nil {
 		return err
 	}
@@ -338,7 +338,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	merger := stages.ReviewMerger{Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session}
 	rules := a.rulesFor(cfg, p)
 	p.override, p.l0 = cfg.Profile, cfg.L0
-	p.rectifyUntil = cfg.RectifyUntil
+	p.rectifyUntil, p.leaksWaived = cfg.RectifyUntil, cfg.SecretScanWaive
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
 		RunExtra: sh.runExtra, OnLaunch: onLaunch, SecretScanWaived: strings.TrimSpace(cfg.SecretScanWaive) != "", Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
@@ -405,11 +405,12 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Intake:       failure.AuthWatch{SessionStage: stages.NewIntake(roleStage, localEnv), Project: cfg.Project, B: a.breaker},
 		Check:        check,
 		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
-			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},
+			Check: a.textChecker(cfg)},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
+		Held:    func() bool { return a.Onboard.ListsBroken(cfg.Project) },
 		Cleanup: stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions"), CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project), Integ: p.Integ, Mirror: p.Mirror},
 		Merge: stages.Merge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
-			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},
+			Check: a.textChecker(cfg)},
 	}, nil
 }
 

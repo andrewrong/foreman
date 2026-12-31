@@ -85,6 +85,7 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 			}
 		}
 	})
+	testkit.WriteFile(t, filepath.Join(root, "sensitive-terms.txt"), "fixtureownerword\n")
 	w := &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Proof: GateProof{Leaks: noLeaks{}}, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
 		Launcher: launch.Launcher{PassThrough: true},
 		// integrate/ stays denyWrite, as in the deployed policy.

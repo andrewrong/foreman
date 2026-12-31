@@ -11,6 +11,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/spec/model"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
+	"github.com/andrewrong/privguard"
 )
 
 // withBodyCheck wires a test runner to the world's integration directory: the
@@ -139,5 +140,40 @@ func TestPrBodyCheckUnsetUnchanged(t *testing.T) {
 	res, err := Run(context.Background(), w.env, w.bodyReq())
 	if err != nil || res.Event != nil || res.PR != 7 || !w.created() {
 		t.Fatalf("run: %+v err %v", res, err)
+	}
+}
+
+// checkerFunc fails the texts it returns an error for.
+type checkerFunc func(string) error
+
+func (f checkerFunc) Check(text string) (privguard.Checked, int, error) {
+	if err := f(text); err != nil {
+		return privguard.Checked{}, 0, err
+	}
+	return privguard.SecretsChecker{}.Check(text)
+}
+
+// Only a finding in the title or body hands off; a scanner that cannot run is
+// retried. Neither sends anything (D-708).
+func TestPrTextFindingOrTrouble(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	req := w.bodyReq()
+	for name, c := range map[string]struct {
+		err   error
+		holds bool
+	}{"finding": {&privguard.Refusal{}, true}, "trouble": {errors.New("scanner cannot run"), false}} {
+		for _, part := range []string{"body", "title"} {
+			w.env.Check = checkerFunc(func(text string) error {
+				if (text == req.Title) == (part == "title") {
+					return c.err
+				}
+				return nil
+			})
+			_, err := Run(context.Background(), w.env, req)
+			if _, ok := model.ActionReason(err); err == nil || ok != c.holds || w.created() {
+				t.Errorf("%s %s: err %v created %v", name, part, err, w.created())
+			}
+		}
 	}
 }

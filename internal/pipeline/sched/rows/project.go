@@ -54,6 +54,11 @@ type Project struct {
 	// holds all of it; Runs already started are not killed. Onboarding
 	// (OB-4..OB-8, D-127) is what answers; nil means served.
 	Served func() bool
+
+	// Held, if set, is asked before a requirement of this project is stepped;
+	// true leaves it where it is, counting no fault (D-708: the privacy gate's
+	// word lists cannot be used, so checking, CI wait and merging would fail).
+	Held func() bool
 }
 
 // Open reports whether the project may be served now (Project.Served).

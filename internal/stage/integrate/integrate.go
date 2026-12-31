@@ -202,7 +202,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 func openPR(ctx context.Context, env Env, r Request, call ops.Call, branch string, body privguard.Checked, res *Result) error {
 	title, _, err := privguard.CheckText(env.Check, r.Title)
 	if err != nil {
-		return model.NeedsAction("拉取请求的标题没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题", fmt.Errorf("pull request text not sent: %w", err))
+		return textErr("拉取请求的标题没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题", err)
 	}
 	created, err := env.Ops.PRCreate(ctx, call, env.Repo, ops.NewPR{Title: title, Head: branch, Base: env.Integ.Default, Body: body})
 	if err != nil {
@@ -302,13 +302,24 @@ func adoptPublished(ctx context.Context, env Env, reqID, head string) (string, e
 func checkedBody(env Env, text string, mustMatch []string) (privguard.Checked, []string, error) {
 	body, _, err := privguard.CheckText(env.Check, text)
 	if err != nil {
-		return body, nil, model.NeedsAction("拉取请求的标题或正文没有通过隐私检查（owner 词表或隐私规则）；请检查需求目标文字与检查器配置", fmt.Errorf("pull request text not sent: %w", err))
+		return body, nil, textErr("拉取请求的标题或正文没有通过隐私检查（owner 词表或隐私规则）；请检查需求目标文字与检查器配置", err)
 	}
 	probs, err := BodyProblems(body.String(), mustMatch)
 	if err != nil {
 		err = model.NeedsAction("项目配置 pr.body_must_match 里有无法编译的正则；请修正配置", err)
 	}
 	return body, probs, err
+}
+
+// textErr is the error of a text that is not sent: only a finding needs a person;
+// a scanner or a word list that fails is retried like any other fault.
+func textErr(reason string, err error) error {
+	err = fmt.Errorf("pull request text not sent: %w", err)
+	var refused *privguard.Refusal
+	if errors.As(err, &refused) {
+		return model.NeedsAction(reason, err)
+	}
+	return err
 }
 
 // pushRefused is the l1_fail event of a refused push (D-126 1, D-131 2): one

@@ -41,6 +41,14 @@ func (a *App) onboardTarget(cfg Config, name string, repo ops.Repo, m *session.M
 		Project: name, Rehearse: true, Tracking: tracking, RectifyUntil: rectify, GlobalTerms: TermsPath(home), ProjectTerms: ProjectTermsPath(home, name),
 		Langs:      langProbe(cfg, m, p, tracked).Facts,
 		NotifyMain: a.notifyMain(cfg.Clock), SessionEmail: cfg.SessionGit.Email,
+		NotifyOwner: func(ctx context.Context, subject, text string) {
+			if _, err := a.Engine.QueueOwnerNotice(ctx, a.Stores.Work, "gate_lists", subject, text); err != nil && a.log != nil {
+				a.log.Warn("onboarding: owner notice not queued: " + err.Error())
+			}
+		},
+		Lists: func() error {
+			return integrate.GateLists(privguard.PushGate{TermsPath: TermsPath(home), ProjectTermsPath: ProjectTermsPath(home, name)}, name)
+		},
 		Workflows: func(ctx context.Context) (map[string]string, error) {
 			branch, err := m.WorkBranch(ctx, tracked) // OB-7 reads the branch the project works on (D-145)
 			if err != nil {

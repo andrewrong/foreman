@@ -5,6 +5,7 @@ package leaks
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,8 +84,8 @@ type leakScan struct {
 }
 
 // Scan returns what gitleaks finds in what base..head adds: every commit of the
-// range on its own, as CI scans it, and the net change as the one commit that
-// lasts, which also covers what only a merge commit holds. trusted is the
+// range on its own, as CI scans it, the net change as the one commit that
+// lasts, what only a merge commit holds, and the commit messages. trusted is the
 // default branch: its config and ignore file are used, never the scanned
 // commits' own, and lines it already has are not new. "" means base. Every way
 // of not getting a result is an error.
@@ -119,12 +120,17 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		}
 	}
 	s.argv = l.argv(ctx)
+	// Listed before the environment below, which changes how git reads files.
+	commits, err := s.git(s.gitDir, strings.Fields("rev-list "+head+" "+exclude)...)
+	if err != nil {
+		return nil, err
+	}
 	s.env = append(s.env, "GIT_ATTR_SOURCE="+trusted, "GIT_AUTHOR_NAME=gate", "GIT_AUTHOR_EMAIL=gate@invalid",
 		"GIT_COMMITTER_NAME=gate", "GIT_COMMITTER_EMAIL=gate@invalid")
 	if err := s.config(trusted); err != nil {
 		return nil, err
 	}
-	each, err := s.run(head + " " + exclude)
+	each, err := s.log(head + " " + exclude)
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +138,15 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	if err != nil {
 		return nil, err
 	}
-	whole, err := s.run("-1 " + net)
+	whole, err := s.log("-1 " + net)
+	if err != nil {
+		return nil, err
+	}
+	merged, err := s.merges(head + " " + exclude)
+	if err != nil {
+		return nil, err
+	}
+	said, err := s.messages(strings.Fields(commits))
 	if err != nil {
 		return nil, err
 	}
@@ -142,29 +156,117 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: f.File + "@" + commit[:min(8, len(commit))], Line: f.StartLine})
 		seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] = true
 	}
-	for _, f := range each {
-		add(f, f.Commit)
+	for _, f := range append(each, merged...) {
+		if !seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] {
+			add(f, f.Commit)
+		}
 	}
 	for _, f := range whole {
 		if !seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] && !s.known(trusted, head, f) {
 			add(f, head)
 		}
 	}
+	out = append(out, said...)
 	if len(out) == 0 && l.Clean != nil {
 		l.Clean.Store(key, true)
 	}
 	return out, nil
 }
 
-// known reports whether the found line is already in the file on trusted.
-func (s leakScan) known(trusted, head string, f leak) bool {
-	now, err := s.git(s.gitDir, "show", head+":"+f.File)
+// known reports whether the line found in the file at at is already in it at rev.
+func (s leakScan) known(rev, at string, f leak) bool {
+	// exact bytes: a trimmed blank first line would shift every line number
+	now, err := s.output(s.gitDir, "show", at+":"+f.File)
 	lines := strings.Split(now, "\n")
 	if err != nil || f.StartLine < 1 || f.StartLine > len(lines) {
 		return false
 	}
-	before, err := s.git(s.gitDir, "show", trusted+":"+f.File)
+	before, err := s.output(s.gitDir, "show", rev+":"+f.File)
 	return err == nil && slices.Contains(strings.Split(before, "\n"), lines[f.StartLine-1])
+}
+
+// merges returns what only the merge commits selected by revs add. git shows a
+// merge against each of its parents; a line one of them has was judged with
+// that parent's history, or is the default branch's.
+func (s leakScan) merges(revs string) ([]leak, error) {
+	list, err := s.git(s.gitDir, strings.Fields("rev-list --merges --parents "+revs)...)
+	if err != nil || list == "" {
+		return nil, err
+	}
+	parents := map[string][]string{}
+	for _, l := range strings.Split(list, "\n") {
+		ids := strings.Fields(l)
+		parents[ids[0]] = ids[1:]
+	}
+	found, err := s.log("-m --merges " + revs)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(found, func(f leak) bool {
+		return slices.ContainsFunc(parents[f.Commit], func(p string) bool { return s.known(p, f.Commit, f) })
+	}), nil
+}
+
+// messages scans what the commits say: gitleaks reads no message of a history,
+// and a message's lines (the PR-Body trailers) end up on GitHub.
+func (s leakScan) messages(commits []string) ([]privguard.Finding, error) {
+	texts := map[string]string{}
+	for _, id := range commits {
+		raw, err := s.git(s.gitDir, "cat-file", "commit", id)
+		if err != nil {
+			return nil, err
+		}
+		_, texts[id[:8]], _ = strings.Cut(raw, "\n\n")
+	}
+	found, err := s.texts(texts)
+	var out []privguard.Finding
+	for _, f := range found {
+		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: "commit message@" + filepath.Base(f.File), Line: f.StartLine})
+	}
+	return out, err
+}
+
+// texts scans each text as a file of the name it is keyed by.
+func (s leakScan) texts(texts map[string]string) ([]leak, error) {
+	if len(texts) == 0 {
+		return nil, nil
+	}
+	dir := filepath.Join(s.scratch, "texts")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, err
+	}
+	for name, text := range texts {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text+"\n"), 0o600); err != nil {
+			return nil, err
+		}
+	}
+	return s.run([]string{"dir"}, dir)
+}
+
+// Text returns what gitleaks' default rules find in text bound for GitHub. A
+// text scanned in full without a finding is not scanned again: the pipeline asks
+// about one pull request body at every poll.
+func (l Scanner) Text(ctx context.Context, text string) ([]leak, error) {
+	key := fmt.Sprintf("text %s %x", Version, sha256.Sum256([]byte(text)))
+	if l.Clean != nil {
+		if _, ok := l.Clean.Load(key); ok {
+			return nil, nil
+		}
+	}
+	scratch, err := os.MkdirTemp("", "fm-leaks")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(scratch)
+	s := leakScan{ctx: ctx, scratch: scratch, argv: l.argv(ctx), env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
+	if err := os.WriteFile(filepath.Join(scratch, ".gitleaks.toml"), []byte("[extend]\nuseDefault = true\n"), 0o600); err != nil {
+		return nil, err
+	}
+	found, err := s.texts(map[string]string{"text": text})
+	if err == nil && len(found) == 0 && l.Clean != nil {
+		l.Clean.Store(key, true)
+	}
+	return found, err
 }
 
 // config writes the config and ignore file of rev beside the scan.
@@ -188,24 +290,36 @@ func (s leakScan) config(rev string) error {
 }
 
 func (s leakScan) git(dir string, args ...string) (string, error) {
+	out, err := s.output(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// output is git's stdout as it is.
+func (s leakScan) output(dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(s.ctx, "git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = s.env
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("gitleaks gate: git %s: %w", args[0], err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
-// run scans the commits logOpts selects. The source is the git directory, so
+// log scans the commits logOpts selects. The source is the git directory, so
 // that no file of a working tree is read as scan config.
-func (s leakScan) run(logOpts string) ([]leak, error) {
+func (s leakScan) log(logOpts string) ([]leak, error) {
+	return s.run([]string{"git", "--log-opts", logOpts}, s.gitDir)
+}
+
+// run is one gitleaks call: mode is the subcommand and its own flags.
+func (s leakScan) run(mode []string, source string) ([]leak, error) {
 	report := filepath.Join(s.scratch, "report.json")
 	_ = os.Remove(report)
-	args := append(slices.Clone(s.argv[1:]), "git", "--no-banner", "--no-color", "--redact", "--log-level", "error",
+	args := append(slices.Clone(s.argv[1:]), mode...)
+	args = append(args, "--no-banner", "--no-color", "--redact", "--log-level", "error",
 		"--exit-code", fmt.Sprint(gitleaksFound), "--report-format", "json", "--report-path", report,
 		"--config", filepath.Join(s.scratch, ".gitleaks.toml"),
-		"--gitleaks-ignore-path", filepath.Join(s.scratch, ".gitleaksignore"), "--log-opts", logOpts, s.gitDir)
+		"--gitleaks-ignore-path", filepath.Join(s.scratch, ".gitleaksignore"), source)
 	cmd := exec.CommandContext(s.ctx, s.argv[0], args...)
 	cmd.Dir, cmd.Env, cmd.WaitDelay = s.scratch, s.env, 5*time.Second
 	var stderr bytes.Buffer

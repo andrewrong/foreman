@@ -22,6 +22,7 @@ import (
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
+	"github.com/andrewrong/privguard"
 )
 
 // Method is the GitHub merge method. D-042 fixes one PR per requirement but
@@ -323,7 +324,12 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 	pr := r.PR
 	msg, err := ops.Check(env.Check, squashMessage(env, r.ReqID))
 	if err != nil {
-		return nil, model.NeedsAction("合并提交信息没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题与目标文字", fmt.Errorf("merge: squash message not sent: %w", err))
+		err = fmt.Errorf("merge: squash message not sent: %w", err)
+		var refused *privguard.Refusal
+		if errors.As(err, &refused) { // a finding needs a person; a scanner that fails is retried
+			err = model.NeedsAction("合并提交信息没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题与目标文字", err)
+		}
+		return nil, err
 	}
 	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method, msg)
 	if err != nil {

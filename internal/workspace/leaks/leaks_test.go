@@ -151,14 +151,14 @@ func TestLeaksCleanRangeScannedOnce(t *testing.T) {
 		return len(got), len(b)
 	}
 	clean := r.commit(map[string]string{"new.txt": "n\n"})
-	for i, want := range []int{2, 0} {
+	for i, want := range []int{3, 0} {
 		if n, runs := scan(clean); n != 0 || runs != want {
 			t.Errorf("clean, call %d: %d findings, %d gitleaks runs, want %d", i+1, n, runs, want)
 		}
 	}
 	dirty := r.commit(map[string]string{"cfg.txt": genericLine()})
 	for i := range 2 {
-		if n, runs := scan(dirty); n != 1 || runs != 2 {
+		if n, runs := scan(dirty); n != 1 || runs != 3 {
 			t.Errorf("dirty, call %d: %d findings, %d gitleaks runs", i+1, n, runs)
 		}
 	}

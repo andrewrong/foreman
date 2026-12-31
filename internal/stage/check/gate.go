@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/privguard"
 )
 
@@ -42,9 +44,10 @@ type GateProof struct {
 	// hold at least one word.
 	RequireTerms bool
 	Clock        clock.Clock
-	// Pre refuses before the library is called.
-	Pre    func() error
-	Record func(context.Context, GateRun)
+	Record       func(context.Context, GateRun)
+	// Identities are the configured "name <email>" of foreman and its sessions;
+	// a commit GitHub does not have yet must carry one (D-708).
+	Identities []string
 	// Leaks is the second scanner, run unless LeaksWaived gives a reason;
 	// without either, nothing passes.
 	Leaks       LeakScanner
@@ -88,32 +91,44 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 	return err
 }
 
-// both runs privguard and, unless waived, gitleaks; one refusal holds both.
+// both runs the stops no setting turns off (D-708), privguard and, unless
+// waived, gitleaks; one refusal holds them all.
 func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base, head string) error {
-	err := gate.Check(ctx, dir, base, head)
-	var refused *privguard.Refusal
-	if strings.TrimSpace(p.LeaksWaived) != "" || (err != nil && !errors.As(err, &refused)) {
+	stopped, err := integrate.GateStops(ctx, gate, p.Identities, dir, base, head, p.DefaultRef)
+	if err != nil {
 		return err
 	}
-	if p.Leaks == nil {
-		return errors.New("privacy gate: no gitleaks scanner set; nothing passed")
+	// What hides text from a scanner is refused before privguard, which may
+	// fail on it and pass it for the environment's fault.
+	if slices.ContainsFunc(stopped, func(f privguard.Finding) bool { return f.Kind == "control-character" }) {
+		return &privguard.Refusal{Findings: stopped}
 	}
-	found, lerr := p.Leaks.Scan(ctx, dir, base, head, p.DefaultRef)
-	if lerr != nil || len(found) == 0 {
-		return errors.Join(lerr, err)
+	err = gate.Check(ctx, dir, base, head)
+	refused := &privguard.Refusal{}
+	if err != nil && !errors.As(err, &refused) {
+		return err
 	}
-	if refused == nil {
-		refused = &privguard.Refusal{}
-	}
-	refused.Findings = append(refused.Findings, found...)
-	return refused
-}
-
-func (p GateProof) allowed(gate privguard.PushGate) error {
-	if p.Pre != nil {
-		if err := p.Pre(); err != nil {
+	refused.Findings = append(refused.Findings, stopped...)
+	if strings.TrimSpace(p.LeaksWaived) == "" {
+		if p.Leaks == nil {
+			return errors.New("privacy gate: no gitleaks scanner set; nothing passed")
+		}
+		found, err := p.Leaks.Scan(ctx, dir, base, head, p.DefaultRef)
+		if err != nil {
 			return err
 		}
+		refused.Findings = append(refused.Findings, found...)
+	}
+	if len(refused.Findings) > 0 {
+		return refused
+	}
+	return nil
+}
+
+// allowed refuses before anything is scanned: the environment is not fit.
+func (p GateProof) allowed(gate privguard.PushGate) error {
+	if err := integrate.GateLists(gate, p.Project); err != nil {
+		return err
 	}
 	if p.RequireTerms && privguard.StateOfTerms(gate.ProjectTermsPath) != privguard.TermsFilled {
 		return fmt.Errorf("privacy gate: project %s sets require_terms, but config/projects/%s.terms.txt is missing, unreadable or has no word", p.Project, p.Project)

@@ -9,6 +9,7 @@ import (
 
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
 	"github.com/andrewrong/foreman/internal/testkit"
+	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 )
 
 const prListRequest = "GET /repos/acme/widgets/pulls"
@@ -114,7 +115,11 @@ func TestCiWatchPollsAtBoundedInterval(t *testing.T) {
 		return out
 	}
 	tree := line("rev-parse", head+"^{tree}")
-	next := line("commit-tree", tree, "-p", head, "-m", "new head")
+	// The gate passes only commits by foreman or a session (D-708).
+	next, err := s.F.Git.WithIdentity(wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}).Line(ctx, s.App.Integ.Path, "commit-tree", tree, "-p", head, "-m", "new head")
+	if err != nil {
+		t.Fatal(err)
+	}
 	s.F.Must(s.F.Git.Run(ctx, s.App.Integ.Path, "update-ref", "refs/heads/foreman/"+ReqID, next, head))
 	s.Tick() // the push is not throttled
 	if got := s.F.RemoteSHA(branch); got != next {
