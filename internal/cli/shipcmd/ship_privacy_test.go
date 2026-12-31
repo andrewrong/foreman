@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/cli/shipcmd"
 	"github.com/andrewrong/foreman/internal/clock"
@@ -16,8 +17,7 @@ import (
 )
 
 // Made-up values, assembled here so that no scanner reads them in this file.
-func fakeToken() string { return "ghp_" + "r7Kq2mXv9TzB4nLc8WjD1sFh6PgY3aUe5Ro0" }
-func fakeKey() string   { return "Zq8vR2mK7pXw4nTb9cLd" + "3sHf6jYg1aUe5oQi" }
+func fakeKey() string { return "Zq8vR2mK7pXw4nTb9cLd" + "3sHf6jYg1aUe5oQi" }
 
 const (
 	globalWord  = "zebrafish-codename"
@@ -59,12 +59,61 @@ func (e *shipEnv) commit(rel, body, msg string) {
 	e.git(e.repo, "commit", "-q", "-m", msg)
 }
 
-func (e *shipEnv) shipStub(g *privacyGates, args ...string) (int, string) {
+// wired is the run the command builds from this home and repository, on a fake
+// clock and without the machine-load wait.
+func (e *shipEnv) wired(g ship.Gates, out *bytes.Buffer) *ship.Ship {
+	e.t.Helper()
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	e.now = clk.Now
+	s, err := shipcmd.BuildShip(clk, func(gate.Config) ship.Gates { return g }, e.home, e.repo, out)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	s.Pressure = nil
+	return s
+}
+
+// shipStub ships branch with g as the other gates.
+func (e *shipEnv) shipStub(g *privacyGates, branch string, check bool) (int, string) {
+	e.t.Helper()
 	var o bytes.Buffer
-	g.e, g.calls = e, nil
-	code := shipcmd.RunGates(clock.Real(), func(gate.Config) ship.Gates { return g },
-		append([]string{"--dir", e.repo, "--no-deploy"}, args...), &o, &o)
-	return code, o.String()
+	g.e = e
+	s := e.wired(g, &o)
+	s.Branches, s.NoDeploy, s.Check = []string{branch}, true, check
+	return s.Run(context.Background()), o.String()
+}
+
+// scan asks the gate itself, without a ship, about what branch adds to dev/v1.
+func (e *shipEnv) scan(branch string) error {
+	e.t.Helper()
+	var o bytes.Buffer
+	return e.wired(&stubGates{}, &o).Privacy(context.Background(), e.repo, e.git(e.repo, "rev-parse", "dev/v1"), e.git(e.repo, "rev-parse", branch))
+}
+
+// reports asserts that the report has every want and none of the values.
+func (e *shipEnv) reports(out string, want ...string) {
+	e.t.Helper()
+	for _, w := range want {
+		if !strings.Contains(out, w) {
+			e.t.Errorf("missing %q in:\n%s", w, out)
+		}
+	}
+	for _, v := range []string{testkit.FakeToken(), fakeKey(), globalWord, projectWord} {
+		if strings.Contains(out, v) {
+			e.t.Errorf("the report holds a value:\n%s", out)
+		}
+	}
+}
+
+// refuses asserts that the gate turns branch down with a report holding want.
+func (e *shipEnv) refuses(branch string, want ...string) {
+	e.t.Helper()
+	err := e.scan(branch)
+	if err == nil {
+		e.t.Errorf("%s passed the gate", branch)
+		return
+	}
+	e.reports(err.Error(), want...)
 }
 
 // side commits on task/<name> and on a new branch "side" off dev/v1, leaving
@@ -92,37 +141,26 @@ func swap(t *testing.T, path, body string) {
 }
 
 // held asserts that the ship stopped at the gate: the bare remote received
-// nothing, the report has every want and none of the values.
+// nothing and the report is as reports wants it.
 func (e *shipEnv) held(before string, code int, out string, want ...string) {
 	e.t.Helper()
 	if after := e.git(e.remote, "for-each-ref"); after != before {
 		e.t.Errorf("the remote changed:\n%s\n->\n%s\n%s", before, after, out)
 	}
-	if code == ship.ExitOK {
-		e.t.Errorf("exit 0:\n%s", out)
+	if code != ship.ExitGate {
+		e.t.Errorf("exit %d:\n%s", code, out)
 	}
-	for _, w := range want {
-		if !strings.Contains(out, w) {
-			e.t.Errorf("missing %q in:\n%s", w, out)
-		}
-	}
-	for _, v := range []string{fakeToken(), fakeKey(), globalWord, projectWord} {
-		if strings.Contains(out, v) {
-			e.t.Errorf("the report holds a value:\n%s", out)
-		}
-	}
+	e.reports(out, want...)
 }
 
-// findings ships one branch per kind of thing the gate refuses.
-func (e *shipEnv) findings(t *testing.T, before string) {
-	short := func(ref string) string { return e.git(e.repo, "rev-parse", ref)[:8] }
-	e.t = t
+// findings asks the gate about one branch per kind of thing it refuses.
+func (e *shipEnv) findings(t *testing.T) {
 	cases := []struct {
 		name string
 		fill func()
 		want []string // {tip} is the branch's commit
 	}{
-		{"token", func() { e.commit("a/t.go", "package a\n\nconst T = \""+fakeToken()+"\"\n", "add") },
+		{"token", func() { e.commit("a/t.go", "package a\n\nconst T = \""+testkit.FakeToken()+"\"\n", "add") },
 			[]string{"a/t.go@{tip}:3", "github-pat"}},
 		{"generic-key", func() { e.commit("conf.txt", "api_key = \""+fakeKey()+"\"\n", "add") },
 			[]string{"conf.txt@{tip}:1", "generic-api-key"}},
@@ -130,9 +168,9 @@ func (e *shipEnv) findings(t *testing.T, before string) {
 			[]string{"notes.txt@{tip}:1", "owner-literal"}},
 		{"project-word", func() { e.commit("notes.txt", "about "+projectWord+"\n", "add") },
 			[]string{"notes.txt@{tip}:1", "owner-literal"}},
-		{"message", func() { e.commit("m.txt", "clean\n", "use "+fakeToken()) },
+		{"message", func() { e.commit("m.txt", "clean\n", "use "+testkit.FakeToken()) },
 			[]string{"{tip}", "github-pat"}},
-		{"asset", func() { e.commit("logo.png", "\x89PNG\x00\x00"+fakeToken()+"\x00", "add") },
+		{"asset", func() { e.commit("logo.png", "\x89PNG\x00\x00"+testkit.FakeToken()+"\x00", "add") },
 			[]string{"logo.png@{tip}", "github"}},
 		{"control-char", func() { e.commit("c.txt", "clean\n", "a\x1bmessage") },
 			[]string{"commit:{tip}", "control-character"}},
@@ -142,7 +180,9 @@ func (e *shipEnv) findings(t *testing.T, before string) {
 			e.git(e.repo, "-c", "user.name=someone", "commit", "-q", "-m", "add")
 		}, []string{"commit:{tip}", "commit-identity"}},
 		// A newly added allow mark hides nothing: nobody is asked in a ship.
-		{"marked-token", func() { e.commit("m.go", "package a\n\nconst T = \""+fakeToken()+"\" // gitleaks:allow\n", "add") },
+		{"marked-token", func() {
+			e.commit("m.go", "package a\n\nconst T = \""+testkit.FakeToken()+"\" // gitleaks:allow\n", "add")
+		},
 			[]string{"m.go@{tip}:3", "github", runTime}},
 		{"marked-key", func() { e.commit("conf.txt", "api_key = \""+fakeKey()+"\" # gitleaks:allow\n", "add") },
 			[]string{"conf.txt@{tip}:1", "generic-api-key", runTime}},
@@ -152,29 +192,27 @@ func (e *shipEnv) findings(t *testing.T, before string) {
 			[]string{"{tip}", "generic-api-key", runTime}},
 		{"marked-merge-message", func() {
 			e.side("marked-merge-message")
-			e.git(e.repo, "merge", "-q", "--no-ff", "-m", "use "+fakeToken()+" privguard:allow why", "side")
+			e.git(e.repo, "merge", "-q", "--no-ff", "-m", "use "+testkit.FakeToken()+" privguard:allow why", "side")
 			e.git(e.repo, "branch", "-q", "-D", "side")
 		}, []string{"{tip}", "github", runTime}},
 		{"merge-only", func() {
 			e.side("merge-only")
 			e.git(e.repo, "merge", "-q", "--no-ff", "--no-commit", "side")
-			e.commit("evil.txt", fakeToken()+"\n", "merge side")
+			e.commit("evil.txt", testkit.FakeToken()+"\n", "merge side")
 			e.git(e.repo, "branch", "-q", "-D", "side")
 		}, []string{"evil.txt@{tip}", "github"}},
 	}
 	for _, c := range cases {
-		e.t = t
-		b := e.branch(c.name, c.fill)
-		tip := short(b)
-		code, out := e.shipStub(&privacyGates{}, "--skip", "deadcode", "--skip", "advisor", "--skip", "size", "--no-red-check", b, b)
-		var want []string
-		for _, w := range c.want {
-			want = append(want, strings.ReplaceAll(w, "{tip}", tip))
-		}
-		e.held(before, code, out, want...)
-		if code != ship.ExitGate {
-			t.Errorf("%s: exit %d", c.name, code)
-		}
+		t.Run(c.name, func(t *testing.T) {
+			e.t = t
+			b := e.branch(c.name, c.fill)
+			tip := e.git(e.repo, "rev-parse", b)[:8]
+			var want []string
+			for _, w := range c.want {
+				want = append(want, strings.ReplaceAll(w, "{tip}", tip))
+			}
+			e.refuses(b, want...)
+		})
 	}
 }
 
@@ -184,15 +222,16 @@ func TestShipOwnGate(t *testing.T) {
 	e := newShipEnv(t)
 	before := e.git(e.remote, "for-each-ref")
 
-	t.Run("findings", func(t *testing.T) { e.findings(t, before) })
+	t.Run("findings", e.findings)
 
-	clean := e.branch("clean", func() { e.commit("ok.txt", "clean\n", "ok") })
 	e.t = t
+	clean := e.branch("clean", func() { e.commit("ok.txt", "clean\n", "ok") })
 
+	// A few whole ships show the wiring: what a bare remote receives.
 	t.Run("early", func(t *testing.T) {
 		e.t = t
 		g := &privacyGates{}
-		code, out := e.shipStub(g, "task/token")
+		code, out := e.shipStub(g, "task/token", false)
 		e.held(before, code, out, "github-pat")
 		if got := strings.Join(g.calls, "|"); strings.Contains(got, "fast") || strings.Contains(got, "slow") {
 			t.Errorf("gates ran before the finding was reported: %q", got)
@@ -202,14 +241,14 @@ func TestShipOwnGate(t *testing.T) {
 	t.Run("commit ship creates", func(t *testing.T) {
 		e.t = t
 		b := e.branch("regen", func() {
-			e.commit("tools/testtrace.rb", "File.write('spec/tests.yaml', '"+fakeToken()+"')\nputs 'specs=0 uncovered=0'\n", "tool")
+			e.commit("tools/testtrace.rb", "File.write('spec/tests.yaml', '"+testkit.FakeToken()+"')\nputs 'specs=0 uncovered=0'\n", "tool")
 		})
 		e.write(e.repo, "spec/tests.yaml", "tests: []\n")
 		e.git(e.repo, "add", "-A")
 		e.git(e.repo, "commit", "-q", "-m", "index")
 		e.git(e.repo, "push", "-q", "origin", "dev/v1")
 		base := e.git(e.remote, "for-each-ref")
-		code, out := e.shipStub(&privacyGates{}, b)
+		code, out := e.shipStub(&privacyGates{}, b, false)
 		e.held(base, code, out, "spec/tests.yaml@", "github")
 		e.git(e.repo, "reset", "-q", "--hard", "HEAD^")
 		e.git(e.repo, "push", "-q", "-f", "origin", "dev/v1")
@@ -217,14 +256,14 @@ func TestShipOwnGate(t *testing.T) {
 
 	t.Run("commit added after the gate", func(t *testing.T) {
 		e.t = t
-		code, out := e.shipStub(&privacyGates{fastWrites: map[string]string{"late.txt": fakeToken() + "\n"}}, clean)
+		code, out := e.shipStub(&privacyGates{fastWrites: map[string]string{"late.txt": testkit.FakeToken() + "\n"}}, clean, false)
 		e.held(before, code, out, "late.txt@", "github")
 	})
 
 	t.Run("check reports it", func(t *testing.T) {
 		e.t = t
 		g := &privacyGates{}
-		code, out := e.shipStub(g, "--check", "task/token")
+		code, out := e.shipStub(g, "task/token", true)
 		e.held(before, code, out, "gate privacy: FAIL", "a/t.go@", "gate fast: PASS")
 	})
 
@@ -240,8 +279,7 @@ func TestShipOwnGate(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				e.t = t
 				swap(t, c.path, c.body)
-				code, out := e.shipStub(&privacyGates{}, clean)
-				e.held(before, code, out, c.want)
+				e.refuses(clean, c.want)
 			})
 		}
 	})
@@ -260,8 +298,7 @@ func TestShipOwnGate(t *testing.T) {
 			t.Fatal(err)
 		}
 		swap(t, pf, string(keep)+"secret_scan_waive = \"off\"\n")
-		code, out := e.shipStub(&privacyGates{}, clean)
-		e.held(before, code, out, "gate could not run")
+		e.refuses(clean, "gate could not run")
 	})
 
 	t.Run("clean", func(t *testing.T) {
@@ -272,7 +309,7 @@ func TestShipOwnGate(t *testing.T) {
 		t.Setenv("GIT_CONFIG_GLOBAL", global)
 		e.git(e.repo, "config", "--unset", "user.name")
 		e.git(e.repo, "config", "--unset", "user.email")
-		code, out := e.shipStub(&privacyGates{}, clean)
+		code, out := e.shipStub(&privacyGates{}, clean, false)
 		if code != ship.ExitOK {
 			t.Fatalf("exit %d:\n%s", code, out)
 		}

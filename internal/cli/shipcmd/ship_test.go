@@ -27,8 +27,10 @@ type shipEnv struct {
 	t          *testing.T
 	home, repo string
 	remote     string
-	deployReqs int  // inbox entries seen when the service was probed
-	webLags    bool // foreman-web never switches to the pushed release (D-498)
+	deployReqs int // inbox entries seen when the service was probed
+	// now dates the CI runs the fake GitHub reports.
+	now     func() time.Time
+	webLags bool // foreman-web never switches to the pushed release (D-498)
 }
 
 // switchTo makes the release of the pushed commit current for a service, the
@@ -82,15 +84,15 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	e.git(e.repo, "commit", "-q", "-m", "feature")
 	e.git(e.repo, "checkout", "-q", "dev/v1")
 
-	shipClk := clock.Real()
+	e.now = clock.Real().Now
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/actions/runs") {
 			http.NotFound(w, r)
 			return
 		}
 		fmt.Fprintf(w, `{"total_count":1,"workflow_runs":[{"id":7,"name":"test","event":"push","status":"completed","conclusion":"success","run_number":1,"run_attempt":1,"created_at":%q,"run_started_at":%q,"updated_at":%q}]}`,
-			shipClk.Now().UTC().Format(time.RFC3339), shipClk.Now().UTC().Format(time.RFC3339),
-			shipClk.Now().UTC().Add(95*time.Second).Format(time.RFC3339))
+			e.now().UTC().Format(time.RFC3339), e.now().UTC().Format(time.RFC3339),
+			e.now().UTC().Add(95*time.Second).Format(time.RFC3339))
 	}))
 	t.Cleanup(gh.Close)
 	health := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
