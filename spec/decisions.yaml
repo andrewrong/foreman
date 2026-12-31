@@ -1832,3 +1832,9 @@ decisions:
     enforced_by: "test:tmp-pressure-sizes-nothing-off-ram-disk；test:tmp-pressure-logs-largest-entries"
     status: active
     # end D-702
+  - id: D-703
+    date: 2026-12-31
+    statement: "（任务 716；owner 2026-12-31 批准两项。事因：internal/app 的测试要跑约 65 秒，并行化补丁会超过该包 D-552 批准的 7000 行测试上限。）D-703：① 不抬上限，按职责拆包：owner 的 Telegram 通道接线连同测试移到 internal/app/notifywire（测试共用夹具在其子包 chattest），再让 internal/app 与 notifywire 的测试并行。行为不变，测试名不变。② CI 测试任务的 go test -timeout 由 15m 改为 8m（.github，owner 批准）。"
+    enforced_by: "check:module-deps；test:size-limits"
+    status: active
+    # end D-703

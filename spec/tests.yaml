@@ -8,7 +8,7 @@ tests:
 - {"name":"check:deps-registry","covers":["C-14","D-076","D-077","D-079","D-654","D-677","D-685"]}
 - {"name":"check:forbidden-paths","covers":["D-063","D-436"]}
 - {"name":"check:golangci-lint","covers":["C-05","D-078","modules:modules"]}
-- {"name":"check:module-deps","covers":["modules:MD-16","modules:modules"]}
+- {"name":"check:module-deps","covers":["D-703","modules:MD-16","modules:modules"]}
 - {"name":"check:no-gh-exec","covers":["D-031","forge:FG-1"]}
 - {"name":"check:no-hard-tmp-mkdir","covers":["D-529"]}
 - {"name":"check:no-real-wait","covers":["D-268","modules:modules"]}
@@ -1882,6 +1882,7 @@ tests:
 - {"name":"test:silent-limit-follows-pending-bash-timeout","covers":["D-141"]}
 - {"name":"test:silent-session-is-ended","covers":["D-141"]}
 - {"name":"test:single-step-for-every-size","covers":["D-220"]}
+- {"name":"test:size-limits","covers":["D-703"]}
 - {"name":"test:size-limits-allows-partial-override","covers":["D-297"]}
 - {"name":"test:size-limits-honour-overrides","covers":["D-181","D-236","D-551"]}
 - {"name":"test:size-limits-rejects-invalid-overrides","covers":["D-181","D-297"]}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/andrewrong/foreman/internal/app/stages"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/role/intake"
 	"github.com/andrewrong/foreman/internal/spec/validate"
 	"io"
 	"os"
@@ -525,4 +526,14 @@ func (a *App) recordWaivers(cfg Config, finish func(context.Context, ctxmd.Env, 
 func pollConfig(p *schema.Pipeline) sched.PollConfig {
 	i, s, a := p.Polls()
 	return sched.PollConfig{Interval: i, SlowInterval: s, SlowAfter: a}
+}
+
+// intakeModel is sched.Deps.IntakeModel: the configured model of the role,
+// Opus once the draft is size l (PI-3).
+func intakeModel(cfg Config) func(model.Size) string {
+	configured := cfg.Models["intake"]
+	if configured == "" {
+		configured = "sonnet" // skills.yaml: the default of the role
+	}
+	return func(size model.Size) string { return intake.ModelFor(configured, size) }
 }

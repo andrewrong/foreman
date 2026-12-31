@@ -206,7 +206,7 @@ func RunDaemon(ctx context.Context, home string, tick, lockWait time.Duration, s
 	rl, err = revision.NewReloader(ctx, revision.New(app.Stores.Global, home, cfg.Clock), eff, func(text string) {
 		log.Info(text)
 		if notify != nil {
-			_ = notify.sendText(ctx, text)
+			_ = notify.SendText(ctx, text)
 		}
 	})
 	if err != nil {

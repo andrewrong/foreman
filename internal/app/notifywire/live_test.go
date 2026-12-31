@@ -1,4 +1,4 @@
-package app
+package notifywire
 
 import (
 	"context"
@@ -38,21 +38,21 @@ func TestTelegramLive(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read token file: %v", err)
 	}
-	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
 	// A distinct requirement id per run, so a tap on a message left over from an
 	// earlier run (same fresh-database ask id) cannot answer this run's ask.
 	reqID := fmt.Sprintf("R%d", 1000+rand.IntN(9000))
-	askID := openAsk(t, a, reqID, &state.AskContent{
+	askID := openAsk(t, db, reqID, &state.AskContent{
 		What: "Live test: tap any button", Changes: "nothing, this is a test", Checked: "TestTelegramLive",
 		Options:     []state.AskOption{{ID: "resume", Label: "Yes, resume"}, {ID: "drop", Label: "No, terminate"}},
 		Recommended: "resume"})
-	st := ask.Store{DB: a.Stores.Work, Clock: clk}
+	st := ask.Store{DB: db, Clock: clk}
 
 	var mu sync.Mutex
 	var logged []string
 	offsetFile := filepath.Join(t.TempDir(), "offset")
 	n, err := telegram.New(telegram.Config{Token: strings.TrimSpace(string(raw)), ChatID: chat, OffsetFile: offsetFile,
-		Answerer: ask.Answerer{Store: st, Deliver: a.ownerAnswer}, Check: ownerTextChecker(t.TempDir()),
+		Answerer: ask.Answerer{Store: st, Deliver: bpOf(db, clk).OwnerAnswer}, Check: TextChecker(),
 		Logf: func(f string, args ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, args...)); mu.Unlock() }})
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestTelegramLive(t *testing.T) {
 	done := make(chan struct{})
 	go func() { n.Run(ctx); close(done) }()
 
-	pump := &ask.Pump{Store: st, Out: n, Check: ownerTextChecker(t.TempDir()), Clock: clk}
+	pump := &ask.Pump{Store: st, Out: n, Check: TextChecker(), Clock: clk}
 	if sent, err := pump.Tick(ctx); sent != 1 || err != nil {
 		t.Fatalf("send: %d, %v", sent, err)
 	}

@@ -1,4 +1,4 @@
-package app
+package notifywire
 
 import (
 	"context"
@@ -8,24 +8,12 @@ import (
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/lifecycle"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
-	"github.com/andrewrong/foreman/internal/role/intake"
-	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/privguard"
 )
 
 // The intake conversation (D-098), wired: the owner's Telegram messages reach
 // the scheduler through intakeBridge, an intake Run's reply goes back through
 // intakeReplier, and the session itself is stages.IntakeStage.
-
-// intakeModel is sched.Deps.IntakeModel: the configured model of the role,
-// Opus once the draft is size l (PI-3).
-func intakeModel(cfg Config) func(model.Size) string {
-	configured := cfg.Models["intake"]
-	if configured == "" {
-		configured = "sonnet" // skills.yaml: the default of the role
-	}
-	return func(size model.Size) string { return intake.ModelFor(configured, size) }
-}
 
 // intakeBridge is ask.Intake over the scheduler. A condition the owner caused
 // is answered in text; anything else is an error for the log.

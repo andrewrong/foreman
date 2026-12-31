@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/resource/history"
 	"github.com/andrewrong/foreman/internal/resource/meter"
 )
@@ -22,12 +23,12 @@ func (a *App) watchResources(ctx context.Context) {
 // attachAlerts sends the resource alerts through the owner notification path
 // and holds the non-urgent ones back during its quiet window. A nil run (notify
 // off) leaves the alerts in `foreman status` only.
-func (a *App) attachAlerts(n *notifyRun) {
+func (a *App) attachAlerts(n *notifywire.Channel) {
 	if n == nil || a.Watch == nil {
 		return
 	}
-	a.Watch.Send = n.sendText
-	a.Watch.Quiet = n.pump.Quiet.Active
+	a.Watch.Send = n.SendText
+	a.Watch.Quiet = n.Quiet
 }
 
 // ResourceStatus is server.Source.Resources: the levels, last-hour GitHub

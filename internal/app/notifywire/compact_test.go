@@ -1,4 +1,4 @@
-package app
+package notifywire
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire/chattest"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/state"
@@ -32,21 +33,21 @@ func structuredAsk(situation string) *state.AskContent {
 // marked, within 1200 characters including the buttons; facts and inferred
 // are not sent; a long situation is cut with a pointer to foreman status.
 func TestTelegramAskCompact(t *testing.T) {
-	send := func(content *state.AskContent) (text string, row ask.Row, buttons []any, api *fakeAPI) {
-		a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
-		api = newFakeAPI(t)
-		id := openAsk(t, a, "R1", content)
-		st := ask.Store{DB: a.Stores.Work, Clock: clk}
-		n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: api.srv.URL,
-			OffsetFile: t.TempDir() + "/offset", Answerer: ask.Answerer{Store: st, Deliver: a.ownerAnswer}, Check: ownerTextChecker(t.TempDir())})
+	send := func(content *state.AskContent) (text string, row ask.Row, buttons []any, api *chattest.Bot) {
+		db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+		api = chattest.NewBot(t)
+		id := openAsk(t, db, "R1", content)
+		st := ask.Store{DB: db, Clock: clk}
+		n, err := telegram.New(telegram.Config{Token: chattest.Token, ChatID: chattest.Chat, ServerURL: api.URL(),
+			OffsetFile: t.TempDir() + "/offset", Answerer: ask.Answerer{Store: st, Deliver: bpOf(db, clk).OwnerAnswer}, Check: TextChecker()})
 		if err != nil {
 			t.Fatal(err)
 		}
-		p := &ask.Pump{Store: st, Out: n, Check: ownerTextChecker(t.TempDir()), Clock: clk}
+		p := &ask.Pump{Store: st, Out: n, Check: TextChecker(), Clock: clk}
 		if sent, err := p.Tick(context.Background()); sent != 1 || err != nil {
 			t.Fatalf("tick: %d %v", sent, err)
 		}
-		m := api.sent[0]
+		m := api.Sent()[0]
 		text, _ = m["text"].(string)
 		buttons = m["reply_markup"].(map[string]any)["inline_keyboard"].([]any)[0].([]any)
 		row, err = st.Get(context.Background(), id)
@@ -102,10 +103,10 @@ func TestTelegramAskCompact(t *testing.T) {
 // Rows made before D-134 have no category and no content: they are sent and
 // shown as before.
 func TestAskWithoutCategoryShowsAsBefore(t *testing.T) {
-	a, clk := notifyApp(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
-	id := openAsk(t, a, "R1", structuredAsk("a situation"))
-	mustExec(t, a.Stores.Work, `UPDATE asks SET category = NULL, content = NULL WHERE id = ?`, id)
-	row, err := ask.Store{DB: a.Stores.Work, Clock: clk}.Get(context.Background(), id)
+	db, clk := newStores(t, time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC))
+	id := openAsk(t, db, "R1", structuredAsk("a situation"))
+	chattest.Exec(t, db, `UPDATE asks SET category = NULL, content = NULL WHERE id = ?`, id)
+	row, err := ask.Store{DB: db, Clock: clk}.Get(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,8 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/notifywire"
+	"github.com/andrewrong/foreman/internal/app/notifywire/chattest"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -16,19 +18,19 @@ import (
 
 // noteRig serves the note commands of a real App over a real socket, with the
 // owner's Telegram notifier pointed at a fake Bot API.
-func noteRig(t *testing.T, withNotify bool) (a *App, api *fakeAPI, socket string) {
+func noteRig(t *testing.T, withNotify bool) (a *App, api *chattest.Bot, socket string) {
 	t.Helper()
 	a, clk := notifyApp(t, time.Date(2026, 12, 11, 9, 30, 0, 0, time.UTC))
-	api = newFakeAPI(t)
-	var run *notifyRun
+	api = chattest.NewBot(t)
+	var run *notifywire.Channel
 	if withNotify {
-		check := ownerTextChecker("")
-		n, err := telegram.New(telegram.Config{Token: testToken, ChatID: ownerChat, ServerURL: api.srv.URL,
+		check := notifywire.TextChecker()
+		n, err := telegram.New(telegram.Config{Token: chattest.Token, ChatID: chattest.Chat, ServerURL: api.URL(),
 			Answerer: ask.Answerer{Store: ask.Store{DB: a.Stores.Work, Clock: clk}, Deliver: a.ownerAnswer}, Check: check})
 		if err != nil {
 			t.Fatal(err)
 		}
-		run = &notifyRun{tg: n, check: check}
+		run = notifywire.New(n, check)
 	}
 	home := shortDir(t)
 	testkit.Mkdir(t, filepath.Join(home, "db"))
@@ -62,10 +64,8 @@ func TestMainNoteAddNotifiesOwner(t *testing.T) {
 		t.Errorf("row: %q %q %q %q", from, stored, status, ts)
 	}
 
-	await(t, api, "the notice", func(f *fakeAPI) bool { return len(f.sent) == 1 })
-	api.mu.Lock()
-	got, _ := api.sent[0]["text"].(string)
-	api.mu.Unlock()
+	api.Await(t, "the notice", func() bool { return len(api.Sent()) == 1 })
+	got, _ := api.Sent()[0]["text"].(string)
 	if got != "主窗口留言 #1（来自 optdesk）："+text {
 		t.Errorf("owner notice: %q", got)
 	}

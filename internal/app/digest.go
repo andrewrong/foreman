@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/report/digest"
 	"github.com/andrewrong/foreman/internal/report/livetrack"
@@ -57,7 +58,7 @@ func RedactNotice(n int) string {
 
 // SetupDigest builds the daily digest sender (D-124 ③). It is nil when
 // notification is off: there is nowhere to send it.
-func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
+func (a *App) SetupDigest(cfg Config, n *notifywire.Channel) (*digest.Digester, error) {
 	if n == nil {
 		return nil, nil
 	}
@@ -69,7 +70,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 		}
 	}
 	d := &digest.Digester{Work: a.Stores.Work, Global: a.Stores.Global, Clock: cfg.Clock, Loc: loc,
-		Tracking: map[string]bool{}, Send: n.sendText, Quiet: n.pump.Quiet.Active, Logf: cfg.Logf,
+		Tracking: map[string]bool{}, Send: n.SendText, Quiet: n.Quiet, Logf: cfg.Logf,
 		Redact: RedactSecrets}
 	d.Projects = append(d.Projects, cfg.ProjectNames()...)
 	for _, t := range a.Tracked {
@@ -82,7 +83,7 @@ func (a *App) SetupDigest(cfg Config, n *notifyRun) (*digest.Digester, error) {
 	d.Waste = turns.DigestFunc(a.Stores.Work, filepath.Join(cfg.Home, "runs-ok")) // D-166
 	if l := a.live; l != nil {                                                    // D-331: the digest names live and unlived, the runner sends the alarms
 		d.Live = l.Tracker
-		l.Runner = &livetrack.Runner{Tracker: l.Tracker, Send: n.sendText, Alarm: l.Alarm, StuckAfter: l.Stuck, IdleAfter: l.Idle, OpenDaily: true, Stuck: d.Stuck}
+		l.Runner = &livetrack.Runner{Tracker: l.Tracker, Send: n.SendText, Alarm: l.Alarm, StuckAfter: l.Stuck, IdleAfter: l.Idle, OpenDaily: true, Stuck: d.Stuck}
 	}
 	return d, nil
 }

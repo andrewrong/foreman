@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/privguard"
 )
 
@@ -23,7 +24,7 @@ func TestAppOwnSecretsReachPrivacyChecks(t *testing.T) {
 		t.Errorf("empty config yields %d own secrets", len(got))
 	}
 
-	checked, n, err := privguard.CheckText(ownerTextChecker(t.TempDir(), own...), "ok line\nleak "+gh+"\nmodel "+model+"\n")
+	checked, n, err := privguard.CheckText(notifywire.TextChecker(own...), "ok line\nleak "+gh+"\nmodel "+model+"\n")
 	if err != nil {
 		t.Fatal(err)
 	}
