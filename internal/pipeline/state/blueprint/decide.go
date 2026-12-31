@@ -284,6 +284,10 @@ func validate(row *Row, m Machine, ev Event) error {
 		if ev.Head == "" {
 			return bad("%s without a head", ev.Name)
 		}
+	case "B121":
+		if !m.Revisable() {
+			return bad("%s: the hand-off takes no resubmitted parts", ev.Name)
+		}
 	case "B99":
 		if strings.TrimSpace(ev.Reason) == "" {
 			return bad("owner_drop needs a reason")
@@ -348,16 +352,23 @@ func applyEffect(n *Machine, old Machine, ev Event, e string) error {
 		}
 	case e == "advance_part": // D-593: the next part starts on the same branch with a budget of its own
 		n.PartIdx++
-		n.RepairRounds, n.Signatures, n.Counters, n.Pending, n.PostHandoff, n.RepairKind = 0, nil, map[string]int{}, nil, false, ""
-		n.InfraKey, n.InfraSame, n.ResumedFault = "", 0, ""
+		n.startOver()
 		n.CostBase = old.CostTotal()
 		b := BudgetOf(ev.EstLines)
 		n.CostCap, n.BaseCap, n.CostRaises, n.OpusCap = n.CostBase+b.CostUSD, b.CostUSD, 0, false
 		n.TurnCeiling = max(old.TurnCeiling, old.Turns+b.Turns)
+	case e == "start_over": // D-713: the corrected part gets fresh repair rounds
+		n.startOver()
 	case e == "drop_requirement":
 		n.DropReason = strings.TrimSpace(ev.Reason)
 	}
 	return nil
+}
+
+// startOver forgets what the machine counted against the part's earlier work.
+func (m *Machine) startOver() {
+	m.RepairRounds, m.Signatures, m.Counters, m.Pending, m.PostHandoff, m.RepairKind = 0, nil, map[string]int{}, nil, false, ""
+	m.InfraKey, m.InfraSame, m.ResumedFault = "", 0, ""
 }
 
 func applySet(n *Machine, ev Event, kv string) error {
@@ -500,7 +511,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 		n.NextSession = ""
 		if old.State != HandedOff {
 			n.HandoffHead = ev.Head
-			n.HandoffFrom = old.State
+			n.HandoffFrom, n.HandoffEvent = old.State, ev.Name
 			n.HandoffConflict = ev.Conflict
 		}
 		n.Pending = nil

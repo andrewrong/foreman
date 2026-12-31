@@ -121,6 +121,9 @@ func scenario(state, event string, g map[string]string) (Machine, Event) {
 	if strings.HasPrefix(state, "hold_") {
 		m.Hold, m.OpenAsk = strings.TrimPrefix(state, "hold_"), true
 	}
+	if event == "owner_revise" { // B121 takes only a bundle hand-off the window may resubmit (D-713)
+		m.PartsTotal, m.HandoffClass = 2, ClassRequirement
+	}
 	ev := Event{Name: event, SessionID: "s2", Reason: "why", Head: "h2", Signature: "sig", Turns: 10, Branch: "br"}
 	if v, ok := g["source"]; ok { // first: the counter guard of ci_fail depends on it (D-449)
 		applyGuard(&m, &ev, "source", v)

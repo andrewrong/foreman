@@ -4,9 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -139,5 +141,119 @@ func TestInboxResubmitRefused(t *testing.T) {
 				t.Errorf("stored bundle changed: %s", raw)
 			}
 		})
+	}
+}
+
+func (e *inboxEnv) exec(q string, args ...any) {
+	e.t.Helper()
+	if err := e.s.d.DB.Write(context.Background(), func(tx *sql.Tx) error { _, err := tx.Exec(q, args...); return err }); err != nil {
+		e.t.Fatalf("%s: %v", q, err)
+	}
+}
+
+// reviewRanOut submits a three-part bundle, puts part 2 under review with both
+// repair rounds used, and lets ev hand it off through the real machine.
+func reviewRanOut(t *testing.T, e *inboxEnv, reqID, bp string, ev blueprint.Event) {
+	t.Helper()
+	putInbox(t, e.home, "bundle.json", retitled(reqID, "part one", "part two", "part three"))
+	if _, err := e.s.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.exec(`UPDATE requirements SET bp = ?, guidance = 'old hint', guidance_at = '2026-01-01T00:00:00Z' WHERE id = ?`, bp, reqID)
+	if _, err := e.s.Blueprint().Apply(context.Background(), reqID, ev); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const reviewingAtCap = `{"state":"reviewing","plan":"done","parts_total":3,"part_idx":1,"repair_rounds":2,"signatures":["a","b"],"session_ids":["s1","s2"],"turn_ceiling":100,"cost_cap":5,"branch":"foreman/R-p-1"}`
+
+func thirdRejection() blueprint.Event {
+	return blueprint.Event{Name: "review_changes", Signature: "c", Findings: []blueprint.Finding{{Severity: "blocking", Path: "a.go", Line: 1, Problem: "old acceptance not met", CloseWhen: "it is"}}}
+}
+
+// A bundle handed off because the part's review used up its repair rounds is
+// resubmitted like one handed back on the requirement: the corrected part
+// starts over with fresh rounds, nothing said about the old text survives, and
+// the open question to the owner is closed for good (D-713).
+func TestInboxResubmitAfterReviewRoundsRanOut(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	reviewRanOut(t, e, "R-p-1", reviewingAtCap, thirdRejection())
+	var askID string
+	e.row(`SELECT id FROM asks WHERE req_id = 'R-p-1' AND status = 'open'`, &askID)
+	putInbox(t, e.home, "again.json", retitled("R-p-1", "part two, revised", "part three"))
+	if _, err := e.s.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	var title, state, next string
+	var rounds, idx int
+	var sigs, guidance sql.NullString
+	e.row(`SELECT json_extract(spec, '$.title'), json_extract(bp, '$.state'), json_extract(bp, '$.next_session'),
+		json_extract(bp, '$.repair_rounds'), json_extract(bp, '$.part_idx'), json_extract(bp, '$.signatures'), guidance
+		FROM requirements WHERE id = 'R-p-1'`, &title, &state, &next, &rounds, &idx, &sigs, &guidance)
+	if title != "part two, revised" || state != "queued" || next != "part" || rounds != 0 || idx != 1 || sigs.Valid {
+		t.Errorf("after resubmit: title %q state %s next %s rounds %d part %d signatures %v", title, state, next, rounds, idx, sigs)
+	}
+	if guidance.Valid {
+		t.Errorf("guidance for the old text survives: %q", guidance.String)
+	}
+	if n := e.count(`SELECT COUNT(*) FROM findings WHERE req_id = 'R-p-1' AND status = 'open'`); n != 0 {
+		t.Errorf("%d findings against the old text are still open", n)
+	}
+	if err := e.s.Blueprint().OwnerAnswer(context.Background(), "R-p-1", askID, "drop"); err == nil {
+		t.Error("a late answer to the closed ask was accepted")
+	}
+	e.row(`SELECT json_extract(bp, '$.state') FROM requirements WHERE id = 'R-p-1'`, &state)
+	if state != "queued" {
+		t.Errorf("a late answer moved the requirement to %s", state)
+	}
+}
+
+// Every other hand-off keeps refusing the id, and the rejection says in which
+// state the requirement is and what the window can do instead (D-713).
+func TestInboxResubmitRefusedHandoffs(t *testing.T) {
+	t.Parallel()
+	handed := func(class, from string, rounds int, ev string) string {
+		return fmt.Sprintf(`UPDATE requirements SET bp = '{"state":"handed_off","handoff_class":%q,"handoff_from":%q,"repair_rounds":%d,"handoff_event":%q,"parts_total":3,"part_idx":1}'`, class, from, rounds, ev)
+	}
+	cases := []struct{ name, setup, want string }{
+		{"foreman fault", handed("foreman", "reviewing", 2, "infra"), "handoff_class foreman"},
+		{"ci", handed("owner", "ci_wait", 2, "ci_fail"), "from ci_wait"},
+		{"coding", handed("owner", "coding", 2, "silent"), "from coding"},
+		{"repeated finding", handed("owner", "reviewing", 1, "review_changes"), "from reviewing"},
+		{"merge back conflict", handed("owner", "reviewing", 2, "merge_back_conflict"), "from reviewing"},
+		{"still coding", `UPDATE requirements SET bp = '{"state":"coding","parts_total":3,"part_idx":1}'`, "state coding"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			e := newInboxEnv(t)
+			handBack(t, e, "R-p-1")
+			e.exec(c.setup)
+			putInbox(t, e.home, "again.json", retitled("R-p-1", "x"))
+			if _, err := e.s.Inbox(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			got := e.rejectedReason("again.json")
+			for _, want := range []string{"already used", c.want, "new req_id"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("rejection = %q, want it to say %q", got, want)
+				}
+			}
+		})
+	}
+}
+
+// A handed-off bundle that can take the remaining parts says so when a plain
+// draft reuses its id.
+func TestInboxResubmitRefusedPlainDraftSaysHow(t *testing.T) {
+	t.Parallel()
+	e := newInboxEnv(t)
+	handBack(t, e, "R-p-1")
+	putInbox(t, e.home, "again.json", inboxDraft("R-p-1", "m"))
+	if _, err := e.s.Inbox(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.rejectedReason("again.json"); !strings.Contains(got, "parts") || !strings.Contains(got, "handed_off") {
+		t.Errorf("rejection = %q, want it to ask for a bundle of the remaining parts", got)
 	}
 }

@@ -32,7 +32,8 @@ func swapPartSpec(ctx context.Context, tx *sql.Tx, reqID string, idx int) error 
 }
 
 // writePartSpec stores parts[idx] as the top-level spec, with all the parts
-// hung under it.
+// hung under it. Retry guidance was given for the text it replaces, so it goes
+// with it (D-713); handoffs.reason keeps the record.
 func writePartSpec(ctx context.Context, tx *sql.Tx, reqID string, parts []model.Spec, idx int) error {
 	top := parts[idx]
 	top.Parts = parts
@@ -40,36 +41,41 @@ func writePartSpec(ctx context.Context, tx *sql.Tx, reqID string, parts []model.
 	if err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ? WHERE id = ?`, string(out), reqID)
+	if _, err = tx.ExecContext(ctx, `UPDATE requirements SET spec = ?, guidance = NULL, guidance_at = NULL WHERE id = ?`, string(out), reqID); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE asks SET guidance = NULL WHERE req_id = ?`, reqID)
 	return err
 }
 
 // RevisablePart is the index of the part a bundle was handed back on, and
-// whether reqID is a bundle that can take a resubmit now: handed off to the
-// requirement window (handoff_class requirement, D-454, D-593 5).
-func (b *Blueprint) RevisablePart(ctx context.Context, reqID string) (int, bool) {
+// whether reqID is a bundle that can take a resubmit now (Machine.Revisable).
+// When it cannot, or the draft is no bundle, why says what the requirement is
+// doing and what the window can do.
+func (b *Blueprint) RevisablePart(ctx context.Context, reqID string) (idx int, ok bool, why string) {
 	if b == nil {
-		return 0, false
+		return 0, false, ""
 	}
 	var m blueprint.Machine
 	err := b.DB.Read(ctx, func(tx *sql.Tx) (e error) { m, e = fx.Load(ctx, tx, reqID); return e })
-	if err != nil || !revisable(m) {
-		return 0, false
+	if err != nil {
+		return 0, false, ""
 	}
-	return m.PartIdx, true
-}
-
-// revisable is whether a machine is a bundle handed back to the requirement
-// window.
-func revisable(m blueprint.Machine) bool {
-	return m.PartsTotal > 0 && m.State == "handed_off" && m.HandoffClass == "requirement"
+	at := "state " + m.State
+	if m.State == blueprint.HandedOff {
+		at += fmt.Sprintf(", handoff_class %s from %s", m.HandoffClass, m.HandoffFrom)
+	}
+	if m.Revisable() {
+		return m.PartIdx, true, fmt.Sprintf("%s: it takes a bundle draft (parts) holding only the parts from part %d on", at, m.PartIdx+1)
+	}
+	return 0, false, at + ": only a bundle handed off on its requirement or because its review repair rounds ran out takes its remaining parts again; otherwise leave this requirement to its hand-off or cancel and submit under a new req_id"
 }
 
 // ReviseBundle is the window's resubmit of a handed-back bundle (D-593 5): the
 // parts from the one that was blocked onward are replaced by parts, the
 // finished ones stay, the spec top level becomes the part being built again,
-// and the requirement goes on from its branch as `foreman continue` with an
-// unchanged branch would send it. All in one transaction.
+// and the requirement goes on from its branch in a new session with fresh
+// repair rounds (D-713). All in one transaction.
 func (b *Blueprint) ReviseBundle(ctx context.Context, reqID string, parts []model.Spec) error {
 	var m blueprint.Machine
 	var raw string
@@ -82,7 +88,7 @@ func (b *Blueprint) ReviseBundle(ctx context.Context, reqID string, parts []mode
 	if err != nil {
 		return err
 	}
-	if !revisable(m) || len(parts) == 0 {
+	if !m.Revisable() || len(parts) == 0 {
 		return fmt.Errorf("revise bundle %s: %w", reqID, ErrNotHandedOff)
 	}
 	var sp model.Spec
@@ -93,7 +99,7 @@ func (b *Blueprint) ReviseBundle(ctx context.Context, reqID string, parts []mode
 		return fmt.Errorf("revise bundle %s: part %d of %d", reqID, m.PartIdx, len(sp.Parts))
 	}
 	all := append(append([]model.Spec{}, sp.Parts[:m.PartIdx]...), parts...)
-	_, err = b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_continue", Head: m.HandoffHead}, func(tx *sql.Tx) error {
+	_, err = b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_revise"}, func(tx *sql.Tx) error {
 		if err := fx.SetPartsTotal(ctx, tx, reqID, len(all)); err != nil {
 			return err
 		}

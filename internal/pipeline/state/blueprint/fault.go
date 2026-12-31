@@ -52,6 +52,19 @@ func handoffClass(ev Event) string {
 	return ClassOwner
 }
 
+// Revisable is whether m is a bundle that takes its remaining parts again under
+// the same req_id (D-593 5, D-713): handed back on the requirement, or handed
+// off because the part's review used up its repair rounds. A hand-off stored
+// before HandoffEvent was recorded counts as the review's.
+func (m Machine) Revisable() bool {
+	if m.PartsTotal == 0 || m.State != HandedOff {
+		return false
+	}
+	review := m.HandoffClass == ClassOwner && m.HandoffFrom == Reviewing && m.RepairRounds >= RepairCap &&
+		(m.HandoffEvent == "" || m.HandoffEvent == "review_changes")
+	return m.HandoffClass == ClassRequirement || review
+}
+
 var runSpecific = regexp.MustCompile(`\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}\b|\b[0-9a-fA-F]{7,40}\b|[0-9]+`)
 
 // errorKey identifies an error text without what differs from run to run

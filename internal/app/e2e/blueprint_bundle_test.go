@@ -119,7 +119,8 @@ func specConflict(note string) scripted.Script {
 	return sc
 }
 
-// bundleDraftJSON is an inbox bundle of one part that adds one function, resubmitted for R-p-1.
+// bundleDraftJSON is an inbox bundle of one part that adds one function,
+// resubmitted for R-p-1; its acceptance is a command only the revised text has.
 const hbID = "R-p-1"
 
 func bundleDraftJSON(t *testing.T, title, file string) []byte {
@@ -127,7 +128,7 @@ func bundleDraftJSON(t *testing.T, title, file string) []byte {
 	parts := []any{
 		map[string]any{"size": "s", "kind": "behavior", "layers": []string{"compute"}, "est_lines": 50,
 			"spec": map[string]any{"title": title, "goal": title + " works", "current": []any{}, "change": []any{file},
-				"outcome": []any{map[string]any{"id": "A1", "ears": "当调用 Diff(3, 1) 时，系统应当返回 2", "verify": "test", "verify_detail": "go test ./... runs TestDiff", "sandbox_ok": true}}},
+				"outcome": []any{map[string]any{"id": "A1", "ears": revisedEARS, "verify": "command", "verify_detail": "test -f revised.txt", "sandbox_ok": true}}},
 			"single_step": map[string]any{"goal": title, "acceptance": []any{"A1"}, "touches": []any{file}}},
 	}
 	raw, err := json.Marshal(map[string]any{"schema_version": 1, "req_id": hbID, "ready": true, "parts": parts})
@@ -137,52 +138,98 @@ func bundleDraftJSON(t *testing.T, title, file string) []byte {
 	return raw
 }
 
-// TestBundleHandedBackPartIsRevisedAndResumes drives D-593 5 through the real
-// wiring: part two's coder reports a spec conflict, the bundle is handed to the
-// requirement window on the same branch; the window resubmits the remaining
-// parts under the same req_id through the inbox; the next coder is briefed with
-// the revised part, the branch keeps part one's commit, and one pull request
-// merges after the last part.
+const revisedEARS = "当调用 Diff(5, 2) 时，系统应当返回 3"
+
+// checkRevisedSessions reads the context of every session started after the
+// resubmit: coder, reviewer and check work from the corrected acceptance only.
+func checkRevisedSessions(t *testing.T, before, all map[string]string) {
+	t.Helper()
+	var coder, reviewer, failure bool
+	for run, c := range all {
+		if _, old := before[run]; old {
+			continue
+		}
+		for _, stale := range []string{"stale finding against the old acceptance", "Diff(3,1)", "retry hint"} {
+			if strings.Contains(c, stale) {
+				t.Errorf("a session after the resubmit still sees %q:\n%s", stale, c)
+			}
+		}
+		if strings.Contains(c, revisedEARS) {
+			isReviewer := strings.Contains(c, "(reviewer)")
+			reviewer, coder = reviewer || isReviewer, coder || !isReviewer
+		}
+		failure = failure || strings.Contains(c, "test -f revised.txt")
+	}
+	if !coder || !reviewer || !failure {
+		t.Errorf("after the resubmit: coder briefed %v, reviewer briefed %v, check ran the new command %v", coder, reviewer, failure)
+	}
+}
+
+// TestBundleHandedBackPartIsRevisedAndResumes drives D-593 5 and D-713 through
+// the real wiring: part two's review uses up its repair rounds, the bundle is
+// handed off, the window resubmits the remaining parts under the same req_id
+// through the inbox; coder, reviewer and check work from the corrected
+// acceptance with fresh repair rounds, part one's commit stays, the owner's
+// question is closed and one pull request merges after the last part.
 func TestBundleHandedBackPartIsRevisedAndResumes(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	q.Push(api.RoleCoder, specConflict("part two contradicts the rules"))
-	q.Push(api.RoleCoder, CoderCommits("implement revised Diff", map[string]string{"diff.go": diffGo, "diff_test.go": diffTst}))
+	q.Push(api.RoleCoder, CoderCommits("implement Diff", map[string]string{"diff.go": diffGo, "diff_test.go": diffTst}))
+	q.Push(api.RoleReviewer, ReviewerSays("changes", "diff.go", 3, "stale finding against the old acceptance"))
+	q.Push(api.RoleCoder, CoderCommits("implement revised Diff", map[string]string{"note.txt": "n\n"}))
+	q.Push(api.RoleCoder, CoderCommits("add the revised marker", map[string]string{"revised.txt": "r\n"}))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "diff.go", 3))
 	f, a, clk, cfg := WorldWith(t, q, 0)
 	insertBundleAs(t, a, hbID)
-	contexts := map[string]string{}
-	DriveBlueprintReq(t, a, clk, hbID, 300, "handed_off", CollectContexts(f, contexts))
-	var class string
-	Query(t, a, `SELECT COALESCE(json_extract(bp, '$.handoff_class'), '') FROM requirements WHERE id = 'R-p-1'`, &class)
-	if class != "requirement" {
-		t.Fatalf("a part blocked by the requirement is handed to the window, got class %q", class)
+	SqlExec(t, a, `UPDATE requirements SET guidance = 'retry hint of part one', guidance_at = '2000-01-01T00:00:00Z' WHERE id = 'R-p-1'`)
+	before := map[string]string{}
+	capped := false
+	DriveBlueprintReq(t, a, clk, hbID, 300, "handed_off", CollectContexts(f, before), func() {
+		var idx int
+		Query(t, a, `SELECT COALESCE(json_extract(bp, '$.part_idx'), 0) FROM requirements WHERE id = 'R-p-1'`, &idx)
+		if idx == 1 && !capped { // part two's repair rounds are used up before its review
+			capped = true
+			SqlExec(t, a, `UPDATE requirements SET bp = json_set(bp, '$.repair_rounds', 2), guidance = 'retry hint of part two', guidance_at = '2000-01-02T00:00:00Z' WHERE id = 'R-p-1'`)
+		}
+	})
+	for _, c := range before {
+		if strings.Contains(c, "Diff subtracts two ints") && strings.Contains(c, "retry hint of part one") {
+			t.Errorf("part one's guidance reached part two:\n%s", c)
+		}
 	}
+	var class, askID string
+	Query(t, a, `SELECT json_extract(bp, '$.handoff_class') || '/' || json_extract(bp, '$.handoff_from') FROM requirements WHERE id = 'R-p-1'`, &class)
+	if class != "owner/reviewing" {
+		t.Fatalf("handed off as %q, want owner/reviewing", class)
+	}
+	Query(t, a, `SELECT id FROM asks WHERE req_id = 'R-p-1' AND status = 'open'`, &askID)
 
 	if _, err := draft.DeliverWithFiles(cfg.Home, hbID, bundleDraftJSON(t, "revised Diff", "diff.go"), nil); err != nil {
 		t.Fatal(err)
 	}
-	DriveBlueprintReq(t, a, clk, hbID, 300, "done", CollectContexts(f, contexts))
+	all := map[string]string{}
+	DriveBlueprintReq(t, a, clk, hbID, 300, "done", CollectContexts(f, all))
 
-	var total, idx int
+	checkRevisedSessions(t, before, all)
+	var total, idx, rounds int
 	var title string
-	Query(t, a, `SELECT json_extract(bp, '$.parts_total'), json_extract(bp, '$.part_idx'), json_extract(spec, '$.title') FROM requirements WHERE id = 'R-p-1'`, &total, &idx, &title)
-	if total != 2 || idx != 1 || title != "revised Diff" {
-		t.Errorf("parts_total %d part_idx %d title %q, want 2, 1 and the revised part", total, idx, title)
+	Query(t, a, `SELECT json_extract(bp, '$.parts_total'), json_extract(bp, '$.part_idx'), json_extract(bp, '$.repair_rounds'), json_extract(spec, '$.title') FROM requirements WHERE id = 'R-p-1'`, &total, &idx, &rounds, &title)
+	if total != 2 || idx != 1 || rounds != 1 || title != "revised Diff" {
+		t.Errorf("parts_total %d part_idx %d repair_rounds %d title %q, want 2, 1, 1 and the revised part", total, idx, rounds, title)
 	}
-	if n, _ := f.Git.Line(context.Background(), f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+hbID); strings.TrimSpace(n) != "2" {
-		t.Errorf("branch has %s commits beyond main, want 2: part one kept, the revised part on top", n)
+	if err := a.Sched.Drafts().Blueprint().OwnerAnswer(context.Background(), hbID, askID, "drop"); err == nil {
+		t.Error("a late answer to the closed ask was accepted")
 	}
-	var sawRevised bool
-	for _, c := range contexts {
-		if strings.Contains(c, "revised Diff works") {
-			sawRevised = true
-		}
+	// One squashed commit per approved part: part two's rejected and repair
+	// commits fold into the revised part's one.
+	count, err := f.Git.Line(context.Background(), f.Remote, "rev-list", "--count", "refs/heads/main..refs/heads/foreman/"+hbID)
+	if err != nil || strings.TrimSpace(count) != "2" {
+		t.Errorf("branch has %q commits beyond main (%v), want 2: part one kept, the revised part on top", count, err)
 	}
-	if !sawRevised {
-		t.Errorf("no session was briefed with the revised part")
+	if _, err := f.Git.Run(context.Background(), f.Remote, "cat-file", "-e", "refs/heads/foreman/"+hbID+":sum.go"); err != nil {
+		t.Errorf("part one's work is gone from the branch: %v", err)
 	}
 	var prs int
 	Query(t, a, `SELECT count(*) FROM pull_requests WHERE req_id = 'R-p-1' AND state = 'merged'`, &prs)

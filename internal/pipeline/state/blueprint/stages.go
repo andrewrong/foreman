@@ -152,6 +152,7 @@ func exceptionRows() []Row {
 		// D-368: a hand-off foreman itself caused is tried once more by every new release.
 		r("B111", hs, "new_release", G{"fault": "resumable", "from": "coding"}, Queued, "set:next_session=continue", "reset:infra", "reset:silent", "set:resumed=release", "release_hold"),
 		r("B112", hs, "new_release", G{"fault": "resumable", "from": "other"}, Checking, "start_check", "reset:infra", "reset:silent", "set:resumed=release", "release_hold"),
+		r("B121", hs, "owner_revise", nil, Queued, "start_over", "close_findings", "set:next_session=part", "release_hold"),
 		r("B99", allLive, "owner_drop", nil, Dropped, "kill_run", "drop_requirement", "release_session_repo"),
 	}
 }
