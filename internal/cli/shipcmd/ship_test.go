@@ -126,6 +126,9 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 		"projects/foreman.terms.txt": projectWord + "\n",
 	})
 	t.Setenv("FOREMAN_HOME", e.home)
+	// The ship under test must not queue in this machine's CPU budget: a wait
+	// there moves a fake clock past ci_timeout.
+	t.Setenv("FOREMAN_CPU_OFF", "1")
 	return e
 }
 
