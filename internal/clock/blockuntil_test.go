@@ -23,7 +23,7 @@ func TestClockFakeBlockUntil(t *testing.T) {
 	}
 	f.After(time.Hour)
 	<-done
-	f.Advance(time.Minute) // one timer fired and is gone
+	f.Advance(time.Minute) // sync-advance: one timer is pending and due; it fires and is gone
 	f.BlockUntil(1)
 	f.BlockUntil(0)
 }

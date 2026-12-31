@@ -78,11 +78,13 @@ func startWatch(t *testing.T) (*watchRig, int, <-chan struct{}, <-chan struct{})
 	return r, runaway, runawayGone, agentGone
 }
 
+// tick takes n samples and returns once the last one has been judged: the watch
+// sets its next timer only after that.
 func (r *watchRig) tick(n int) {
 	for i := 0; i < n; i++ {
-		r.fake.BlockUntil(1)
-		r.fake.Advance(time.Minute)
+		r.fake.AdvanceWhenBlocked(1, time.Minute)
 	}
+	r.fake.BlockUntil(1)
 }
 
 // D-443: a session descendant that is not an agent CLI or a build/test runner

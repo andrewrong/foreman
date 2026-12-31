@@ -110,9 +110,9 @@ func TestCpuBudgetIsCoresMinusReserve(t *testing.T) {
 		t.Fatal("a slot beyond the budget of 6 was handed out")
 	}
 	waiter := acquireAsync(b, 2)
-	fk.BlockUntil(1)
+	fk.BlockUntil(1) // queued before the release, or it is served without waiting
 	two.Release()
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(1, Poll)
 	r := <-waiter
 	if r.err != nil {
 		t.Fatal(r.err)
@@ -171,14 +171,13 @@ func TestCpuBudgetFifoAndHeavyFallback(t *testing.T) {
 	heavy := acquireAsync(b, 4)
 	fk.BlockUntil(1)
 	medium := acquireAsync(b, 2) // fits now, but the heavy one is ahead
-	fk.BlockUntil(2)
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(2, Poll)
 	fk.BlockUntil(2)
 	if !pending(medium) {
 		t.Fatal("a later request jumped the queue")
 	}
 	holder.Release()
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(2, Poll)
 	h := <-heavy
 	if h.err != nil {
 		t.Fatal(h.err)
@@ -189,8 +188,9 @@ func TestCpuBudgetFifoAndHeavyFallback(t *testing.T) {
 	if !pending(medium) {
 		t.Fatal("the medium request ran while the heavy one held the budget")
 	}
+	fk.BlockUntil(1) // the medium request is waiting again
 	h.l.Release()
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(1, Poll)
 	if m := <-medium; m.err != nil {
 		t.Fatal(m.err)
 	} else {
@@ -205,8 +205,7 @@ func TestCpuBudgetFifoAndHeavyFallback(t *testing.T) {
 	}
 	defer one.Release()
 	late := acquireAsync(b2, 4)
-	fk2.BlockUntil(1)
-	fk2.Advance(MaxWait + Poll)
+	fk2.AdvanceWhenBlocked(1, MaxWait+Poll)
 	r := <-late
 	if r.err != nil {
 		t.Fatalf("heavy request did not fall back: %v", r.err)
@@ -312,7 +311,7 @@ func TestCpuBudgetClassifiesByRecordedTime(t *testing.T) {
 		if err := cmd.Run(); err != nil {
 			t.Fatal(err)
 		}
-		fk.Advance(wall)
+		fk.Advance(wall) // sync-advance: nothing waits, this only dates the job
 		j.Done()
 	}
 

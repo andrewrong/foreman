@@ -96,7 +96,7 @@ func TestWindowCapRateLimitsPerProject(t *testing.T) {
 		if _, err := r.call("a-req", "agy", "q"); err != nil {
 			t.Fatal(err)
 		}
-		r.clk.Advance(10 * time.Minute)
+		r.clk.Advance(10 * time.Minute) // sync-advance: nothing waits, calls are synchronous
 	}
 	if _, err := r.call("a-req", "agy", "q"); err == nil || !strings.Contains(err.Error(), "agy_per_hour") {
 		t.Fatalf("third call: %v; want a rate refusal", err)
@@ -104,7 +104,7 @@ func TestWindowCapRateLimitsPerProject(t *testing.T) {
 	if r.last().Outcome != "rate_limited" || len(r.ran) != 2 {
 		t.Errorf("audit %+v, ran %d", r.last(), len(r.ran))
 	}
-	r.clk.Advance(41 * time.Minute) // the first call is now 61 minutes old
+	r.clk.Advance(41 * time.Minute) // sync-advance: nothing waits; the first call is now 61 minutes old
 	if _, err := r.call("a-req", "agy", "q"); err != nil {
 		t.Errorf("after the first call left the hour: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestWindowCapTimeoutKillsCapability(t *testing.T) {
 func TestWindowCapAuditHasNoPromptText(t *testing.T) {
 	r := newRig(t)
 	r.reply = func(_ context.Context, _, input string) (string, error) {
-		r.clk.Advance(1500 * time.Millisecond)
+		r.clk.Advance(1500 * time.Millisecond) // sync-advance: inside the call, this is its duration
 		return "reply-body-xyz", nil
 	}
 	if _, err := r.call("a-req", "agy", "prompt-body-abc"); err != nil {

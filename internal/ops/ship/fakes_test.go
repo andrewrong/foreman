@@ -245,7 +245,7 @@ func drive(clk *clock.Fake, step time.Duration) (stop func()) {
 				return
 			default:
 			}
-			clk.Advance(step)
+			clk.Advance(step) // sync-advance: BlockUntil is above the stop check
 		}
 	}()
 	return func() { once.Do(func() { close(done) }) }

@@ -29,7 +29,7 @@ func TestCpuBudgetWaitIsAnnounced(t *testing.T) {
 	// step advances the clock under the waiter and returns what it printed.
 	step := func(d time.Duration) string {
 		out.Reset()
-		fk.Advance(d)
+		fk.AdvanceWhenBlocked(1, d)
 		fk.BlockUntil(1)
 		return out.String()
 	}
@@ -49,7 +49,7 @@ func TestCpuBudgetWaitIsAnnounced(t *testing.T) {
 	out.Reset()
 	two.Release()
 	four.Release()
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(1, Poll)
 	r := <-waiter
 	if r.err != nil {
 		t.Fatal(r.err)
@@ -79,14 +79,14 @@ func TestCpuBudgetQueuedWaitNamesTheQueue(t *testing.T) {
 		t.Errorf("a medium request never settles for less: %q", second.String())
 	}
 	held.Release()
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(2, Poll)
 	r := <-w1
 	if r.err != nil {
 		t.Fatal(r.err)
 	}
 	fk.BlockUntil(1) // the second request is waiting again
 	r.l.Release()
-	fk.Advance(Poll)
+	fk.AdvanceWhenBlocked(1, Poll)
 	if r = <-w2; r.err != nil {
 		t.Fatal(r.err)
 	}

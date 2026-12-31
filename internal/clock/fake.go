@@ -27,9 +27,23 @@ func NewFake(start time.Time) *Fake {
 func (f *Fake) BlockUntil(n int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.blockUntil(n)
+}
+
+// blockUntil must be called with f.mu held.
+func (f *Fake) blockUntil(n int) {
 	for len(f.timers) < n {
 		f.added.Wait()
 	}
+}
+
+// AdvanceWhenBlocked is BlockUntil(n) then Advance(d) with no gap between the
+// two, so the clock cannot move before the n timers are set (D-705).
+func (f *Fake) AdvanceWhenBlocked(n int, d time.Duration) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.blockUntil(n)
+	f.advance(d)
 }
 
 // Now returns the fake current time.
@@ -58,6 +72,11 @@ func (f *Fake) NewTimer(d time.Duration) Timer {
 func (f *Fake) Advance(d time.Duration) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.advance(d)
+}
+
+// advance must be called with f.mu held.
+func (f *Fake) advance(d time.Duration) {
 	target := f.now.Add(d)
 	for {
 		var next *fakeTimer
