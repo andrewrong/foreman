@@ -33,12 +33,35 @@ func (l Scanner) argv(ctx context.Context) []string {
 	if len(l.Argv) > 0 {
 		return l.Argv
 	}
-	if bin, err := exec.LookPath("gitleaks"); err == nil {
-		if out, err := exec.CommandContext(ctx, bin, "version").Output(); err == nil && strings.TrimSpace(string(out)) == Version {
-			return []string{bin}
-		}
+	if bin, err := Binary(ctx); err == nil {
+		return []string{bin}
 	}
 	return []string{"mise", "x", "gitleaks@" + Version, "--", "gitleaks"}
+}
+
+// Binary is the installed gitleaks of Version: the one on PATH, else mise's.
+// It installs nothing.
+func Binary(ctx context.Context) (string, error) {
+	// A mise shim resolves to mise itself, which is not the program to run.
+	if bin, err := exec.LookPath("gitleaks"); err == nil {
+		if real, err := filepath.EvalSymlinks(bin); err == nil && filepath.Base(real) == "gitleaks" && runsVersion(ctx, real) {
+			return real, nil
+		}
+	}
+	out, err := exec.CommandContext(ctx, "mise", "where", "gitleaks@"+Version).Output()
+	if err != nil {
+		return "", fmt.Errorf("gitleaks %s is not on PATH and mise has no installed copy (mise where: %w)", Version, err)
+	}
+	bin := filepath.Join(strings.TrimSpace(string(out)), "gitleaks")
+	if !runsVersion(ctx, bin) {
+		return "", fmt.Errorf("%s does not run as gitleaks %s", bin, Version)
+	}
+	return bin, nil
+}
+
+func runsVersion(ctx context.Context, bin string) bool {
+	out, err := exec.CommandContext(ctx, bin, "version").Output()
+	return err == nil && strings.TrimSpace(string(out)) == Version
 }
 
 type leak struct {

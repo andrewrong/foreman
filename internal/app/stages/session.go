@@ -75,9 +75,11 @@ type Session struct {
 	Prompt string
 	// Integ, when set, gives a coder session the default branch tip as
 	// integrate.DefaultRef before it starts (the ref a conflict brief names).
-	Integ     *integrate.Dir
-	Launcher  launch.Launcher
-	Toolchain launch.ToolchainSource
+	Integ    *integrate.Dir
+	Launcher launch.Launcher
+	// SecretScanWaived keeps gitleaks out of the session's hooks (D-704).
+	SecretScanWaived bool
+	Toolchain        launch.ToolchainSource
 	// BaseToolchain resolves the toolchain of the default branch under scratch
 	// (a directory it removes again); a coder Run starts on it when the step's
 	// own mise config does not resolve (D-183). nil: no fallback.
@@ -177,7 +179,7 @@ func (s Session) Start(ctx context.Context, job sched.SessionJob, beforeLaunch f
 	if err != nil {
 		return nil, err
 	}
-	env.Policy.Path = s.sessionPath(job.RunDir)
+	env.Policy.Path = s.sessionPath(ctx, job.RunDir)
 	req := s.request(job)
 	if s.Integ != nil && job.Role == sched.RoleCoder && job.SessionRepo != "" {
 		// Best effort: without the ref a conflict brief cannot be followed, and

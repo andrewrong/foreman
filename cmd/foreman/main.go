@@ -29,6 +29,7 @@ import (
 	"github.com/andrewrong/foreman/internal/ops/cpubudget"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/shorttmp"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 )
 
 // version is overridden at build time with -ldflags "-X main.version=...".
@@ -59,6 +60,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == "cpu" { // D-604: the budgeted runner coders prefix tests with
 		return cpubudget.Main(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == leaks.HookFlag { // D-704: git's hooks in a session repo
+		return leaks.RunHook(context.Background(), args[1:], stderr)
 	}
 	if len(args) > 0 {
 		if cmd, ok := commands()[args[0]]; ok {

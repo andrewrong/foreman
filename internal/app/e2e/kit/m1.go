@@ -27,11 +27,19 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 )
 
 func Main(m *testing.M) {
 	quietRaceHelper()        // before the helpers below take over
 	launch.MaybeRunSession() // ... and as the session launcher
+	// ... and as the session's foreman, whose git hooks (D-704) have their own
+	// test in cmd/foreman; running the whole setup per commit would hang them.
+	// It inherits the scripted child's environment, so this comes first: a hook
+	// that replayed the script would recurse.
+	if len(os.Args) > 1 && os.Args[1] == leaks.HookFlag {
+		os.Exit(0)
+	}
 	scripted.MaybeRunChild() // the test binary doubles as the scripted model process
 	root := WarmSeed()
 	if root != "" {

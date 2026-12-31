@@ -48,13 +48,18 @@ func (g GitVersions) check(ctx context.Context, name, bin, effect string) recove
 	if c.OK {
 		return c
 	}
-	notes := note.Store{DB: g.Work, Clock: g.Clock}
+	noteOnce(ctx, g.Work, g.Clock, g.Logf, c)
+	return c
+}
+
+// noteOnce leaves the failed startup check c as a note, once while it stays open.
+func noteOnce(ctx context.Context, work *sqlite.DB, clk clock.Clock, logf func(string, ...any), c recover.Check) {
+	notes := note.Store{DB: work, Clock: clk}
 	open, err := notes.Open(ctx)
 	if err == nil && !slices.ContainsFunc(open, func(n note.Note) bool { return n.Text == c.Detail }) {
 		_, err = notes.Add(ctx, preflightFrom, c.Detail)
 	}
 	if err != nil {
-		LogfOr(g.Logf)("%s: note: %v", name, err)
+		LogfOr(logf)("%s: note: %v", c.Name, err)
 	}
-	return c
 }
