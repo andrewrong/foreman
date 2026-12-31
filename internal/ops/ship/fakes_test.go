@@ -216,6 +216,7 @@ func newRig(t *testing.T) *rig {
 		},
 		Git: work, Clock: clk, CI: r.ci, Gates: r.gates, Spec: r.spec, Deploy: r.dep, Out: SyncWriter(r.out), // as shipcmd wires it: CI wait and slow gate print at once
 	}
+	r.Privacy = func(context.Context, string, string, string) error { return nil }
 	return r
 }
 

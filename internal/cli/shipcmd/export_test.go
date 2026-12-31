@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/ops/ship/gate"
 
@@ -25,4 +26,9 @@ func NewDeployer(home string, svcs []*services.Service) interface {
 	Current(context.Context) ([]ship.Current, error)
 } {
 	return keeperDeployer{home: home, svcs: svcs}
+}
+
+// BuildShip is the run `foreman ship` wires from home and repo.
+func BuildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, repo string, out io.Writer) (*ship.Ship, error) {
+	return buildShip(clk, mk, home, repo, out)
 }

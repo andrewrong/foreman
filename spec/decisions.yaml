@@ -1905,3 +1905,9 @@ decisions:
     enforced_by: "test:leaks-new-allow-mark-does-not-suppress；test:leaks-privguard-allow-does-not-suppress；test:leaks-marked-lines-are-approved-per-content；test:blueprint-allow-mark-question-two-answers；test:blueprint-allow-mark-real-is-bounded；test:leaks-marked-block-is-approved-as-a-whole；test:leaks-old-mark-covers-only-its-whole-block；test:leaks-marked-file-name-is-masked；test:allow-mark-needs-the-owner；test:allow-mark-owner-telegram-tap；test:allow-mark-owner-web-answer；test:leaks-mark-in-a-commit-message-never-counts；test:allow-mark-in-text-never-counts；test:allow-mark-button-only-for-what-is-shown；test:allow-mark-real-revokes；test:allow-mark-group-chat-cannot-approve；test:leaks-hook-says-how-past-a-marked-line；test:check-refuses-private-step-diff"
     status: active
     # end D-709
+  - id: D-715
+    date: 2026-12-31
+    statement: "（任务 728；补充 D-267、D-708、D-714，只在文本里引用，F8。事因：本仓库公开，ship 对它的推送却只有本机 pre-push 钩子，少于被管项目。）D-715：foreman ship 每次推送（ci/dev、dev/v1；ship 不推 tag）之前，对远端 dev 分支之后的全部提交（含 ship 自己建的合并与 spec 再生成提交、提交信息与提交头）运行与流水线推送步骤相同的门禁（stage/check 的 GateProof：D-708/D-714 的固定拦截、privguard、gitleaks）。时机：合并之后、快门禁之前；快门禁之后 HEAD 变了就对新提交再跑一次。词表取运行中 home 的全局表与 config/projects/foreman.terms.txt；词表缺失或不可用、扫描器缺失或失败、有命中，一律不推，报告给出提交、文件、行、类别，不含值。没有任何参数能关闭，项目的 secret_scan_waive 对此不生效，未接门禁的运行同样不推。提交身份只认本仓库的 git 配置身份与 session_git。--check 与 --dry-run 也跑并报告。新增的 allow 标记（文件、提交信息、合并信息）按 D-709 不算数；ship 里不问 owner，报告要求作者运行时拼出假值并改写提交。不覆盖：在本仓库手工 git push（仍只有本机钩子）。"
+    enforced_by: "test:ship-own-gate"
+    status: active
+    # end D-715
