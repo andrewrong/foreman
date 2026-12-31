@@ -287,7 +287,7 @@ tests:
 - {"name":"test:bundle-draft-valid","covers":["D-598"]}
 - {"name":"test:bundle-draft-valid-records-the-parts","covers":["D-598"]}
 - {"name":"test:bundle-each-part-has-its-own-cost-and-turn-budget","covers":["D-598"]}
-- {"name":"test:bundle-handed-back-part-is-revised-and-resumes","covers":["D-598"]}
+- {"name":"test:bundle-handed-back-part-is-revised-and-resumes","covers":["D-598","D-713"]}
 - {"name":"test:bundle-last-approval-leaves-the-spec-alone","covers":["D-598"]}
 - {"name":"test:bundle-last-part-goes-to-ci","covers":["D-598"]}
 - {"name":"test:bundle-next-part-runs-a-fresh-session","covers":["D-598"]}
@@ -917,7 +917,10 @@ tests:
 - {"name":"test:inbox-rejects-bundle-part","covers":["D-598"]}
 - {"name":"test:inbox-rejects-local-env-acceptance","covers":["D-296"]}
 - {"name":"test:inbox-rejects-privguard-hit-in-goal","covers":["D-459"]}
+- {"name":"test:inbox-resubmit-after-review-rounds-ran-out","covers":["D-713"]}
 - {"name":"test:inbox-resubmit-refused","covers":["D-598"]}
+- {"name":"test:inbox-resubmit-refused-handoffs","covers":["D-713"]}
+- {"name":"test:inbox-resubmit-refused-plain-draft-says-how","covers":["D-713"]}
 - {"name":"test:inbox-resubmit-replaces-remaining-parts","covers":["D-598"]}
 - {"name":"test:inbox-submits-bundle","covers":["D-598"]}
 - {"name":"test:inbox-submits-requirement","covers":["D-092"]}

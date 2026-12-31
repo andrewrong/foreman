@@ -50,9 +50,9 @@ func TestBlueprintHandoffContinueNeedsMovedBranch(t *testing.T) {
 		t.Fatalf("unknown head took %s", out.RowID)
 	}
 	r = handedOff(t)
-	// Only the three exits of a handed-off requirement exist.
+	// Only the exits of a handed-off requirement exist (B121 has its own guard).
 	for _, name := range loadSpec(t).events() {
-		if slices.Contains([]string{"owner_continue", "owner_drop", "deadline_passed"}, name) {
+		if slices.Contains([]string{"owner_continue", "owner_drop", "owner_revise", "deadline_passed"}, name) {
 			continue
 		}
 		r.reject(name)
@@ -117,7 +117,7 @@ func TestBlueprintNoStageAfterHandoff(t *testing.T) {
 			}
 			if out.To != st {
 				// A leaving transition (continue, drop) is the only way out.
-				if st != HandedOff || !slices.Contains([]string{"B08", "B97", "B99", "B101", "B102", "B106", "B111", "B112"}, out.RowID) {
+				if st != HandedOff || !slices.Contains([]string{"B08", "B97", "B99", "B101", "B102", "B106", "B111", "B112", "B121"}, out.RowID) {
 					t.Errorf("%s left through %s", st, out.RowID)
 				}
 				continue

@@ -163,13 +163,17 @@ func (dr *Drafts) reqIDProblem(ctx context.Context, d model.Draft) string {
 	case err != nil:
 		return fmt.Sprintf("req_id: cannot check whether %q is used: %v", id, err)
 	case used:
-		if idx, ok := dr.Blueprint().RevisablePart(ctx, id); ok && d.Parts != nil {
+		idx, ok, why := dr.Blueprint().RevisablePart(ctx, id)
+		if ok && d.Parts != nil {
 			if idx+len(d.Parts) > validate.MaxBundleParts { // the finished parts count too
 				return fmt.Sprintf("parts: %d finished + %d resubmitted exceed MaxBundleParts (%d)", idx, len(d.Parts), validate.MaxBundleParts)
 			}
 			return "" // D-593 5: the window resubmits the remaining parts of a handed-back bundle
 		}
-		return fmt.Sprintf("req_id: %q is already used", id)
+		if why != "" {
+			why = " (" + why + ")"
+		}
+		return fmt.Sprintf("req_id: %q is already used%s", id, why)
 	}
 	return ""
 }

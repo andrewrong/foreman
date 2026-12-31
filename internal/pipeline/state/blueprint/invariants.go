@@ -35,7 +35,7 @@ func CheckInvariants(prev Machine, out Outcome) error {
 // inv1: repair rounds and every counter stay within their caps.
 func inv1(prev Machine, out Outcome) error {
 	m := out.Machine
-	if m.RepairRounds > RepairCap || (m.RepairRounds < prev.RepairRounds && out.RowID != "B101" && out.RowID != "B106" && out.RowID != "B117") {
+	if m.RepairRounds > RepairCap || (m.RepairRounds < prev.RepairRounds && out.RowID != "B101" && out.RowID != "B106" && out.RowID != "B117" && out.RowID != "B121") {
 		return violation("inv1", "repair_rounds %d (was %d)", m.RepairRounds, prev.RepairRounds)
 	}
 	for name, v := range m.Counters {
@@ -87,7 +87,7 @@ func inv4(prev Machine, out Outcome) error {
 		(hasPrefixEffect(out.Effects, "create_run:") || slices.Contains(out.Effects, "start_check")) {
 		return violation("inv4", "work started on the way into %s: %v", out.To, out.Effects)
 	}
-	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101", "B102", "B106", "B111", "B112"}, out.RowID) {
+	if prev.State == HandedOff && !slices.Contains([]string{"B08", "B95", "B96", "B97", "B99", "B101", "B102", "B106", "B111", "B112", "B121"}, out.RowID) {
 		return violation("inv4", "row %s ran in handed_off", out.RowID)
 	}
 	return nil

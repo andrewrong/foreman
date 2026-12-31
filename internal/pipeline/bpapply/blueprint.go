@@ -184,6 +184,11 @@ func dataEffect(ctx context.Context, tx *sql.Tx, e, reqID string, before bluepri
 		return addReviewFindings(ctx, tx, reqID, ev)
 	case "inject_denial":
 		return addDenialFinding(ctx, tx, reqID, ev)
+	case "close_findings": // D-713: they were judged against the replaced text
+		if err := closeReviewFindings(ctx, tx, reqID); err != nil {
+			return err
+		}
+		return closeCheckFindings(ctx, tx, reqID)
 	case "swap_part_spec":
 		return swapPartSpec(ctx, tx, reqID, out.Machine.PartIdx)
 	case "notify_handoff":

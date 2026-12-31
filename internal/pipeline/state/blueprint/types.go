@@ -113,6 +113,7 @@ type Machine struct {
 	PostHandoff     bool               `json:"post_handoff,omitempty"`
 	HandoffHead     string             `json:"handoff_head,omitempty"`
 	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
+	HandoffEvent    string             `json:"handoff_event,omitempty"`    // event that handed it off (D-713)
 	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
 	HandoffClass    string             `json:"handoff_class,omitempty"`    // who the hand-off is for: foreman | requirement | owner (D-454)
 	Fault           string             `json:"fault,omitempty"`            // event of a hand-off caused by foreman itself: the dev session's, not the owner's (D-368)

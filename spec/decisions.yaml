@@ -1880,3 +1880,9 @@ decisions:
     enforced_by: "test:window-refuses-system-browsers；test:window-browser-text；test:srt-browser-patch；test:context-headless-shell-rules；test:headless-shell-without-design"
     status: active
     # end D-712
+  - id: D-713
+    date: 2026-12-31
+    statement: "（任务 726；补充 D-593 ⑥ 与 D-598 ①，不修改它们，F8：两条已是 amends 链。事因：需求包第 2 部分评审修复轮用尽后交接给 owner（handoff_class owner），需求窗口改了一条验收项想以同一 req_id 重提剩余部分，被按“req_id 已使用”拒绝。）D-713：① 收件箱对已交接的需求包接受同一 req_id 的重提，条件是 handoff_class requirement，或评审修复轮用尽（handoff_from reviewing、触发事件 review_changes、repair_rounds 到顶；本条之前存下的交接没有触发事件，按评审处理）。交接分类本身不变。foreman 故障与其余交接（含同一发现重复、合回冲突、CI、coding）仍拒绝。② 重提走状态表 B121（owner_revise），不再走 owner_continue：已完成部分及其提交保留；当前部分以新会话（mode part）开始，修复轮与计数清零；针对旧文本的 review 与 check finding 关闭；coder、评审与 check 只用新验收项；仍开着的 H5 询问置 moot，之后的回答无效。③ 重试 guidance 只对它所针对的文本有效：部分推进和重提时清掉 requirements.guidance 与 asks.guidance（handoffs.reason 仍留记录）。④ 拒绝消息写明需求当前状态与交接类别，以及窗口能做什么。未覆盖：重提不重新给该部分费用与回合预算；普通（非包）需求仍不能以同一 req_id 重提。"
+    enforced_by: "test:inbox-resubmit-after-review-rounds-ran-out；test:inbox-resubmit-refused-handoffs；test:inbox-resubmit-refused-plain-draft-says-how；test:bundle-handed-back-part-is-revised-and-resumes"
+    status: active
+    # end D-713
