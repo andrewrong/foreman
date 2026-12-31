@@ -1,4 +1,4 @@
-package quota
+package notice
 
 import (
 	"context"
@@ -33,6 +33,21 @@ func count(t *testing.T, a *app.App, q string) (n int) {
 	t.Helper()
 	Query(t, a, q, &n)
 	return n
+}
+
+const waiting = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'waiting' AND json_extract(bp, '$.reason') = 'ci_quota'`
+
+// look is one look at CI after wait: the wait ends, CI is read, maybe rerun and
+// read again, until n requirements wait once more or, if they go on, six ticks.
+func look(t *testing.T, a *app.App, clk *clock.Fake, wait time.Duration, n int) {
+	t.Helper()
+	ciTick(t, a, clk, wait)
+	for range 6 {
+		ciTick(t, a, clk, 61*time.Second)
+		if count(t, a, waiting) == n {
+			return
+		}
+	}
 }
 
 // lastAttempt is the newest CI attempt of any head; call it with the fake locked.
@@ -73,7 +88,6 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 	if err := a.Engine.SubmitRequirement(context.Background(), a.Stores.Work, second, nil); err != nil {
 		t.Fatal(err)
 	}
-	const waiting = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'waiting' AND json_extract(bp, '$.reason') = 'ci_quota'`
 	for i := 0; i < 600 && count(t, a, waiting) < 2; i++ {
 		ciTick(t, a, clk, 5*time.Second)
 	}
@@ -86,15 +100,8 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 	const coders = `SELECT COUNT(*) FROM runs WHERE role = 'coder'`
 	const handedOff = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'handed_off'`
 	const rounds = `SELECT COALESCE(SUM(json_extract(bp, '$.repair_rounds')), 0) FROM requirements`
-	// cycle is one look: the wait ends, CI is read, maybe rerun, read again.
-	cycle := func(wait time.Duration) {
-		ciTick(t, a, clk, wait)
-		for range 6 {
-			ciTick(t, a, clk, 61*time.Second)
-		}
-	}
-	for range 20 { // far past the 4 hour hand-off of a red default branch
-		cycle(16 * time.Minute)
+	for range 5 { // over 5 hours: past the 4 hour hand-off of a red default branch
+		look(t, a, clk, 70*time.Minute, 2)
 	}
 	if n := count(t, a, handedOff); n != 0 {
 		t.Fatalf("%d requirements handed off while the quota is empty", n)
@@ -103,8 +110,8 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 		t.Errorf("coder runs %d repair rounds %d, want 2 and 0", n, r)
 	}
 	// 15m between the first reruns of a run, then 16h: GitHub allows 50 reruns.
-	if n := gh.Reruns(); n < 2 || n > 10 {
-		t.Errorf("%d reruns in 20 looks, want a few", n)
+	if n := gh.Reruns(); n < 2 || n > 6 {
+		t.Errorf("%d reruns in 5 looks, want one a run at first, then none", n)
 	}
 	notices, err := ask.Store{DB: a.Stores.Work}.Notices(context.Background())
 	if err != nil {
@@ -128,7 +135,7 @@ func TestBlueprintCiQuotaWaitsAndResumes(t *testing.T) {
 	gh.Set(func() { greenAfter = lastAttempt(gh) })
 	const done = `SELECT COUNT(*) FROM requirements WHERE json_extract(bp, '$.state') = 'done'`
 	for i := 0; i < 6 && count(t, a, done) == 0; i++ {
-		cycle(17 * time.Hour)
+		look(t, a, clk, 17*time.Hour, 2)
 	}
 	if count(t, a, done) == 0 {
 		var bp string
@@ -228,11 +235,8 @@ func TestBlueprintCiQuotaRerunRefusedKeepsWaiting(t *testing.T) {
 func TestBlueprintCiQuotaContinueReruns(t *testing.T) {
 	t.Parallel()
 	a, clk, gh, greenAfter := quotaWorld(t)
-	for range 8 { // past the four quick reruns: the next one is 16h away
-		ciTick(t, a, clk, 16*time.Minute)
-		for range 6 {
-			ciTick(t, a, clk, 61*time.Second)
-		}
+	for range 6 { // past the four quick reruns: the next one is 16h away
+		look(t, a, clk, 16*time.Minute, 1)
 	}
 	before := gh.Reruns()
 	gh.Set(func() { *greenAfter = lastAttempt(gh) })
