@@ -1844,3 +1844,9 @@ decisions:
     enforced_by: "test:clock-fake-advance-when-blocked；check:sync-advance"
     status: active
     # end D-705
+  - id: D-707
+    date: 2026-12-31
+    statement: "（任务 720；owner 批准升级 foreman 固定的 privguard 版本。补充 D-654 ①、D-677 与 D-685，只在文本里引用，F8。）D-707：① go.mod 的 privguard 从 v1.1.0 升到正式版 v1.2.0（标签指向 bf6fb43）。② foreman 调用的库接口只有新增、没有改动；推送门禁、检查门禁、脱敏与 draft check 的判定不变，foreman 的配置键与代码不变。③ 1.2.0 新增的 [[repo]] require_terms 暂不在任何地方启用：旧版 privguard 遇到它会拒绝整份配置，须等每台机器与每个在运行的进程都换成新版本后再启用。"
+    enforced_by: "test:draft-check-applies-current-privguard-rules；test:push-gate-applies-gitleaks-rule-path；check:deps-registry"
+    status: active
+    # end D-707
