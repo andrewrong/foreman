@@ -40,6 +40,8 @@ type Ability struct {
 	Off      string   `toml:"off"`      // why it cannot be used; "": it can
 	// Commands are the foreman subcommands the entry covers.
 	Commands []string `toml:"-"`
+	// probed marks a built-in entry that opening a window checks for.
+	probed bool
 }
 
 func (a Ability) label() string {
@@ -93,12 +95,12 @@ func Builtin(f Facts) []Ability {
 		{Name: "prod", Alias: "诊断器", Commands: []string{"prod"},
 			When: "live evidence: service logs, database rows, local endpoints, page screenshots",
 			How:  prompts.ProdHelp(f.Foreman, f.Prod)},
-		{Name: "database read", Alias: "只读查库", When: "rows of the project's live database (prod sql)",
+		{Name: "database read", probed: true, Alias: "只读查库", When: "rows of the project's live database (prod sql)",
 			How: "Run " + run(`prod <project> sql <db> "<SELECT>"`) + "; " + run("prod <project> list") + " names the databases.",
 			Off: f.off(!f.Databases, "no database is registered for this project")},
 		{Name: "web", When: "public web: WebFetch and WebSearch work directly; live data of the project still goes through foreman prod",
 			How: "Use the WebFetch and WebSearch tools for public pages; if your tool list has no WebFetch, a subagent (Agent tool) has it. Never fetch the live services that way: their logs, rows and endpoints are read with " + run("prod") + "."},
-		{Name: "headless browser", Windows: req, When: "render your own pages or screenshots", How: browser,
+		{Name: "headless browser", probed: true, Windows: req, When: "render your own pages or screenshots", How: browser,
 			Off: f.off(f.Browser == "", "sandbox.headless_shell is not configured")},
 		{Name: "draft", Alias: "投需求", Commands: []string{"draft"}, When: "file a requirement: load the foreman-submit skill first",
 			How: "Load /foreman-submit, then run " + run("draft check <file>") + " and " + run("draft submit <file>") + ". Faked samples: " + run("draft fake ... -") + "."},
@@ -116,7 +118,7 @@ func Builtin(f Facts) []Ability {
 				run("config propose-service <name> --file <toml> --reason <text>") + "; " + run("config proposal <id>") + " shows the answer."},
 		{Name: "window messages", Commands: []string{"window", "note"}, When: "reach another window, or leave a note for main",
 			How: run("window list") + " shows addresses for SendMessage; " + run(`note "<text>"`) + " when main is not running."},
-		{Name: "agy", Alias: "Gemini", Windows: req, Commands: []string{"agy"}, When: "a second model through Antigravity",
+		{Name: "agy", probed: true, Alias: "Gemini", Windows: req, Commands: []string{"agy"}, When: "a second model through Antigravity",
 			How: run(`agy [-m <model>] "<prompt>"`) + " (or `-` to read stdin); foremand runs it and prints the reply.",
 			Off: f.off(!f.Agy, "the project has not enabled agy")},
 		{Name: "advisor", When: "a second opinion", How: "The built-in advisor tool is disabled in every window.",

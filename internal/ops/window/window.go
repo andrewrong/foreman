@@ -260,7 +260,7 @@ func list(e Env) error {
 				stale = "  要重开（说明已更新）"
 			}
 		}
-		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s  留言 %d%s\n", w.ID, w.Kind, "to="+address, status, w.Cwd, len(waiting), stale)
+		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s  留言 %d%s\n", w.ID, w.Kind, "to="+address, status, w.Cwd, len(waiting), stale+sets[i].Missing())
 	}
 	fmt.Fprint(e.Stdout, wincap.ProblemLines(sets))
 	return nil

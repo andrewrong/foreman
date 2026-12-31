@@ -91,6 +91,21 @@ func Stale(windowDir, instructions string) bool {
 	return err != nil || string(have) != string(digest(instructions))
 }
 
+// Missing is, for `window list`, what a probe or a script check found the
+// window lacks; "" when nothing.
+func (s Set) Missing() string {
+	var names []string
+	for _, a := range s.List {
+		if a.Off != "" && (a.probed || a.Script != "") {
+			names = append(names, a.label())
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "  缺：" + strings.Join(names, "、")
+}
+
 // Start writes what a starting window needs and returns claude's arguments for
 // it. Neither write may keep the window from opening: trouble goes to stderr.
 func Start(windowDir, skill, instructions string, stderr io.Writer) (args []string) {

@@ -168,6 +168,8 @@ func TestWindowAbilityProbes(t *testing.T) {
 	for _, name := range probed {
 		contains(t, name, line(t, prompt, name), "NOT AVAILABLE", "main")
 	}
+	r.ok("list")
+	contains(t, "window list", r.out.String(), "缺：database read (只读查库)、headless browser、agy (Gemini)")
 
 	shell := r.tool("chrome-headless-shell")
 	runtime := filepath.Join(r.home, "config", "runtime.toml")
@@ -181,6 +183,10 @@ func TestWindowAbilityProbes(t *testing.T) {
 		}
 	}
 	contains(t, "skill", skill, shell)
+	r.ok("list")
+	if strings.Contains(r.out.String(), "缺：") {
+		t.Errorf("nothing is missing, yet:\n%s", r.out.String())
+	}
 }
 
 // The whole start is spelled out: a flag, setting or variable that appears or
