@@ -29,7 +29,7 @@ func TestBlueprintCapsReachExit(t *testing.T) {
 		}
 		m, ev := scenario(c.State, c.Event, c.Guard)
 		out, err := Decide(m, ev)
-		if err != nil || (out.To != HandedOff && out.To != HoldReview) {
+		if err != nil || (out.To != HandedOff && out.To != HoldReview && out.To != HoldPrivacy) {
 			t.Errorf("%s/%s at cap: %v -> %s", c.State, c.Event, err, out.To)
 		}
 		if out.Machine.Counters[counterName(c.State, c.Event)] > Cap(counterName(c.State, c.Event)) {

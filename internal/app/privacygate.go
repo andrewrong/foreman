@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -28,7 +29,11 @@ func (a *App) gateProof(cfg Config) stagecheck.GateProof {
 	if scanner == nil {
 		scanner = leaks.Scanner{Clean: &sync.Map{}}
 	}
-	return stagecheck.GateProof{Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: scanner, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
+	var marks *leaks.MarkStore
+	if a.Stores != nil {
+		marks = a.marks()
+	}
+	return stagecheck.GateProof{Marks: marks, Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: scanner, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
 		Identities: []string{ident(foremanGit()), ident(cfg.SessionGit)},
 		Record: func(ctx context.Context, run stagecheck.GateRun) {
 			stagecheck.RecordGateRun(ctx, a.Stores.Global, cfg.Logf, run)
@@ -47,8 +52,9 @@ func ident(i wsgit.Identity) string { return i.Name + " <" + i.Email + ">" }
 // privguard reads a missing list as no words (D-708).
 func (a *App) textChecker(cfg Config) privguard.Checker {
 	terms := privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}
-	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath}
-	checker := listedChecker{Checker: terms, lists: func() error { return integrate.GateLists(lists, cfg.Project) }}
+	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath, OwnSecrets: terms.OwnSecrets}
+	checker := listedChecker{Checker: terms, lists: func() error { return integrate.GateLists(lists, cfg.Project) },
+		marked: func(text string) error { return leaks.MarkedText(lists, text) }}
 	if strings.TrimSpace(cfg.SecretScanWaive) != "" {
 		return checker
 	}
@@ -59,10 +65,12 @@ func (a *App) textChecker(cfg Config) privguard.Checker {
 	return leaks.Checker{Inner: checker, Scanner: scanner}
 }
 
-// listedChecker is Checker behind the lists it needs.
+// listedChecker is Checker behind the lists it needs; marked refuses what
+// only a mark would let Checker pass (D-709).
 type listedChecker struct {
 	privguard.Checker
-	lists func() error
+	lists  func() error
+	marked func(string) error
 }
 
 func (c listedChecker) Check(text string) (out privguard.Checked, n int, err error) {
@@ -70,17 +78,26 @@ func (c listedChecker) Check(text string) (out privguard.Checked, n int, err err
 		return privguard.Checked{}, 0, err
 	}
 	err = leaks.Safely(func() (failed error) {
+		if failed = c.marked(text); failed != nil {
+			return fmt.Errorf("privacy gate: a marked line of the text matches, nothing sent: %w", failed)
+		}
 		out, n, failed = c.Checker.Check(text)
 		return failed
 	})
 	return out, n, err
 }
 
+// marks is what the owner let through (D-709).
+func (a *App) marks() *leaks.MarkStore { return &leaks.MarkStore{DB: a.Stores.Global} }
+
 // GateLines is the status section of the privacy gate, per served project.
 func (a *App) GateLines() []string {
 	var out []string
 	for _, p := range a.Projects {
 		out = append(out, gateLine(stagecheck.GateLine(a.Stores.Global, p.ProjectID), p.leaksWaived))
+		for _, l := range a.marks().Listing(p.ProjectID) {
+			out = append(out, "  "+p.ProjectID+" 已放行："+l)
+		}
 	}
 	return out
 }

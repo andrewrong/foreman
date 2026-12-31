@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -62,12 +63,13 @@ func (r repo) found(base, trusted string) string {
 	for _, f := range got {
 		out = append(out, f.String())
 	}
+	slices.Sort(out) // gitleaks reports files in no fixed order
 	return strings.Join(out, "\n")
 }
 
 // test:leaks-config-from-the-trusted-side (D-704): the scanned commits' own
-// config, ignore file and attributes do not silence the scan; an inline allow
-// mark behaves as in CI.
+// config, ignore file and attributes do not silence the scan, and a new inline
+// mark hides nothing (D-709).
 func TestLeaksConfigFromTheTrustedSide(t *testing.T) {
 	t.Parallel()
 	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
@@ -78,7 +80,7 @@ func TestLeaksConfigFromTheTrustedSide(t *testing.T) {
 		".gitattributes":  "cfg.txt -diff\n",
 		".gitleaksignore": "cfg.txt:generic-api-key:1\n",
 	})
-	want := "cfg.txt@" + dirty[:8] + ":1: generic-api-key [gitleaks]"
+	want := "cfg.txt@" + dirty[:8] + ":1: generic-api-key [gitleaks]\nmarked.txt@" + dirty[:8] + ":1: generic-api-key [gitleaks]"
 	for _, trusted := range []string{"", "main"} {
 		if got := r.found(base, trusted); got != want {
 			t.Errorf("trusted %q: found %q, want %q", trusted, got, want)

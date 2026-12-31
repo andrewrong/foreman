@@ -35,9 +35,11 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 		"sum.go":         sumGo("a + b") + "\n// see " + localTerm() + "\n",
 		"cfg.txt":        "x\ncfg: " + homePath() + "\n",
 		"screenshot.png": "not really a picture\n",
+		"t.txt":          testkit.FakeToken() + " # gitleaks:allow\n",
 	})
 	ev, err := Run(ctx, w.env, req)
-	if err != nil || ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "privguard" {
+	if err != nil || ev.Name != model.EventCheckFail || len(ev.FailingTests) != 1 || ev.FailingTests[0] != "privguard" ||
+		!strings.Contains(ev.Detail, "t.txt 第 1 行") || len(ev.Detail) > 90 { // the marked line, no content hash
 		t.Fatalf("event %+v err %v, want check_fail from privguard before L0", ev, err)
 	}
 	for _, want := range []string{"cfg.txt@", ":2: abs-path [P2]", "owner-literal [P2]", "screenshot.png@", "forbidden-file [P3]"} {

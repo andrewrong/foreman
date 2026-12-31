@@ -27,6 +27,7 @@ const (
 	HoldReview    = "hold_review"
 	HoldEnv       = "hold_env"
 	HoldGuardrail = "hold_guardrail"
+	HoldPrivacy   = "hold_privacy" // D-709
 	HandedOff     = "handed_off"
 	Done          = "done"
 	Dropped       = "dropped"
@@ -49,7 +50,7 @@ func Cap(counter string) int {
 		return 2
 	case "infra":
 		return 4
-	case "silent", "hold_reminders", "ci_extra_round", "ci_never":
+	case "silent", "hold_reminders", "ci_extra_round", "ci_never", "mark_rounds":
 		return 1
 	case "access_requests":
 		return 5

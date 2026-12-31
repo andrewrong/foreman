@@ -52,6 +52,8 @@ type GateProof struct {
 	// without either, nothing passes.
 	Leaks       LeakScanner
 	LeaksWaived string
+	// Marks holds what the owner let through; nil: nothing, and no question.
+	Marks *integrate.MarkStore
 	// DefaultRef is the default branch in the scanned repository, if known.
 	DefaultRef string
 }
@@ -119,10 +121,11 @@ func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base,
 		}
 		refused.Findings = append(refused.Findings, found...)
 	}
-	if len(refused.Findings) > 0 {
-		return refused
+	strict, mask, err := integrate.GateMarked(ctx, gate, dir, base, head, p.DefaultRef)
+	if err != nil {
+		return err
 	}
-	return nil
+	return p.Marks.Sort(ctx, p.Project, dir, refused.Findings, strict, mask)
 }
 
 // allowed refuses before anything is scanned: the environment is not fit.

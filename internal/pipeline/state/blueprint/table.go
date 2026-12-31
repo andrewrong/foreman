@@ -21,7 +21,7 @@ func r(id, from, ev string, g G, to string, fx ...string) Row {
 }
 
 const (
-	holds   = "hold_turns hold_cost hold_review hold_env hold_guardrail"
+	holds   = "hold_turns hold_cost hold_review hold_env hold_guardrail hold_privacy"
 	allLive = "queued coding checking reviewing ci_wait merging waiting " + holds + " handed_off"
 	hs      = "handed_off"
 )

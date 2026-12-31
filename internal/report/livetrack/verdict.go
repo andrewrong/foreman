@@ -110,6 +110,7 @@ func holdNeed(state string) string {
 		"hold_review":    "评审反复未通过，需你决定如何处理",
 		"hold_env":       "环境问题，需你处理后继续",
 		"hold_guardrail": "改动触及护栏，需你批准",
+		"hold_privacy":   "放行标记盖着疑似密钥，需你判断",
 	}[state]
 }
 

@@ -23,3 +23,14 @@ func GateStops(ctx context.Context, gate privguard.PushGate, identities []string
 func GateLists(gate privguard.PushGate, project string) error {
 	return leaks.CheckLists(gate, project)
 }
+
+// The allow marks a change adds and what the owner let through (leaks, D-709).
+type (
+	MarkStore     = leaks.MarkStore
+	MarkedRefusal = leaks.MarkedRefusal
+)
+
+// GateMarked is leaks.Marked.
+func GateMarked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) ([]privguard.Finding, func(string) string, error) {
+	return leaks.Marked(ctx, gate, dir, base, head, trusted)
+}

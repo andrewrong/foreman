@@ -23,17 +23,27 @@ const (
 	EventSessionSilent   = "session_silent"    // a code or review session left no new event for the silence limit and was ended (D-141 2)
 	EventInfra           = "infra"
 	EventBadResult       = "bad_result"
-	EventGuardrailHit    = "guardrail_hit"   // merge: the diff touches a guardrail path (S47)
-	EventNeedsRereview   = "needs_rereview"  // merge: base changed files of the PR after update-branch (S46)
-	EventDeadlinePassed  = "deadline_passed" // waiting(ci): no run found, or queued without a runner (S33)
-	EventPlannerOK       = "planner_ok"      // a planner Run left a valid plan (Event.Plan)
-	EventPlannerFailed   = "planner_failed"  // table B: the plan is missing, unreadable or invalid
-	EventIntakeOK        = "intake_ok"       // an intake Run left a readable draft.json and reply.md (Event.Intake)
-	EventTickError       = "tick_error"      // a handler error that is probably transient (S91-S96, D-151); Detail is the error text
-	EventNeedsAction     = "needs_action"    // a handler error only a person can fix (S97, S98, D-151); Detail is the Chinese reason
-	EventTickOK          = "tick_ok"         // a handler call without error: clears the repeat count (implicit write, D-151)
-	EventStepResume      = "step_resume"     // foreman resume on a waiting(infra) step (S99, D-151)
+	EventMarkAsk         = "mark_needs_owner" // check: only the owner can let marked lines through (D-709); Detail is the question
+	EventOwnerMarkOK     = "owner_mark_ok"    // the owner let them through
+	EventOwnerMarkReal   = "owner_mark_real"  // the owner says they are real
+	EventGuardrailHit    = "guardrail_hit"    // merge: the diff touches a guardrail path (S47)
+	EventNeedsRereview   = "needs_rereview"   // merge: base changed files of the PR after update-branch (S46)
+	EventDeadlinePassed  = "deadline_passed"  // waiting(ci): no run found, or queued without a runner (S33)
+	EventPlannerOK       = "planner_ok"       // a planner Run left a valid plan (Event.Plan)
+	EventPlannerFailed   = "planner_failed"   // table B: the plan is missing, unreadable or invalid
+	EventIntakeOK        = "intake_ok"        // an intake Run left a readable draft.json and reply.md (Event.Intake)
+	EventTickError       = "tick_error"       // a handler error that is probably transient (S91-S96, D-151); Detail is the error text
+	EventNeedsAction     = "needs_action"     // a handler error only a person can fix (S97, S98, D-151); Detail is the Chinese reason
+	EventTickOK          = "tick_ok"          // a handler call without error: clears the repeat count (implicit write, D-151)
+	EventStepResume      = "step_resume"      // foreman resume on a waiting(infra) step (S99, D-151)
 )
+
+// MarkAskPrefix starts the Detail of a mark_needs_owner event.
+const MarkAskPrefix = "allow-mark: "
+
+// MarkTooManyPrefix is MarkAskPrefix for a question too long to show in full:
+// it offers no approval.
+const MarkTooManyPrefix = "allow-mark-too-many: "
 
 // Event is the value a stage returns after it acted (MD-7: stage packages
 // never import internal/pipeline; the scheduler converts the value into a

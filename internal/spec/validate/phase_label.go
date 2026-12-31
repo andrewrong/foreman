@@ -30,6 +30,8 @@ func PhaseLabel(phase string) string {
 		return "暂停（评审）"
 	case "hold_env":
 		return "暂停（环境）"
+	case "hold_privacy":
+		return "暂停（放行标记）"
 	case "hold_guardrail":
 		return "暂停（护栏）"
 	}
