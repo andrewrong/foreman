@@ -139,7 +139,7 @@ func (g *Gate) git(ctx context.Context, args ...string) (string, error) {
 		// Attributes from the empty tree: what a diff shows is decided by content (D-701).
 		args = append([]string{"--attr-source=4b825dc642cb6eb9a060e54bf8d69288fbee4904"}, args...)
 	}
-	return g.sh(ctx, g.Dir, nil, "git", args...)
+	return g.sh(ctx, g.Dir, []string{"GIT_NO_REPLACE_OBJECTS=1"}, "git", args...) // D-721
 }
 
 // step runs one named command and wraps a failure with the step name and output.

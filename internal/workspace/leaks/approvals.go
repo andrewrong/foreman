@@ -25,7 +25,8 @@ type metaDB interface {
 type Mark struct {
 	Rule, Hash, File, Kind string
 	Line                   int
-	End                    int `json:",omitempty"` // the last of several lines
+	End                    int  `json:",omitempty"` // the last of several lines
+	Spans                  bool `json:",omitempty"` // of a rule that can go on over several lines; never approved (D-721)
 }
 
 // MarkedRefusal is a refusal holding findings behind allow marks (D-709). Only
@@ -89,9 +90,10 @@ func (s *MarkStore) put(ctx context.Context, values map[string]string) error {
 }
 
 // approved reports whether the owner let this line through for this rule in
-// project. Without a store nothing is approved.
+// project. Without a store nothing is approved, nor is a kind that can go on
+// over several lines, whatever an earlier release kept.
 func (s *MarkStore) approved(ctx context.Context, project string, m Mark) (bool, error) {
-	if s == nil {
+	if s == nil || m.Spans {
 		return false, nil
 	}
 	v, err := s.get(ctx, markOKKey+project+"/"+m.Rule+"/"+m.Hash)
@@ -118,7 +120,7 @@ func (s *MarkStore) Approve(ctx context.Context, reqID, askID string) error {
 	if v == "" || json.Unmarshal([]byte(v), &q) != nil {
 		return fmt.Errorf("no allow-mark question of %s to approve", reqID)
 	}
-	if !q.Full {
+	if !q.Full || slices.ContainsFunc(q.Marks, func(m Mark) bool { return m.Spans || severalLines(m.Kind) }) {
 		return ErrOldQuestion
 	}
 	ok := map[string]string{markGivenKey + askID: v}
@@ -165,7 +167,8 @@ func (s *MarkStore) takeBack(ctx context.Context, key string) (found bool, err e
 }
 
 var (
-	// ErrOldQuestion: the question may not have listed every content (D-720).
+	// ErrOldQuestion: the question may not have listed every content (D-720), or
+	// offered an approval that is no longer given (D-721).
 	ErrOldQuestion = errors.New("the allow-mark question was asked by an earlier release")
 	// ErrNotRecorded: no record of what the answer approved (D-720).
 	ErrNotRecorded = errors.New("no record of what this answer approved")
@@ -176,17 +179,19 @@ func (s *MarkStore) Listing(project string) []string {
 	var out []string
 	prefix := markOKKey + project + "/"
 	_ = s.DB.Read(context.Background(), func(tx *sql.Tx) error {
-		rows, err := tx.Query(`SELECT value FROM meta WHERE substr(key, 1, ?) = ? ORDER BY value`, len(prefix), prefix)
+		rows, err := tx.Query(`SELECT key, value FROM meta WHERE substr(key, 1, ?) = ? ORDER BY value`, len(prefix), prefix)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var v string
-			if err := rows.Scan(&v); err != nil {
+			var k, v string
+			if err := rows.Scan(&k, &v); err != nil {
 				return err
 			}
-			out = append(out, v)
+			if rule := strings.Split(strings.TrimPrefix(k, prefix), "/"); len(rule) < 2 || !severalLines(rule[1]) { // else it counts for nothing (D-721)
+				out = append(out, v)
+			}
 		}
 		return rows.Err()
 	})
@@ -209,21 +214,22 @@ func (s *MarkStore) Sort(ctx context.Context, project, dir string, found, strict
 		}
 	}
 	for _, f := range found {
-		path, line, ok := Line(ctx, dir, f)
-		switch {
-		case f.Rule == "gitleaks":
-			path, line, ok = GitleaksMarked(ctx, dir, f)
-		case !slices.Contains(strict, f):
-			ok = false
+		c, ok := Line(ctx, dir, f)
+		if f.Rule == "gitleaks" {
+			ok = ok && strings.Contains(c.Text, gitleaksMark) // else the projects' CI refuses it
+		} else {
+			ok = ok && slices.Contains(strict, f)
 		}
-		end := lastLine(f)
 		f.File = names.finding(f.File)
 		if !ok {
 			out, only = append(out, f), false
 			continue
 		}
-		m := Mark{Rule: Name(f), Kind: f.Kind, File: names.file(path), Line: f.Line, End: end,
-			Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(line)))}
+		m := Mark{Rule: Name(f), Kind: f.Kind, File: names.file(c.Path), Line: f.Line, Spans: c.Spans,
+			Hash: fmt.Sprintf("%x", sha256.Sum256([]byte(c.Text)))}
+		if c.Last > f.Line {
+			m.End = c.Last
+		}
 		yes, err := s.approved(ctx, project, m)
 		if err != nil {
 			return err
@@ -294,9 +300,10 @@ const (
 
 // Settle keeps the owner's question about refused's marks and returns it, with
 // whether it can offer the approval; "" when the refusal holds anything else, which
-// goes back to the coder. A question that cannot show every content offers no
-// approval and keeps nothing to approve. Whether the coder has had its round is
-// the state machine's to say. A nil store never asks.
+// goes back to the coder. A question that cannot show every content, or that is
+// about a kind that can go on over several lines, offers no approval and keeps nothing to
+// approve. Whether the coder has had its round is the state machine's to say. A
+// nil store never asks.
 func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *MarkedRefusal) (question string, offered bool, err error) {
 	if s == nil || !refused.Only {
 		return "", false, nil
@@ -304,7 +311,13 @@ func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *
 	places := refused.Places()
 	head := fmt.Sprintf("项目 %s 的需求 %s：新加的放行标记盖着疑似密钥或隐私内容，coder 返工一轮后还在", project, reqID)
 	q := head + "：\n" + strings.Join(places, "\n") + "\n这些是假数据可以放行，还是真的要删掉？放行只认这几处现在的全部内容，改动后会再问。"
-	if len(places) <= maxPlaces && utf8.RuneCountInString(q) <= maxQuestionRunes {
+	var spans []string
+	for _, m := range refused.Marks {
+		if m.Spans && !slices.Contains(spans, m.Kind) {
+			spans = append(spans, m.Kind)
+		}
+	}
+	if len(spans) == 0 && len(places) <= maxPlaces && utf8.RuneCountInString(q) <= maxQuestionRunes {
 		if err := s.ask(ctx, reqID, project, refused.Marks); err != nil {
 			return "", false, err
 		}
@@ -313,7 +326,11 @@ func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *
 	if err := s.put(ctx, map[string]string{markAskKey + reqID: ""}); err != nil {
 		return "", false, err
 	}
-	q = head + fmt.Sprintf("。标记处太多或太长（%d 处，同一行的不同内容分开算），一条消息列不全，所以不能放行：coder 必须减少标记处（最多 %d 处）。前几处：", len(places), maxPlaces)
+	if len(spans) > 0 {
+		q = head + fmt.Sprintf("。类型 %s 的内容可以跨多行，看不准到哪里结束，所以不能放行，只能删掉：coder 必须删掉；测试要用就在运行时生成。共 %d 处：", strings.Join(spans, "、"), len(places))
+	} else {
+		q = head + fmt.Sprintf("。标记处太多或太长（%d 处，同一行的不同内容分开算），一条消息列不全，所以不能放行：coder 必须减少标记处（最多 %d 处）。前几处：", len(places), maxPlaces)
+	}
 	for _, p := range places {
 		if utf8.RuneCountInString(q)+utf8.RuneCountInString(p)+1 > maxQuestionRunes {
 			break

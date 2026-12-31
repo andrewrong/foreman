@@ -2,7 +2,6 @@ package shipci
 
 import (
 	"context"
-	"strings"
 	"time"
 
 	"github.com/google/go-github/v93/github"
@@ -83,22 +82,6 @@ func (g CI) FailedLogs(ctx context.Context, id int64) ([]string, error) {
 		}
 	}
 	return out, nil
-}
-
-// failureLines keeps the lines of a job log that name a failure (go test and
-// build errors), capped so a huge log stays readable.
-func failureLines(log string) []string {
-	var out []string
-	for _, l := range strings.Split(log, "\n") {
-		if strings.Contains(l, "--- FAIL") || strings.Contains(l, "FAIL\t") || strings.Contains(l, "panic:") ||
-			strings.Contains(l, "##[error]") || strings.Contains(l, ".go:") && strings.Contains(l, "error") {
-			out = append(out, l)
-			if len(out) == 40 {
-				break
-			}
-		}
-	}
-	return out
 }
 
 // Run is one CI workflow run as the forge reports it.

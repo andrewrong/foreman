@@ -2,6 +2,7 @@ package leaks
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -21,25 +22,27 @@ const (
 // message is how a finding in a commit message is named.
 const message = "commit message@"
 
-// hasLine reports whether the file at rev has exactly this line.
-func hasLine(ctx context.Context, dir, rev, path, line string) bool {
-	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", rev+":"+path)
-	return err == nil && slices.Contains(strings.Split(string(body), "\n"), line)
+// Content is what a finding in a file is about.
+type Content struct {
+	Path, Text string // Text is all lines of the finding
+	Last       int    // the last of them
+	Spans      bool   // the rule can go on over several lines, so Text need not be all (D-721)
 }
 
-// Line is the lines a finding in a file is about; false for any other finding
-// (a commit message, a whole file). File is "path@commit", with "+last" for a
-// finding of several lines.
-func Line(ctx context.Context, dir string, f privguard.Finding) (path, lines string, ok bool) {
+// Line is the content of a finding in a file; false for any other finding (a
+// commit message, a whole file). File is "path@commit", with "+last" for a
+// finding of several lines or of a project's rule that can match over them.
+func Line(ctx context.Context, dir string, f privguard.Finding) (c Content, ok bool) {
 	at := strings.LastIndex(f.File, "@")
 	if at < 0 || f.Line < 1 || strings.HasPrefix(f.File, message) {
-		return "", "", false
+		return Content{}, false
 	}
-	path = f.File[:at]
+	c.Path, c.Last = f.File[:at], lastLine(f)
+	c.Spans = severalLines(f.Kind) || c.Last > 0
 	commit, _, _ := strings.Cut(f.File[at+1:], "+")
-	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+path)
-	lines = block(string(body), f.Line, lastLine(f))
-	return path, lines, err == nil && lines != ""
+	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+c.Path)
+	c.Text = block(string(body), f.Line, c.Last)
+	return c, err == nil && c.Text != ""
 }
 
 // lastLine is where a finding of several lines ends, 0 for one of one line.
@@ -47,13 +50,6 @@ func lastLine(f privguard.Finding) int {
 	_, last, _ := strings.Cut(f.File[strings.LastIndex(f.File, "@")+1:], "+")
 	end, _ := strconv.Atoi(last)
 	return end
-}
-
-// GitleaksMarked returns the lines of a gitleaks finding that only a mark on
-// them keeps from the projects' CI, which honours the mark.
-func GitleaksMarked(ctx context.Context, dir string, f privguard.Finding) (path, lines string, ok bool) {
-	path, lines, ok = Line(ctx, dir, f)
-	return path, lines, ok && strings.Contains(lines, gitleaksMark)
 }
 
 // Marked returns what gate's rules find on the marked lines base..head adds,
@@ -77,6 +73,14 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 	if err != nil {
 		return nil, nil, err
 	}
+	run := func(args ...string) (string, error) {
+		body, err := gitBytes(ctx, dir, nil, args...)
+		return string(body), err
+	}
+	heads, old, err := keysAtHead(run, strict, head, trusted)
+	if err != nil {
+		return nil, nil, err
+	}
 	var out []privguard.Finding
 	for _, t := range added {
 		name := message + t.Commit[:8]
@@ -87,18 +91,92 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 			if !hasMark(l.Text) {
 				continue
 			}
-			if t.Path != "" && hasLine(ctx, dir, trusted, t.Path, l.Text) {
-				continue
-			}
 			for _, f := range strict.ScanText(filepath.ToSlash(t.Path), l.Text) {
 				f.File, f.Line = name, l.Number
-				if !slices.Contains(out, f) {
+				if !slices.Contains(out, f) && !trustedMark(run, trusted, f, old) {
 					out = append(out, f)
 				}
 			}
 		}
 	}
+	for _, f := range heads {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
 	return out, func(name string) string { return maskName(strict, name) }, nil
+}
+
+// keysAtHead returns the private keys of the changed files, as they are at
+// head, that are not the default branch's but were or are marked: what a commit
+// deletes or moves into an old block is on no added line. old are the default
+// branch's, in the files changed since.
+func keysAtHead(run func(...string) (string, error), strict *privguard.Scanner, head, trusted string) (out []privguard.Finding, old map[string]bool, err error) {
+	was, now, err := changedFiles(run, trusted, head)
+	if err != nil {
+		return nil, nil, err
+	}
+	old = map[string]bool{}
+	marked := map[string]bool{} // first lines of the old keys with a mark
+	err = eachKey(run, trusted, was, func(_ string, _ int, first, key string) {
+		old[key] = true
+		marked[first] = marked[first] || hasMark(key)
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	err = eachKey(run, head, now, func(path string, line int, first, key string) {
+		if old[key] || !hasMark(first) && !marked[first] {
+			return
+		}
+		for _, f := range strict.ScanText(filepath.ToSlash(path), first) {
+			if f.File, f.Line = path+"@"+head[:8], line; f.Kind == privateKey {
+				out = append(out, f)
+			}
+		}
+	})
+	return out, old, err
+}
+
+// eachKey calls f with every private key in files, as rev has them.
+func eachKey(run func(...string) (string, error), rev string, files map[string]string, f func(path string, line int, first, key string)) error {
+	files, err := holding(run, rev, files, begin)
+	if err != nil {
+		return err
+	}
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		body, err := run("cat-file", "blob", files[path])
+		if err != nil {
+			return err
+		}
+		keys := keyBlocks(body)
+		for _, line := range slices.Sorted(maps.Keys(keys)) {
+			key := keys[line]
+			first, _, _ := strings.Cut(key, "\n")
+			f(path, line, first, key)
+		}
+	}
+	return nil
+}
+
+// trustedMark reports whether the default branch has the content of a marked
+// finding as it stands: that mark keeps working (D-709). A private key is one
+// of oldKeys, anything else is in the same file at rev.
+func trustedMark(run func(...string) (string, error), rev string, f privguard.Finding, oldKeys map[string]bool) bool {
+	i := strings.LastIndex(f.File, "@")
+	if i < 0 || strings.HasPrefix(f.File, message) {
+		return false
+	}
+	path, commit := f.File[:i], f.File[i+1:]
+	now, err := run("cat-file", "blob", commit+":"+path)
+	if err != nil {
+		return false
+	}
+	if f.Kind == privateKey {
+		return oldKeys[keyBlocks(now)[f.Line]]
+	}
+	before, err := run("cat-file", "blob", rev+":"+path)
+	return err == nil && holds(before, block(now, f.Line, f.Line))
 }
 
 func hasMark(line string) bool {

@@ -101,15 +101,18 @@ func TestLeaksQuestionCountsContents(t *testing.T) {
 	}
 }
 
-// test:leaks-question-tells-a-block-from-its-first-line (D-718): findings of
-// different extent at one place are different contents, told apart by extent.
+// test:leaks-question-tells-a-block-from-its-first-line (D-718): the finding of
+// a key's first line and that of its block are two entries that do not read alike.
 func TestLeaksQuestionTellsABlockFromItsFirstLine(t *testing.T) {
 	t.Parallel()
+	store := &MarkStore{DB: openMeta(t)}
 	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
 	r.commit(map[string]string{"k.txt": fakeKey("one", inlineMark)})
-	q := asked(t, r, &MarkStore{DB: openMeta(t)}, base)
-	if !strings.Contains(q, "- k.txt 第 1 到 5 行（") || !strings.Contains(q, "- k.txt 第 1 行（") || strings.Contains(q, "种不同的内容") {
-		t.Errorf("question:\n%s", q)
+	places := strings.Join(refusedMarks(t, r, store, base).Places(), "\n")
+	for _, want := range []string{"- k.txt 第 1 行（类型：private-key）", "- k.txt 第 1 到 5 行（类型：private-key）"} {
+		if !strings.Contains(places, want) {
+			t.Errorf("%q missing from:\n%s", want, places)
+		}
 	}
 }
 

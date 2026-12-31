@@ -67,7 +67,7 @@ tests:
 - {"name":"test:agy-usage-parse","covers":["D-521"]}
 - {"name":"test:agy-usage-run","covers":["D-521"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
-- {"name":"test:allow-mark-button-only-for-what-is-shown","covers":["D-709"]}
+- {"name":"test:allow-mark-button-only-for-what-is-shown","covers":["D-709","D-721"]}
 - {"name":"test:allow-mark-group-chat-cannot-approve","covers":["D-709"]}
 - {"name":"test:allow-mark-in-text-never-counts","covers":["D-709"]}
 - {"name":"test:allow-mark-late-real-revokes","covers":["D-720"]}
@@ -1160,21 +1160,26 @@ tests:
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:leaks-asset-generic-keys","covers":["D-714"]}
 - {"name":"test:leaks-asset-private-values","covers":["D-714"]}
+- {"name":"test:leaks-changed-files-are-read-whole","covers":["D-721"]}
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
 - {"name":"test:leaks-hook-says-how-past-a-marked-line","covers":["D-709"]}
+- {"name":"test:leaks-key-shaped-names-are-hidden","covers":["D-721"]}
 - {"name":"test:leaks-known-compares-exact-lines","covers":["D-708"]}
 - {"name":"test:leaks-local-git-settings-hide-nothing","covers":["D-718"]}
 - {"name":"test:leaks-mark-in-a-commit-message-never-counts","covers":["D-709"]}
-- {"name":"test:leaks-marked-block-is-approved-as-a-whole","covers":["D-709"]}
+- {"name":"test:leaks-marked-block-is-approved-as-a-whole","covers":["D-709","D-721"]}
 - {"name":"test:leaks-marked-file-name-is-masked","covers":["D-709"]}
 - {"name":"test:leaks-marked-lines-are-approved-per-content","covers":["D-709"]}
 - {"name":"test:leaks-merge-only-content","covers":["D-708"]}
 - {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
+- {"name":"test:leaks-multi-line-kinds-are-never-approved","covers":["D-721"]}
 - {"name":"test:leaks-new-allow-mark-does-not-suppress","covers":["D-709"]}
 - {"name":"test:leaks-old-mark-covers-only-its-whole-block","covers":["D-709"]}
+- {"name":"test:leaks-old-multi-line-mark-needs-its-whole-block","covers":["D-721"]}
 - {"name":"test:leaks-old-question-approves-nothing","covers":["D-720"]}
+- {"name":"test:leaks-ordinary-names-stay-readable","covers":["D-721"]}
 - {"name":"test:leaks-oversized-blob-is-not-read","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-trouble-and-cache","covers":["D-708"]}
@@ -1190,6 +1195,7 @@ tests:
 - {"name":"test:leaks-submodule-replaced-by-file","covers":["D-708"]}
 - {"name":"test:leaks-suspicious-word-lines-warn","covers":["D-718"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
+- {"name":"test:leaks-unread-file-is-an-error","covers":["D-721"]}
 - {"name":"test:leaks-unusable-word-lists","covers":["D-714","D-718"]}
 - {"name":"test:leaks-withdraw-takes-back-one-question","covers":["D-720"]}
 - {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
@@ -1483,7 +1489,7 @@ tests:
 - {"name":"test:privacy-review-unreviewed-with-blocks-left","covers":["D-667"]}
 - {"name":"test:privacy-review-unwritten-note-stays-new","covers":["D-691"]}
 - {"name":"test:privacy-review-upgrade-keeps-position","covers":["D-685"]}
-- {"name":"test:privguard-lists-command","covers":["D-714","D-718"]}
+- {"name":"test:privguard-lists-command","covers":["D-714","D-718","D-721"]}
 - {"name":"test:privguard-rule-doc-strict","covers":["privguard:P2"]}
 - {"name":"test:privguard-scan-all-branches","covers":["D-483"]}
 - {"name":"test:privguard-scan-approved-image","covers":["D-636"]}
@@ -1593,6 +1599,7 @@ tests:
 - {"name":"test:push-refspec-only","covers":["D-050","D-056","D-718"]}
 - {"name":"test:push-refused-on-private-diff","covers":["D-126","D-132"]}
 - {"name":"test:push-refused-when-a-merge-commit-brings-in-the-value","covers":["D-654"]}
+- {"name":"test:push-scan-base-ignores-replace-refs","covers":["D-721"]}
 - {"name":"test:quota-agy-poll","covers":["D-521"]}
 - {"name":"test:quota-all-windows-gate","covers":["D-051"]}
 - {"name":"test:quota-daily-pacing","covers":["D-051"]}
@@ -1913,6 +1920,7 @@ tests:
 - {"name":"test:ship-dry-run-restores","covers":["D-267"]}
 - {"name":"test:ship-dry-run-same-decisions","covers":["D-329"]}
 - {"name":"test:ship-forge-ci","covers":["D-267"]}
+- {"name":"test:ship-forge-ci-says-why-a-test-failed","covers":["D-722"]}
 - {"name":"test:ship-gate-advisor","covers":["D-267","D-334"]}
 - {"name":"test:ship-gate-advisor-per-branch","covers":["D-330","D-334"]}
 - {"name":"test:ship-gate-cpu-budget-switch","covers":["D-604"]}
@@ -1923,6 +1931,7 @@ tests:
 - {"name":"test:ship-gate-fast","covers":["D-267"]}
 - {"name":"test:ship-gate-go-commands-use-cpu-budget","covers":["D-604"]}
 - {"name":"test:ship-gate-holds-go-cache-lock","covers":["D-629"]}
+- {"name":"test:ship-gate-ignores-replace-refs","covers":["D-721"]}
 - {"name":"test:ship-gate-redcheck","covers":["D-267"]}
 - {"name":"test:ship-gate-removes-read-only-tmp","covers":["D-601"]}
 - {"name":"test:ship-gate-set-dir","covers":["D-344"]}
@@ -1934,6 +1943,7 @@ tests:
 - {"name":"test:ship-gate-srt-go-root","covers":["D-330"]}
 - {"name":"test:ship-gate-tmp-root","covers":["D-499"]}
 - {"name":"test:ship-gate-tmp-root-from-runtime","covers":["D-499"]}
+- {"name":"test:ship-git-ignores-replace-refs","covers":["D-721"]}
 - {"name":"test:ship-local-dev-fast-forward-only","covers":["D-344"]}
 - {"name":"test:ship-lock","covers":["D-267","D-344"]}
 - {"name":"test:ship-lock-released-when-holder-killed","covers":["D-344"]}

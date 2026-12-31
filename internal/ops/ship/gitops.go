@@ -35,7 +35,7 @@ func (g Git) Run(ctx context.Context, args ...string) (string, error) {
 func (g Git) runOperator(ctx context.Context, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = g.Dir
-	cmd.Env = append(os.Environ(), g.Env...)
+	cmd.Env = append(append(os.Environ(), g.Env...), "GIT_NO_REPLACE_OBJECTS=1") // D-721
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

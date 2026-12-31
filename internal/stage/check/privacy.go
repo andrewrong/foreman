@@ -57,7 +57,7 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	return report(model.EventCheckFail), true, nil
 }
 
-const markAdvice = "\nA new gitleaks:allow or privguard:allow mark does not count: only the owner can let a marked line through. Do not mark a fake secret or address: build it at run time (assemble or generate it in the test), so that no scanner finds it in any file or commit."
+const markAdvice = "\nA new gitleaks:allow or privguard:allow mark does not count: only the owner can let a marked line through, and never a private key, a curl credential, a Kubernetes secret or anything else found over several lines. Do not mark a fake secret or address: build it at run time (assemble or generate it in the test), so that no scanner finds it in any file or commit."
 
 // rewriteAdvice tells the coder how to get a finding out of the step: the
 // scan reads every commit, so a later commit that removes the line does not. It

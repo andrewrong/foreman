@@ -83,6 +83,10 @@ type leakScan struct {
 	ctx             context.Context
 	argv, env       []string
 	gitDir, scratch string
+	stdin           string
+	unread          *error          // see fileAt
+	project         map[string]bool // the project's own rules that can match over several lines
+	old             map[string]bool // the blocks over several lines that the default branch has
 }
 
 // Scan returns what gitleaks finds in what base..head adds: every commit of the
@@ -97,7 +101,7 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
-	s := leakScan{ctx: ctx, scratch: scratch, env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
+	s := leakScan{ctx: ctx, scratch: scratch, unread: new(error), env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
 	tip := trusted
 	if trusted == "" {
 		trusted, tip = base, base
@@ -152,6 +156,11 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	if err != nil {
 		return nil, err
 	}
+	var heads []leak
+	s.old, heads, err = s.oldAndNew(trusted, head, slices.ContainsFunc(slices.Concat(each, whole, merged), s.spans))
+	if err != nil {
+		return nil, err
+	}
 	var out []privguard.Finding
 	seen := map[string]bool{}
 	// By the text too: changed lines at the same place are new content, which
@@ -164,8 +173,8 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 			return
 		}
 		at := f.File + "@" + commit[:min(8, len(commit))]
-		if f.EndLine > f.StartLine {
-			at += "+" + strconv.Itoa(f.EndLine) // Line reads the whole finding back
+		if f.EndLine > f.StartLine || s.project[f.RuleID] {
+			at += "+" + strconv.Itoa(f.EndLine) // Line reads the whole finding back, and that it can span lines
 		}
 		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: at, Line: f.StartLine})
 		seen[keyOf(f, commit)] = true
@@ -173,14 +182,16 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	for _, f := range append(each, merged...) {
 		add(f, f.Commit)
 	}
-	for _, f := range whole {
-		if !seen[keyOf(f, head)] && !s.known(trusted, head, f) {
-			add(f, head)
-		}
+	whole = slices.DeleteFunc(whole, func(f leak) bool { return s.known(trusted, head, f) })
+	for _, f := range append(whole, heads...) {
+		add(f, head)
 	}
 	assets, err := s.assets(strings.Fields(commits))
 	if err != nil {
 		return nil, err
+	}
+	if *s.unread != nil {
+		return nil, *s.unread
 	}
 	out = append(append(out, said...), assets...)
 	if len(out) == 0 && l.Clean != nil {
@@ -226,12 +237,21 @@ func (s *leakScan) borrow(dir string) error {
 // blockAt is every line of the finding in the file at at, their exact bytes;
 // "" if there are none.
 func (s leakScan) blockAt(at string, f leak) string {
-	// exact bytes: a trimmed blank first line would shift every line number
-	now, err := s.output(s.gitDir, "show", at+":"+f.File)
+	return block(s.fileAt(at, f.File), f.StartLine, f.EndLine)
+}
+
+// fileAt is the file at rev, its exact bytes: a trimmed blank first line would
+// shift every line number. "" when rev has no such file; any other failure is
+// kept in s.unread and fails the scan, or two unread files would be the same.
+func (s leakScan) fileAt(rev, file string) string {
+	body, err := s.output(s.gitDir, "show", rev+":"+file)
 	if err != nil {
-		return ""
+		// A submodule's id is no file.
+		if at, lsErr := s.output(s.gitDir, "ls-tree", rev, "--", file); lsErr != nil || at != "" && !strings.HasPrefix(at, "160000 ") {
+			*s.unread = errors.Join(*s.unread, err, lsErr)
+		}
 	}
-	return block(now, f.StartLine, f.EndLine)
+	return body
 }
 
 // block is lines start..end of body, "" when body has no such lines.
@@ -245,17 +265,23 @@ func block(body string, start, end int) string {
 }
 
 // grandfathered reports whether the finding carries a mark and is, as it stands,
-// in the default branch's file: that mark keeps working (D-709).
+// in the default branch's file: that mark keeps working (D-709), for a rule that
+// can go on over several lines only with the whole block unchanged, in whichever
+// file (D-721).
 func (s leakScan) grandfathered(trusted, at string, f leak) bool {
-	return strings.Contains(s.blockAt(at, f), gitleaksMark) && s.known(trusted, at, f)
+	if !strings.Contains(s.blockAt(at, f), gitleaksMark) {
+		return false
+	}
+	if s.spans(f) {
+		return s.old[s.whole(at, f)]
+	}
+	return s.known(trusted, at, f)
 }
 
 // known reports whether all the lines found in the file at at are already in it
 // at rev, together and in that order.
 func (s leakScan) known(rev, at string, f leak) bool {
-	found := s.blockAt(at, f)
-	before, err := s.output(s.gitDir, "show", rev+":"+f.File)
-	return found != "" && err == nil && strings.Contains("\n"+before+"\n", "\n"+found+"\n")
+	return holds(s.fileAt(rev, f.File), s.blockAt(at, f))
 }
 
 // merges returns what only the merge commits selected by revs add. git shows a
@@ -353,7 +379,7 @@ func (l Scanner) Text(ctx context.Context, text string) ([]leak, error) {
 }
 
 // config writes the config and ignore file of rev beside the scan.
-func (s leakScan) config(rev string) error {
+func (s *leakScan) config(rev string) error {
 	for name, fallback := range map[string]string{".gitleaks.toml": "[extend]\nuseDefault = true\n", ".gitleaksignore": ""} {
 		body := fallback
 		have, err := s.git(s.gitDir, "ls-tree", "--name-only", rev, "--", name)
@@ -368,6 +394,11 @@ func (s leakScan) config(rev string) error {
 		if err := os.WriteFile(filepath.Join(s.scratch, name), []byte(body+"\n"), 0o600); err != nil {
 			return err
 		}
+		if name == ".gitleaks.toml" {
+			if s.project, err = projectSpans(body); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
@@ -380,7 +411,7 @@ func (s leakScan) git(dir string, args ...string) (string, error) {
 // output is git's stdout as it is.
 func (s leakScan) output(dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(s.ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = s.env
+	cmd.Env, cmd.Stdin = s.env, strings.NewReader(s.stdin)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("gitleaks gate: git %s: %w", args[0], err)
