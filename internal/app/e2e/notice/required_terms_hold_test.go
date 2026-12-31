@@ -96,7 +96,6 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	}
 	writeList(t, app.TermsPath(cfg.Home), "# gone\n")
 	held := states()
-	t.Log(held)
 	tick(20)
 	if got := states(); got != held {
 		t.Errorf("requirements moved while the list was broken: %s, was %s", got, held)
