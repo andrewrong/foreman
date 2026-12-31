@@ -50,8 +50,11 @@ func TestLocalBindSandboxDeniesLivePorts(t *testing.T) {
 	if got.Path != filepath.Join(node, "node") || got.Args[0] != "--import" || got.Args[2] != "/opt/srt" {
 		t.Fatalf("started %s %q", got.Path, got.Args)
 	}
-	if js := preload(t, got); !strings.Contains(js, "[5432,8080,27740]") {
-		t.Errorf("preload denies no port list:\n%s", js)
+	js := preload(t, got)
+	for _, p := range []string{"5432", "8080", "27740"} {
+		if n := strings.Count(js, `(remote ip \"localhost:`+p+`\")`); n != 1 {
+			t.Errorf("%d denies of port %s:\n%s", n, p, js)
+		}
 	}
 }
 

@@ -3,13 +3,14 @@ package agy
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
 
 // fake writes an executable shell script standing in for the agy CLI: a real
-// child process, so argv, environment, working directory and exit code are real.
+// child process, so argv, stdin, working directory and exit code are real.
 func fake(t *testing.T, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "agy")
@@ -19,139 +20,163 @@ func fake(t *testing.T, body string) string {
 	return p
 }
 
-// agy takes the prompt as the last argument of -p (it never reads stdin), runs
-// in a read-only mode in an empty directory of its own, with the owner's agy
-// home as HOME, and its stdout is the reply.
-// test:agy-oneshot-runs-cli-with-prompt-as-last-argument (D-426)
-func TestAgyOneshotRunsCliWithPromptAsLastArgument(t *testing.T) {
-	rec := filepath.Join(t.TempDir(), "rec")
-	bin := fake(t, `{ echo "ARGS:$*"; echo "LAST:$(for a; do l=$a; done; echo "$l")"; echo "PWD:$(pwd)"; echo "LS:$(ls -A | wc -l | tr -d ' ')"; echo "HOME:$HOME"; } > "`+rec+`"
-echo '{"response":"the reply"}'
-`)
-	got, err := Consult{Command: bin, Home: "/srv/example/agy-home"}.Oneshot(context.Background(), Spec{Model: "agy-x", Prompt: "secret prompt text"})
-	if err != nil {
+// answer is the shell line that ends a stream-json run with this response.
+func answer(response string) string {
+	return "cat <<'EOF'\n{\"event\":\"init\"}\n{\"event\":\"result\",\"result\":{\"status\":\"SUCCESS\",\"response\":\"" + response + "\"}}\nEOF\n"
+}
+
+// box runs the call without a sandbox and remembers it.
+type box struct{ last Call }
+
+func (b *box) Run(ctx context.Context, c Call) error {
+	b.last = c
+	cmd := exec.CommandContext(ctx, c.Program, c.Args...)
+	cmd.Dir, cmd.Stdin, cmd.Stdout, cmd.Stderr = c.Scratch, c.Stdin, c.Stdout, c.Stderr
+	return cmd.Run()
+}
+
+// login is a dedicated home holding a made-up login.
+func login(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	p := filepath.Join(home, tokenFile)
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if got != "the reply" {
-		t.Errorf("reply %q: want the stdout of the CLI", got)
+	if err := os.WriteFile(p, []byte("made-up-login\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return home
+}
+
+func consult(t *testing.T, bin string) Consult {
+	return Consult{Command: bin, Home: login(t), Box: &box{}}
+}
+
+// The prompt reaches agy as one stream-json line on stdin, behind the
+// direct-answer instruction, and never as an argument; the run is in the
+// read-only mode, on a server of its own, in an empty directory that is removed.
+// test:agy-oneshot-prompt-goes-on-stdin-not-argv (D-711)
+func TestAgyOneshotPromptGoesOnStdinNotArgv(t *testing.T) {
+	rec := filepath.Join(t.TempDir(), "rec")
+	bin := fake(t, `{ echo "ARGS:$*"; printf 'STDIN:%s\n' "$(cat)"; echo "LS:$(ls -A | wc -l | tr -d ' ')"; } > "`+rec+`"
+`+answer("the reply"))
+	b := &box{}
+	home := login(t)
+	got, err := Consult{Command: bin, Home: home, Box: b}.Oneshot(context.Background(), Spec{Model: "agy-x", Prompt: "secret prompt \"text\"\nline two"})
+	if err != nil || got != "the reply" {
+		t.Fatalf("reply %q, %v", got, err)
 	}
 	raw, _ := os.ReadFile(rec)
-	r := string(raw)
-	if !strings.Contains(r, "--model agy-x") || !strings.Contains(r, "-p ") || !strings.Contains(r, "secret prompt text") {
-		t.Errorf("argv %q lacks --model or -p <prompt>", r)
+	args, stdin, _ := strings.Cut(string(raw), "\nSTDIN:")
+	for _, want := range []string{"--model agy-x", "--mode plan", "--no-server", "--input-format stream-json", "--output-format stream-json", "--print-timeout"} {
+		if !strings.Contains(args, want) {
+			t.Errorf("argv %q lacks %q", args, want)
+		}
 	}
-	last := strings.Split(strings.Split(r, "\nLAST:")[1], "\nPWD:")[0]
-	if !strings.HasPrefix(last, DirectAnswer) || !strings.HasSuffix(last, "secret prompt text") {
-		t.Errorf("the last argument %q is not the direct-answer instruction followed by the prompt", last)
+	if strings.Contains(args, "secret") || strings.Contains(args, "Answer directly") {
+		t.Errorf("the prompt is in argv: %q", args)
 	}
-	// Print mode must not run tools or edit files: plan is the read-only mode.
-	if !strings.Contains(r, "--mode plan") {
-		t.Errorf("argv %q lacks the read-only mode", r)
+	line, _, _ := strings.Cut(stdin, "\n")
+	if !strings.HasPrefix(line, `{"event":"user","message":{"role":"user","content":"Answer directly in text`) || !strings.HasSuffix(line, `secret prompt \"text\"\nline two"}}`) {
+		t.Errorf("stdin %q", line)
 	}
-	if !strings.Contains(r, "HOME:/srv/example/agy-home") {
-		t.Errorf("HOME is not the configured agy home: %q", r)
+	for _, want := range []string{"do not use tools", "do not write files or plans"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("instruction lacks %q", want)
+		}
 	}
-	if !strings.Contains(r, "LS:0") {
-		t.Errorf("working directory is not empty: %q", r)
+	// This box runs in the scratch directory, which holds the call's HOME alone.
+	if !strings.Contains(stdin, "LS:1") {
+		t.Errorf("scratch holds more than the HOME: %q", stdin)
 	}
-	pwd := strings.TrimPrefix(strings.Split(r, "\n")[2], "PWD:")
-	if _, err := os.Stat(pwd); err == nil {
-		t.Errorf("temporary working directory %s was not removed", pwd)
+	if b.last.Login != home || b.last.Home != filepath.Join(b.last.Scratch, "h") || b.last.Program != bin ||
+		len(b.last.Shared) != 1 || b.last.Shared[0] != filepath.Join(home, tokenFile) {
+		t.Errorf("call %+v", b.last)
+	}
+	// The sandbox puts a unix socket under <scratch>/tmp, and macOS takes 103 bytes.
+	if sock := "/private" + b.last.Scratch + "/tmp/srt-mux-4194304-0.sock"; len(sock) > 103 {
+		t.Errorf("scratch too deep for a socket: %s", sock)
+	}
+	if _, err := os.Stat(b.last.Scratch); err == nil {
+		t.Errorf("temporary directory %s was not removed", b.last.Scratch)
 	}
 }
 
-// Without a configured home the CLI keeps foremand's own HOME, and a prompt
-// over the argument limit is refused, not truncated.
-// test:agy-oneshot-home-default-and-arg-limit (D-426)
-func TestAgyOneshotHomeDefaultAndArgLimit(t *testing.T) {
+// Without a sandbox or a dedicated home nothing runs; a prompt over the limit
+// is refused, not truncated.
+// test:agy-oneshot-refuses-without-box-or-home (D-711)
+func TestAgyOneshotRefusesWithoutBoxOrHome(t *testing.T) {
 	rec := filepath.Join(t.TempDir(), "rec")
-	t.Setenv("HOME", "/srv/example/own-home")
-	bin := fake(t, `echo "$HOME" > "`+rec+`"
-echo '{"response":"ok"}'
-`)
-	if _, err := (Consult{Command: bin}).Oneshot(context.Background(), Spec{Prompt: "x"}); err != nil {
-		t.Fatal(err)
+	bin := fake(t, `echo ran > "`+rec+`"
+`+answer("ok"))
+	for name, c := range map[string]Consult{"no box": {Command: bin, Home: "/srv/example/agy-home"}, "no home": {Command: bin, Box: &box{}}} {
+		if _, err := c.Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
+			t.Errorf("%s: ran", name)
+		}
 	}
-	if raw, _ := os.ReadFile(rec); strings.TrimSpace(string(raw)) != "/srv/example/own-home" {
-		t.Errorf("HOME %q, want the inherited one", raw)
+	if _, err := consult(t, bin).Oneshot(context.Background(), Spec{Prompt: strings.Repeat("a", PromptLimit+1)}); err == nil {
+		t.Error("a prompt over the limit must be an error")
 	}
-	if _, err := (Consult{Command: bin}).Oneshot(context.Background(), Spec{Prompt: strings.Repeat("a", ArgLimit+1)}); err == nil {
-		t.Error("a prompt over the argument limit must be an error")
+	if _, err := os.Stat(rec); err == nil {
+		t.Error("agy was started")
 	}
 }
 
 // A failing CLI is an error that carries its stderr, not an empty reply.
 // test:agy-oneshot-failure-is-error (D-426)
 func TestAgyOneshotFailureIsError(t *testing.T) {
-	bin := fake(t, "echo 'not logged in' >&2\nexit 3\n")
-	got, err := Consult{Command: bin}.Oneshot(context.Background(), Spec{Prompt: "x"})
+	got, err := consult(t, fake(t, "echo 'not logged in' >&2\nexit 3\n")).Oneshot(context.Background(), Spec{Prompt: "x"})
 	if err == nil || !strings.Contains(err.Error(), "not logged in") {
 		t.Fatalf("got %q, %v: want an error with the CLI's stderr", got, err)
 	}
-	if _, err := (Consult{Command: filepath.Join(t.TempDir(), "absent")}).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
+	if _, err := consult(t, filepath.Join(t.TempDir(), "absent")).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
 		t.Error("a missing CLI must be an error")
 	}
-	for name, body := range map[string]string{"empty-stdout": "exit 0\n", "blank-response": "echo '{\"response\":\"  \"}'\n"} {
-		if _, err := (Consult{Command: fake(t, body)}).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
+	for name, body := range map[string]string{"empty-stdout": "exit 0\n", "blank-response": answer("  ")} {
+		if _, err := consult(t, fake(t, body)).Oneshot(context.Background(), Spec{Prompt: "x"}); err == nil {
 			t.Errorf("%s: an empty reply must be an error", name)
 		}
 	}
 }
 
-// plan mode alone makes agy write its answer into a plan file and ask for
-// confirmation (live, 2026-12-14). The consult must ask for a direct text
-// answer, read it from the JSON output's response field, never from the
-// plan-file notice, and keep the instruction ahead of the caller's prompt.
-// test:agy-oneshot-returns-direct-answer-from-json (D-430)
-func TestAgyOneshotReturnsDirectAnswerFromJson(t *testing.T) {
-	rec := filepath.Join(t.TempDir(), "rec")
-	bin := fake(t, `{ echo "ARGS:$*"; echo "STDIN:$(cat | wc -c | tr -d ' ')"; } > "`+rec+`"
-echo '{"session":"s1","response":"2","stats":{"tokens":3}}'
-`)
-	got, err := Consult{Command: bin}.Oneshot(context.Background(), Spec{Model: "m", Prompt: "1+1=?"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != "2" {
-		t.Errorf("reply %q: want the response field, not the JSON document", got)
-	}
-	raw, _ := os.ReadFile(rec)
-	r := string(raw)
-	for _, want := range []string{"--output-format json", "--print-timeout", "--mode plan", "-p ", "STDIN:0"} {
-		if !strings.Contains(r, want) {
-			t.Errorf("argv %q lacks %q", r, want)
-		}
-	}
-	instr := strings.Index(r, "Answer directly in text")
-	ask := strings.Index(r, "1+1=?")
-	if instr < 0 || ask < 0 || instr > ask {
-		t.Errorf("the direct-answer instruction must precede the prompt: %q", r)
-	}
-	for _, want := range []string{"do not use tools", "do not write files or plans"} {
-		if !strings.Contains(r, want) {
-			t.Errorf("instruction lacks %q: %q", want, r)
-		}
-	}
-}
-
-// JSON without a response, or no JSON at all, is a clear error that still
-// shows the raw stdout; a reply that points at a plan file under the agy home
-// is an error saying so (the window cannot read it, and foremand does not).
+// Output without a successful result is a clear error that still shows the raw
+// stdout; a reply that points at a plan file under the agy home is an error
+// saying so (the window cannot read it, and foremand does not).
 // test:agy-oneshot-bad-output-is-clear-error (D-430)
 func TestAgyOneshotBadOutputIsClearError(t *testing.T) {
 	for name, c := range map[string]struct{ out, want string }{
-		"no-response": {`{"session":"s1"}`, `{"session":"s1"}`},
-		"not-json":    {`plain words`, `plain words`},
-		"plan-file": {`{"response":"created plan [implementation_plan.md](file:///agy-home/brain/u1/implementation_plan.md), please confirm"}`,
-			"plan file"},
+		"no-result": {`{"event":"init","conversation_id":"c1"}`, `"conversation_id":"c1"`},
+		"not-json":  {`plain words`, `plain words`},
+		"failed":    {`{"event":"result","result":{"status":"ERROR","response":"half","error":"quota"}}`, `quota`},
+		"plan-file": {`{"event":"result","result":{"status":"SUCCESS","response":"see [implementation_plan.md](file:///agy-home/brain/u1/implementation_plan.md)"}}`, "plan file"},
 	} {
-		bin := fake(t, "cat <<'EOF'\n"+c.out+"\nEOF\n")
-		got, err := Consult{Command: bin}.Oneshot(context.Background(), Spec{Prompt: "x"})
+		got, err := consult(t, fake(t, "cat <<'EOF'\n"+c.out+"\nEOF\n")).Oneshot(context.Background(), Spec{Prompt: "x"})
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: got %q, %v: want an error containing %q", name, got, err, c.want)
 		}
 		if got != "" {
 			t.Errorf("%s: reply %q must be empty on error", name, got)
+		}
+	}
+}
+
+// A call that fails or is cancelled leaves no HOME behind, and the start of a
+// daemon removes what an earlier one of the same tag left.
+// test:agy-oneshot-removes-its-home-when-it-fails (D-711)
+func TestAgyOneshotRemovesItsHomeWhenItFails(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for name, c := range map[string]struct {
+		ctx  context.Context
+		body string
+	}{"exit": {context.Background(), "echo x > \"$PWD/kept\"; exit 3\n"}, "cancelled": {ctx, "exit 0\n"}} {
+		b := &box{}
+		if _, err := (Consult{Command: fake(t, c.body), Home: login(t), Box: b}).Oneshot(c.ctx, Spec{Prompt: "x"}); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+		if _, err := os.Stat(b.last.Scratch); b.last.Scratch == "" || err == nil {
+			t.Errorf("%s: %q was not removed", name, b.last.Scratch)
 		}
 	}
 }

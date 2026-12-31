@@ -28,6 +28,12 @@ func newRig(t *testing.T) *rig {
 	var mu sync.Mutex
 	r.b = &Broker{
 		Clock: r.clk,
+		Check: func(_, _, text string) error {
+			if strings.Contains(text, "BAD") {
+				return errors.New("kind: token")
+			}
+			return nil
+		},
 		Project: func(w string) (string, error) {
 			switch w {
 			case "a-req":
