@@ -2303,8 +2303,6 @@ tests:
 - {"name":"test:window-add-cwd-needs-config-or-flag","covers":["D-482"]}
 - {"name":"test:window-add-dev-cwd-is-current-dir","covers":["D-482"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
-- {"name":"test:window-agy-end-to-end","covers":["D-426","D-430"]}
-- {"name":"test:window-browser-text","covers":["D-712"]}
 - {"name":"test:window-agy-ability-text","covers":["D-711"]}
 - {"name":"test:window-agy-call-has-its-own-home","covers":["D-711"]}
 - {"name":"test:window-agy-checks-every-projects-words","covers":["D-711"]}
@@ -2314,6 +2312,7 @@ tests:
 - {"name":"test:window-agy-refuses-private-prompt","covers":["D-711"]}
 - {"name":"test:window-agy-removes-leftovers-at-start","covers":["D-711"]}
 - {"name":"test:window-agy-sends-nothing-without-check-or-sandbox","covers":["D-711"]}
+- {"name":"test:window-browser-text","covers":["D-712"]}
 - {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
 - {"name":"test:window-cap-checks-the-prompt-first","covers":["D-711"]}
 - {"name":"test:window-cap-daily-limit-survives-restart","covers":["D-711"]}
