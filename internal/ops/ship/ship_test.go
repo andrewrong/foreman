@@ -63,7 +63,7 @@ func TestShipRecordLatest(t *testing.T) {
 	if err := rec.Save(Record{ID: "r1", Exit: 10, Phase: "merge", Conflicts: []string{"a.txt"}}); err != nil {
 		t.Fatal(err)
 	}
-	clk.Advance(time.Hour)
+	clk.Advance(time.Hour) // sync-advance: nothing waits, this only dates the next record
 	if err := rec.Save(Record{ID: "r2", Exit: 0, Phase: "done", Pushed: "abc"}); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func TestShipRecordLatest(t *testing.T) {
 			t.Errorf("temp file left behind: %s", e.Name())
 		}
 	}
-	clk.Advance(8 * 24 * time.Hour)
+	clk.Advance(8 * 24 * time.Hour) // sync-advance: nothing waits, this only ages the records
 	if err := Prune(dir, clk.Now(), 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}

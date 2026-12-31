@@ -55,6 +55,6 @@ func TestKeeperReportsConfigErrorOnce(t *testing.T) {
 		t.Fatalf("a different error is a new notice: %q", n)
 	}
 	cancel()
-	r.clk.Advance(k.Tick)
+	r.clk.Advance(k.Tick) // sync-advance: cancel alone ends the loop
 	<-done
 }

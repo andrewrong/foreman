@@ -20,6 +20,7 @@ tests:
 - {"name":"check:size-limits","covers":["C-03","D-024","D-181","D-236","D-297","D-611","D-612","D-613"]}
 - {"name":"check:spec-lint","covers":["C-12","C-14","D-015","D-025","D-058","D-062","D-076"]}
 - {"name":"check:spec-phase-tags","covers":["D-042","format-rules:F10"]}
+- {"name":"check:sync-advance","covers":["D-705"]}
 - {"name":"check:test-budget","covers":["C-06","D-117"]}
 - {"name":"check:test-slow","covers":["D-268"]}
 - {"name":"test:abnormal-usage-alerts-owner","covers":["D-120"]}
@@ -410,6 +411,7 @@ tests:
 - {"name":"test:cleanup-keeps-window-private-docs","covers":["D-686"]}
 - {"name":"test:client-get-passthrough","covers":["D-490"]}
 - {"name":"test:client-post","covers":["D-506"]}
+- {"name":"test:clock-fake-advance-when-blocked","covers":["D-705"]}
 - {"name":"test:clock-fake-block-until","covers":["D-267"]}
 - {"name":"test:close-cancels-and-awaits-rehearsal-warm","covers":["D-687"]}
 - {"name":"test:cmd-kind","covers":["D-641"]}

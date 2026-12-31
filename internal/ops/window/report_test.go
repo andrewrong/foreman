@@ -100,13 +100,13 @@ func (f *follower) step(id string) {
 	if id != "" {
 		f.r.write(f.r.win("p0-req", "session"), id+"\n")
 	}
-	f.r.clk.Advance(time.Second)
+	f.r.clk.AdvanceWhenBlocked(1, time.Second)
 	f.r.clk.BlockUntil(1)
 }
 
 func (f *follower) stop() int {
 	f.r.gone.Store(true)
-	f.r.clk.Advance(time.Second)
+	f.r.clk.AdvanceWhenBlocked(1, time.Second)
 	return <-f.done
 }
 

@@ -1838,3 +1838,9 @@ decisions:
     enforced_by: "check:module-deps；test:size-limits"
     status: active
     # end D-703
+  - id: D-705
+    date: 2026-12-31
+    statement: "（任务 718；接 D-267。事因：两天内两次 CI 挂起都是测试在被测 goroutine 重新挂上定时器之前就推进了假时钟。）D-705：① 假时钟加 AdvanceWhenBlocked(n, d)：等到有 n 个定时器后在同一把锁内推进。② repocheck：用了 BlockUntil 或 AdvanceWhenBlocked 的测试文件里，不紧跟在 BlockUntil 之后的 Advance 必须同行写 // sync-advance: <理由>。"
+    enforced_by: "test:clock-fake-advance-when-blocked；check:sync-advance"
+    status: active
+    # end D-705

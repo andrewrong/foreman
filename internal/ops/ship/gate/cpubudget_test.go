@@ -43,7 +43,7 @@ func TestShipGateGoCommandsUseCpuBudget(t *testing.T) {
 		t.Fatal("go build ran while the budget was exhausted")
 	}
 	held.Release()
-	fk.Advance(cpubudget.Poll)
+	fk.AdvanceWhenBlocked(1, cpubudget.Poll)
 	if err := <-done; err != nil {
 		t.Fatalf("Fast: %v\n%s", err, r.out)
 	}
