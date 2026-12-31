@@ -31,7 +31,10 @@ func (s *Scheduler) blueprint(ctx context.Context) (bool, error) {
 
 type BPHost struct{ s *Scheduler } // lends the stage handlers via one pseudo step per requirement
 
-func (h BPHost) Serves(id string) bool                { return h.s.pj(id) != nil }
+func (h BPHost) Serves(id string) bool {
+	p := h.s.pj(id)
+	return p != nil && (p.Held == nil || !p.Held())
+}
 func (h BPHost) Model(role string) string             { return h.s.d.Models[role] }
 func (h BPHost) Dir(runID string) string              { return h.s.runDir(runID) }
 func (h BPHost) Finished(runID, outcome string) error { return h.s.removeRunFiles(runID, outcome) }

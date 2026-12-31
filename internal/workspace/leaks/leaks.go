@@ -175,12 +175,13 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 
 // known reports whether the line found in the file at at is already in it at rev.
 func (s leakScan) known(rev, at string, f leak) bool {
-	now, err := s.git(s.gitDir, "show", at+":"+f.File)
+	// exact bytes: a trimmed blank first line would shift every line number
+	now, err := s.output(s.gitDir, "show", at+":"+f.File)
 	lines := strings.Split(now, "\n")
 	if err != nil || f.StartLine < 1 || f.StartLine > len(lines) {
 		return false
 	}
-	before, err := s.git(s.gitDir, "show", rev+":"+f.File)
+	before, err := s.output(s.gitDir, "show", rev+":"+f.File)
 	return err == nil && slices.Contains(strings.Split(before, "\n"), lines[f.StartLine-1])
 }
 
@@ -289,13 +290,19 @@ func (s leakScan) config(rev string) error {
 }
 
 func (s leakScan) git(dir string, args ...string) (string, error) {
+	out, err := s.output(dir, args...)
+	return strings.TrimSpace(out), err
+}
+
+// output is git's stdout as it is.
+func (s leakScan) output(dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(s.ctx, "git", append([]string{"-C", dir}, args...)...)
 	cmd.Env = s.env
 	out, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("gitleaks gate: git %s: %w", args[0], err)
 	}
-	return strings.TrimSpace(string(out)), nil
+	return string(out), nil
 }
 
 // log scans the commits logOpts selects. The source is the git directory, so

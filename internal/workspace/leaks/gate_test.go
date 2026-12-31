@@ -161,6 +161,24 @@ func TestLeaksMergeOnlyContent(t *testing.T) {
 	}
 }
 
+// Blank lines at the top of a file do not shift the line a finding is compared
+// on: what a merge adds is not taken for what a parent had (D-708).
+func TestLeaksKnownComparesExactLines(t *testing.T) {
+	t.Parallel()
+	held := "\n\n\none\ntwo\nthree\n"
+	r, _ := newRepo(t, map[string]string{"cfg.txt": held})
+	r.git("checkout", "-q", "main")
+	r.commit(map[string]string{"main.txt": "m\n"})
+	r.git("checkout", "-q", "step")
+	start := r.commit(map[string]string{"new.txt": "n\n"})
+	r.git("merge", "-q", "--no-ff", "--no-commit", "main")
+	merge := r.commit(map[string]string{"cfg.txt": "\n\n\n" + genericLine() + "\none\ntwo\nthree\n"})
+	r.commit(map[string]string{"cfg.txt": held})
+	if got, want := r.found(start, "main"), "cfg.txt@"+merge[:8]+":4: generic-api-key [gitleaks]"; got != want {
+		t.Errorf("found %q, want %q", got, want)
+	}
+}
+
 // test:leaks-word-lists-must-be-there (D-708): without the global list, or with
 // an unreadable project list, the gate stops and names the file only.
 func TestLeaksWordListsMustBeThere(t *testing.T) {

@@ -17,8 +17,9 @@ func TestOnboardBrokenListsHoldAndTellOnce(t *testing.T) {
 	clk := clock.NewFake(time.Date(2027, 1, 10, 12, 0, 0, 0, time.UTC))
 	o := admissionDB(t, clk)
 	var broken error
-	var told []string
+	var told, owner []string
 	one := bTarget(t, cleanFiles(), "w")
+	one.NotifyOwner = func(_ context.Context, _, text string) { owner = append(owner, text) }
 	one.Lists = func() error { return broken }
 	one.NotifyMain = func(_ context.Context, text string) {
 		if strings.Contains(text, "词表") {
@@ -44,10 +45,17 @@ func TestOnboardBrokenListsHoldAndTellOnce(t *testing.T) {
 	if !o.Due(one.Project, clk.Now()) {
 		t.Error("a broken list waits for the next recheck to be told")
 	}
-	for range 2 {
-		check(t, o, one)
-		check(t, o, two)
+	// The daemon's loop: only what is due is checked.
+	loop := func() {
+		for _, tg := range []ObTarget{one, two} {
+			if o.Due(tg.Project, clk.Now()) {
+				check(t, o, tg)
+			}
+		}
 	}
+	loop()
+	check(t, o, one)
+	check(t, o, two)
 	if len(told) != 1 || !strings.Contains(told[0], "config/sensitive-terms.txt") {
 		t.Errorf("told %q", told)
 	}
@@ -58,13 +66,23 @@ func TestOnboardBrokenListsHoldAndTellOnce(t *testing.T) {
 		t.Errorf("status: %s", lines)
 	}
 
+	if len(owner) != 1 || !strings.Contains(owner[0], "config/sensitive-terms.txt") || !strings.Contains(owner[0], "自动恢复") {
+		t.Errorf("owner told %q", owner)
+	}
+	restarted := &Onboarding{DB: o.DB, Clock: clk}
+	check(t, restarted, one)
+	if len(owner) != 1 || len(told) != 1 {
+		t.Errorf("a restart told again: %q", owner)
+	}
+
 	broken = nil
 	both(true, "repaired, no restart and no check")
-	check(t, o, one)
-	check(t, o, two)
-	broken = errors.New("gone again")
-	check(t, o, one)
-	if len(told) != 2 {
-		t.Errorf("a second breakage: told %q", told)
+	clk.Advance(time.Minute)
+	loop()
+	broken = errors.New("gone again: config/sensitive-terms.txt")
+	clk.Advance(time.Minute)
+	loop()
+	if len(owner) != 2 || len(told) != 2 {
+		t.Errorf("a second breakage the same day: owner %q, told %q", owner, told)
 	}
 }

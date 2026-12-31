@@ -90,14 +90,28 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	// The global list broken: every project holds, the development window is
 	// told once, nothing is handed off, and the repair alone resumes (D-708).
 	writeList(t, list, "axolotl\n")
+	states := func() (s string) {
+		Query(t, a, `SELECT group_concat(id || ':' || COALESCE(json_extract(bp, '$.state'), '') || ':' || COALESCE(json_extract(bp, '$.errs'), 0), ' ') FROM requirements`, &s)
+		return s
+	}
 	writeList(t, app.TermsPath(cfg.Home), "# gone\n")
-	tick(6)
+	held := states()
+	t.Log(held)
+	tick(20)
+	if got := states(); got != held {
+		t.Errorf("requirements moved while the list was broken: %s, was %s", got, held)
+	}
 	a.CheckOnboarding(context.Background()) // the daemon's background recheck
 	a.CheckOnboarding(context.Background())
 	if a.Onboard.Served("p") || a.Onboard.Served("q") {
 		t.Errorf("global list emptied: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
 	}
 	var notes, handoffs int
+	var told int
+	Query(t, a, `SELECT count(*) FROM notify_queue WHERE message LIKE '%sensitive-terms.txt%'`, &told)
+	if told != 1 {
+		t.Errorf("owner told %d times, want once", told)
+	}
 	Query(t, a, `SELECT count(*) FROM main_notes WHERE text LIKE '%sensitive-terms.txt%'`, &notes)
 	Query(t, a, `SELECT count(*) FROM requirements WHERE status = 'handoff'`, &handoffs)
 	if notes != 1 || handoffs != 0 {
@@ -106,5 +120,9 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	writeList(t, app.TermsPath(cfg.Home), "okapi\n")
 	if !a.Onboard.Served("p") || !a.Onboard.Served("q") {
 		t.Errorf("global list restored: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
+	}
+	tick(20)
+	if got := states(); got == held {
+		t.Errorf("nothing resumed after the repair: %s", got)
 	}
 }

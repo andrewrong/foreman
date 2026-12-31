@@ -91,6 +91,9 @@ type ObTarget struct {
 	// Lists says why the privacy gate's word lists cannot be used, nil when they
 	// can; judged at every use, like RequireTerms (D-708). nil skips it.
 	Lists func() error
+	// NotifyOwner sends the owner the one message about unusable lists; subject
+	// is new for every breakage. nil sends nothing.
+	NotifyOwner func(ctx context.Context, subject, text string)
 	// NotifyMain receives the message for the development window about the items
 	// only configuration can settle (D-414; the owner is not pushed); nil leaves
 	// no note. The other items are only in the report and in status (D-681).
@@ -121,9 +124,8 @@ type Onboarding struct {
 	mu    sync.Mutex // guards state and told
 	state map[string]*obState
 	told  map[string]string // project -> owner findings already notified
-	// listsTold holds the projects whose broken lists were seen: one note covers
-	// them all until none is left.
-	listsTold map[string]bool
+	// broken holds the projects whose lists could not be used when last checked.
+	broken map[string]bool
 }
 
 // notYetChecked are the OB items outside this task: listed, not enforced.
@@ -353,8 +355,8 @@ func (o *Onboarding) Due(project string, now time.Time) bool {
 	o.mu.Lock()
 	told := st.listsTold
 	o.mu.Unlock()
-	if !told && st.listsErr() != nil {
-		return true // lists broke since the last check: hold is immediate, tell it now
+	if told != (st.listsErr() != nil) {
+		return true // lists broke or were repaired since the last check: record it now
 	}
 	if len(failed(st.results)) > 0 {
 		return now.Sub(st.at) >= ObRetryAfter

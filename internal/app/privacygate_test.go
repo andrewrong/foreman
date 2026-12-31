@@ -50,6 +50,17 @@ func TestGatePrTextIsScanned(t *testing.T) {
 	t.Parallel()
 	cfg := Config{Home: testkit.ShortDir(t, "pt"), Project: "p"}
 	_, secret := testkit.FakeSecret()
+	// Without a usable global list nothing is sent, waived or not, and it is no
+	// finding: nobody is asked to change the text.
+	for _, waive := range []string{"", "scanned elsewhere"} {
+		cfg.SecretScanWaive = waive
+		got, _, err := (&App{}).textChecker(cfg).Check("a plain body")
+		var refused *privguard.Refusal
+		if err == nil || errors.As(err, &refused) || got.String() != "" {
+			t.Errorf("no list, waive %q: sent %q, err %v", waive, got.String(), err)
+		}
+	}
+	testkit.WriteFile(t, TermsPath(cfg.Home), "fixtureownerword\n")
 	for _, c := range []struct {
 		name, waive, text string
 		sent              bool

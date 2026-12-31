@@ -1128,6 +1128,7 @@ tests:
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
+- {"name":"test:leaks-known-compares-exact-lines","covers":["D-708"]}
 - {"name":"test:leaks-merge-only-content","covers":["D-708"]}
 - {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
 - {"name":"test:leaks-oversized-blob-is-not-read","covers":["D-708"]}

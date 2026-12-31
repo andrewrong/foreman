@@ -43,17 +43,33 @@ func foremanGit() wsgit.Identity {
 func ident(i wsgit.Identity) string { return i.Name + " <" + i.Email + ">" }
 
 // textChecker checks what is sent to GitHub as a pull request's title and body
-// and as a merge message.
+// and as a merge message. Nothing is sent while the word lists cannot be used:
+// privguard reads a missing list as no words (D-708).
 func (a *App) textChecker(cfg Config) privguard.Checker {
 	terms := privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}
+	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath}
+	checker := listedChecker{Checker: terms, lists: func() error { return integrate.GateLists(lists, cfg.Project) }}
 	if strings.TrimSpace(cfg.SecretScanWaive) != "" {
-		return terms
+		return checker
 	}
 	scanner, ok := cfg.Leaks.(leaks.Scanner)
 	if !ok {
 		scanner = leaks.Scanner{Clean: &sync.Map{}}
 	}
-	return leaks.Checker{Inner: terms, Scanner: scanner}
+	return leaks.Checker{Inner: checker, Scanner: scanner}
+}
+
+// listedChecker is Checker behind the lists it needs.
+type listedChecker struct {
+	privguard.Checker
+	lists func() error
+}
+
+func (c listedChecker) Check(text string) (privguard.Checked, int, error) {
+	if err := c.lists(); err != nil {
+		return privguard.Checked{}, 0, err
+	}
+	return c.Checker.Check(text)
 }
 
 // GateLines is the status section of the privacy gate, per served project.
