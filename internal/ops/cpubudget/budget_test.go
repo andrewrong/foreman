@@ -189,6 +189,9 @@ func TestCpuBudgetFifoAndHeavyFallback(t *testing.T) {
 	if !pending(medium) {
 		t.Fatal("the medium request ran while the heavy one held the budget")
 	}
+	// The last Advance fired the medium request's timer too: it must be waiting
+	// on a new one, or the next Advance passes before it and it never wakes.
+	fk.BlockUntil(1)
 	h.l.Release()
 	fk.Advance(Poll)
 	if m := <-medium; m.err != nil {
