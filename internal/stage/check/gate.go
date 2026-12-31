@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -29,6 +30,11 @@ type GateRun struct {
 	At       time.Time
 }
 
+// LeakScanner is the secret scanner of the projects' CI (leaks.Scanner).
+type LeakScanner interface {
+	Scan(ctx context.Context, dir, base, head, trusted string) ([]privguard.Finding, error)
+}
+
 // GateProof is what makes a gate run provable.
 type GateProof struct {
 	Project string
@@ -39,6 +45,12 @@ type GateProof struct {
 	// Pre refuses before the library is called.
 	Pre    func() error
 	Record func(context.Context, GateRun)
+	// Leaks is the second scanner, run unless LeaksWaived gives a reason;
+	// without either, nothing passes.
+	Leaks       LeakScanner
+	LeaksWaived string
+	// DefaultRef is the default branch in the scanned repository, if known.
+	DefaultRef string
 }
 
 // Scan runs gate over base..head, turning a panic of the library or a scan
@@ -58,7 +70,7 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 	}
 	err := p.allowed(gate)
 	if err == nil {
-		err = bounded(ctx, clk, func(ctx context.Context) error { return gate.Check(ctx, dir, base, head) })
+		err = bounded(ctx, clk, func(ctx context.Context) error { return p.both(ctx, gate, dir, base, head) })
 	} else {
 		run.Rules = "not-run"
 	}
@@ -74,6 +86,27 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 		p.Record(context.WithoutCancel(ctx), run)
 	}
 	return err
+}
+
+// both runs privguard and, unless waived, gitleaks; one refusal holds both.
+func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base, head string) error {
+	err := gate.Check(ctx, dir, base, head)
+	var refused *privguard.Refusal
+	if strings.TrimSpace(p.LeaksWaived) != "" || (err != nil && !errors.As(err, &refused)) {
+		return err
+	}
+	if p.Leaks == nil {
+		return errors.New("privacy gate: no gitleaks scanner set; nothing passed")
+	}
+	found, lerr := p.Leaks.Scan(ctx, dir, base, head, p.DefaultRef)
+	if lerr != nil || len(found) == 0 {
+		return errors.Join(lerr, err)
+	}
+	if refused == nil {
+		refused = &privguard.Refusal{}
+	}
+	refused.Findings = append(refused.Findings, found...)
+	return refused
 }
 
 func (p GateProof) allowed(gate privguard.PushGate) error {

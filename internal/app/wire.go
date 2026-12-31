@@ -73,6 +73,7 @@ type ProjectConfig struct {
 	Guardrails              []model.Guardrail // H6 list of this project (D-063, D-311)
 	CoderContextFiles       []string          // coder.context_files (D-224)
 	RequireTerms            bool              // require_terms (D-692)
+	SecretScanWaive         string            // secret_scan_waive (D-704)
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -109,7 +110,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, RequireTerms: c.RequireTerms, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, RequireTerms: c.RequireTerms, SecretScanWaive: c.SecretScanWaive, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -135,7 +136,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC, c.R1Declared = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC, pc.R1Declared
 	c.Profile = pc.Profile
-	c.RectifyUntil, c.RequireTerms = pc.RectifyUntil, pc.RequireTerms
+	c.RectifyUntil, c.RequireTerms, c.SecretScanWaive = pc.RectifyUntil, pc.RequireTerms, pc.SecretScanWaive
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	c.CoderContextFiles = pc.CoderContextFiles
 	c.Guardrails = pc.Guardrails

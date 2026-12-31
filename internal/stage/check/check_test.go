@@ -53,6 +53,13 @@ func newWorld(t *testing.T) *world { return newWorldExec(t, nil) }
 
 func newWorldExec(t *testing.T, ex wsgit.ExecFunc) *world { return newWorldSeeded(t, ex, nil) }
 
+// noLeaks stands in for gitleaks in the tests that are not about it.
+type noLeaks struct{}
+
+func (noLeaks) Scan(context.Context, string, string, string, string) ([]privguard.Finding, error) {
+	return nil, nil
+}
+
 // newWorldSeeded is newWorldExec whose default branch already has the files.
 func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *world {
 	t.Helper()
@@ -78,7 +85,7 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 			}
 		}
 	})
-	w := &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
+	w := &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Proof: GateProof{Leaks: noLeaks{}}, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
 		Launcher: launch.Launcher{PassThrough: true},
 		// integrate/ stays denyWrite, as in the deployed policy.
 		Policy: policy.Inputs{DenyWrite: []string{filepath.Join(root, "db"), integ.Path},

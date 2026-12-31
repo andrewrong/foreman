@@ -1850,3 +1850,9 @@ decisions:
     enforced_by: "test:draft-check-applies-current-privguard-rules；test:push-gate-applies-gitleaks-rule-path；check:deps-registry"
     status: active
     # end D-707
+  - id: D-704
+    date: 2026-12-31
+    statement: "（任务 717；owner 2026-12-31。扫描器在新 package internal/workspace/leaks（自成职责，stage 检查与会话钩子共用）。事因：R-privguard-22 的提交里有一处只被 gitleaks generic-api-key 规则拒绝的内容，本地门禁按 D-287 ③ 只作提示并记 clean，项目 CI 跑原版 gitleaks 扫历史而失败；需求分支只追加、不强推，追加提交清不掉历史，整个需求只能作废。与 D-287 的关系：D-287 ③ 不变，privguard 自己的通用规则仍只作提示、不阻塞；本条是另一个扫描器，复现项目 CI 的裁决。）D-704：① 每个受管项目默认开启：check 阶段与首次推送前的隐私门禁在 privguard 之后跑 gitleaks 8.30.1（PATH 上版本相符的 gitleaks，否则 mise x），任何命中即拒绝。扫范围内每个提交（与 CI 一致），并把整段改动合成一个提交再扫一次（覆盖只存在于合并提交里的内容）；只看新增内容，默认分支上已有的行不拦。② 扫描配置取自默认分支侧（head 与默认分支的 merge base）的 .gitleaks.toml 与 .gitleaksignore，gitattributes 同样取自该处；步骤自己改这些文件不生效（不另拒绝，评审照常看到改动）。行内 gitleaks:allow 与 CI 行为一致，新增的标记在评审 diff 里可见。③ 扫描器缺失、跑不起来、部分扫描或没有可用报告是环境错误，绝不当作 clean。④ 项目配置 secret_scan_waive 写明理由才关闭。⑤ check 失败文字要求 coder 改写本步骤自己未合并的提交（git reset --soft 到步骤起点后重新提交），不要追加删行提交，不引用命中内容。未覆盖：提交信息只由 privguard 检查（gitleaks 不扫信息）；项目 .gitleaks.toml 里用相对路径 extend 时门禁报环境错误；已进入默认分支的放行改动合并后才对门禁生效。"
+    enforced_by: "test:check-gitleaks-refuses-and-rewrite-passes；test:leaks-config-from-the-trusted-side；test:leaks-scans-only-what-is-added；test:leaks-unavailable-is-an-error"
+    status: active
+    # end D-704

@@ -119,6 +119,16 @@ jobs:
           if [ -n "$files" ]; then echo "not gofmt-clean:"; echo "$files"; exit 1; fi
       - if: matrix.shard == 'rest'
         run: go vet ./...
+      # The privacy gate runs the projects' gitleaks (D-704); its tests need the binary.
+      - name: install gitleaks (checksum verified)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb # privguard:allow release-checksum
+        run: |
+          curl --retry 5 --retry-all-errors --retry-delay 5 -sSfL -o gitleaks.tgz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  gitleaks.tgz" | sha256sum -c -
+          mkdir "$RUNNER_TEMP/gl" && tar -xzf gitleaks.tgz -C "$RUNNER_TEMP/gl" gitleaks
+          echo "$RUNNER_TEMP/gl" >> "$GITHUB_PATH"
       - name: go test
         run: |
           set -o pipefail

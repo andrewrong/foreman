@@ -124,8 +124,9 @@ func TestRequireTermsReachesProjectGate(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, pc := range cfg.projectConfigs() {
-		if got, want := (&App{}).gateProof(cfg.forProject(pc)).RequireTerms, pc.Name != "c"; got != want {
-			t.Errorf("project %s: require_terms %v, want %v", pc.Name, got, want)
+		pc.SecretScanWaive = pc.Name // D-704
+		if got, want := (&App{}).gateProof(cfg.forProject(pc)), pc.Name != "c"; got.RequireTerms != want || got.LeaksWaived != pc.Name {
+			t.Errorf("project %s: gate %+v, want require_terms %v", pc.Name, got, want)
 		}
 	}
 }

@@ -332,6 +332,7 @@ tests:
 - {"name":"test:check-fetch-failure-is-infra-and-not-retried","covers":["D-549"]}
 - {"name":"test:check-fetch-lockfile-failure-goes-to-coder","covers":["D-549"]}
 - {"name":"test:check-fetches-requirement-dependencies-once","covers":["D-549"]}
+- {"name":"test:check-gitleaks-refuses-and-rewrite-passes","covers":["D-704"]}
 - {"name":"test:check-health-fail-after-three-failures","covers":["D-480"]}
 - {"name":"test:check-lockfile-mismatch-is-a-requirement-failure","covers":["D-544"]}
 - {"name":"test:check-off-disables-checker","covers":["D-480"]}
@@ -1119,6 +1120,9 @@ tests:
 - {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
 - {"name":"test:launcher-denies-configured-live-ports","covers":["D-650","D-652"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
+- {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
+- {"name":"test:leaks-scans-only-what-is-added","covers":["D-704"]}
+- {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
 - {"name":"test:legacy-foreman-hold-loads","covers":["D-676"]}

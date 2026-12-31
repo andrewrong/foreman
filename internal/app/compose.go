@@ -239,7 +239,8 @@ type Config struct {
 
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
 	// RequireTerms is require_terms of the project (D-692).
-	RequireTerms bool
+	RequireTerms    bool
+	SecretScanWaive string // secret_scan_waive (D-704)
 	// Logf, if set, receives failures that do not stop a requirement.
 	Logf func(format string, args ...any)
 	// SpawnCheck, if set, starts the background L0 run (D-202) in place of a goroutine.

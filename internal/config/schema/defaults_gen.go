@@ -136,6 +136,7 @@ var keyTable = []keyRow{
 	{"admission.rectify_until", "projects/<p>.toml", "string", "unset", "D-323", ""},
 	{"service", "projects/<p>.toml", "table_list", "unset", "CF-01, D-335", ""},
 	{"require_terms", "projects/<p>.toml", "bool", "false", "D-692", ""},
+	{"secret_scan_waive", "projects/<p>.toml", "string", "unset", "D-704", ""},
 	{"approved_image", "projects/<p>.toml", "table_list", "unset", "D-636", ""},
 	{"database", "projects/<p>.toml", "table_list", "unset", "CF-01, D-335", ""},
 	{"pii_mask", "projects/<p>.toml", "string_list", "unset", "CF-01", ""},
