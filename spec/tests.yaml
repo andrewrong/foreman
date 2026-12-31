@@ -98,6 +98,7 @@ tests:
 - {"name":"test:blueprint-adopted-session-cpu-watched","covers":["D-680"]}
 - {"name":"test:blueprint-adopted-session-keeps-deadline","covers":["D-680"]}
 - {"name":"test:blueprint-adopted-session-stops-on-cancel","covers":["D-680"]}
+- {"name":"test:blueprint-allow-mark-question-two-answers","covers":["D-709"]}
 - {"name":"test:blueprint-approved-image-reaches-done","covers":["D-636"]}
 - {"name":"test:blueprint-bad-result-finding-carries-raw-text","covers":["D-248"]}
 - {"name":"test:blueprint-bad-result-resumes-same-session","covers":["D-223"]}
@@ -1145,12 +1146,15 @@ tests:
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
 - {"name":"test:leaks-known-compares-exact-lines","covers":["D-708"]}
+- {"name":"test:leaks-marked-lines-are-approved-per-content","covers":["D-709"]}
 - {"name":"test:leaks-merge-only-content","covers":["D-708"]}
 - {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
+- {"name":"test:leaks-new-allow-mark-does-not-suppress","covers":["D-709"]}
 - {"name":"test:leaks-oversized-blob-is-not-read","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-trouble-and-cache","covers":["D-708"]}
 - {"name":"test:leaks-privguard-panic-is-an-error","covers":["D-714"]}
+- {"name":"test:leaks-privguard-allow-does-not-suppress","covers":["D-709"]}
 - {"name":"test:leaks-raw-bytes-of-every-blob","covers":["D-708"]}
 - {"name":"test:leaks-refuses-hidden-text","covers":["D-708"]}
 - {"name":"test:leaks-scans-only-what-is-added","covers":["D-704"]}

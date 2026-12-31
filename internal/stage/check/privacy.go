@@ -1,0 +1,58 @@
+package check
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/privguard"
+)
+
+// privacy is the check-stage scan of D-131 1: the step's commits since the
+// squash base go through the same gate as a push. A finding is check_fail (the
+// coder fixes it before merge-back); a scan that cannot run is an error. What
+// only an allow mark covers, and the coder has been told about, asks the owner
+// (D-709).
+func privacy(ctx context.Context, env Env, r Request, head string) (model.Event, bool, error) {
+	reqID := strings.TrimPrefix(r.SessionBranch, "foreman/")
+	base, err := env.Integ.StepBase(ctx, reqID, integrate.StepRefPrefix+"steps/"+r.StepID)
+	if err != nil {
+		return model.Event{}, false, fmt.Errorf("check: privacy scan base: %w", err)
+	}
+	env.Proof.DefaultRef = "refs/remotes/mirror/" + env.Integ.Default
+	err = env.Proof.Scan(ctx, env.Gate, reqID, r.StepID, env.Integ.Path, base, head)
+	var refused *privguard.Refusal
+	var marked *integrate.MarkedRefusal
+	switch {
+	case err == nil:
+		return model.Event{}, false, nil
+	case !errors.As(err, &refused):
+		return model.Event{}, false, fmt.Errorf("check: privacy scan: %w", err)
+	}
+	advice := ""
+	if errors.As(err, &marked) {
+		advice = markAdvice
+		asked, err := env.Proof.Marks.Settle(ctx, env.Proof.Project, reqID, marked)
+		if err != nil {
+			return model.Event{}, false, fmt.Errorf("check: privacy marks: %w", err)
+		}
+		if asked != "" {
+			return model.Event{Name: model.EventMarkAsk, Head: head, Detail: model.MarkAskPrefix + asked}, true, nil
+		}
+	}
+	return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"privguard"},
+		LogTail: refused.Report("step") + advice + rewriteAdvice(base)}, true, nil
+}
+
+const markAdvice = "\nA new gitleaks:allow or privguard:allow mark does not count: only the owner can let a marked line through. Do not mark a fake secret or address: build it at run time (assemble or generate it in the test), so that no scanner finds it in any file or commit."
+
+// rewriteAdvice tells the coder how to get a finding out of the step: the
+// scan reads every commit, so a later commit that removes the line does not. It
+// closes the report, because a cut failure text keeps its end.
+func rewriteAdvice(base string) string {
+	return "\nThe privacy gate (privguard and gitleaks) refused this step. Rewrite your own unmerged commits of it: git reset --soft " + base +
+		", fix the files or the message, commit again with a plain git commit (no --author, -C or -c, so it takes the configured identity). Do not add a commit that removes the line, and do not push."
+}

@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"slices"
@@ -114,5 +115,51 @@ func TestPushRefusesAGitleaksFinding(t *testing.T) {
 	}
 	if refs := testkit.Git(t, f.Remote, "for-each-ref", "refs/heads/foreman"); refs != "" {
 		t.Errorf("the branch was pushed: %s", refs)
+	}
+}
+
+// test:allow-mark-needs-the-owner (D-709): a marked secret gets one rework
+// round, then one question; a command-line answer is not the owner's, his tap
+// lets the line through every gate and `foreman status` lists it.
+func TestAllowMarkNeedsTheOwner(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	q := NewScriptQueue(t)
+	value, secret := testkit.FakeSecret()
+	marked := map[string]string{"cfg.txt": strings.TrimSuffix(secret, "\n") + " # gitleaks:allow\n"}
+	first := CoderCommits("implement Sum", OkFiles())
+	first.Actions = slices.Insert(first.Actions, len(first.Actions)-2,
+		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: marked["cfg.txt"]}},
+		scripted.Action{Git: []string{"add", "-A"}},
+		scripted.Action{Git: []string{"commit", "-q", "--no-verify", "-m", "add config"}})
+	again := CoderCommits("keep the config", marked)
+	again.Actions = slices.Insert(again.Actions, 0, scripted.Action{Git: []string{"reset", "-q", "--soft", "HEAD~1"}})
+	q.Push(api.RoleCoder, first)
+	q.Push(api.RoleCoder, again)
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	f, a, clk, _ := WorldTuned(t, q, func(c *app.Config) { c.SessionMaxTurns, c.Leaks = 50, nil })
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 120, "hold_privacy")
+	var id, what string
+	if err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT id, what FROM asks WHERE req_id = ? AND status = 'open'`, ReqID).Scan(&id, &what)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(what, "cfg.txt 第 1 行") || strings.Contains(what, value) {
+		t.Errorf("question: %q", what)
+	}
+	if _, err := a.Answer(ctx, id, "mark_ok", "", ""); err == nil || !strings.Contains(err.Error(), "owner") {
+		t.Fatalf("a command-line answer: %v", err)
+	}
+	if err := a.OwnerTap(ctx, ReqID, id, "mark_ok"); err != nil {
+		t.Fatal(err)
+	}
+	DriveBlueprint(t, a, clk, 120, "done")
+	if out := testkit.Git(t, f.Remote, "log", "-p", "--all"); !strings.Contains(out, value) {
+		t.Error("the approved line did not reach the remote")
+	}
+	if got := strings.Join(a.GateLines(), "\n"); !strings.Contains(got, "cfg.txt 第 1 行") || strings.Contains(got, value) {
+		t.Errorf("status: %q", got)
 	}
 }

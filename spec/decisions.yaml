@@ -1899,3 +1899,9 @@ decisions:
     retires_tests: ["test:agy-oneshot-runs-cli-with-prompt-as-last-argument", "test:agy-oneshot-home-default-and-arg-limit", "test:agy-oneshot-returns-direct-answer-from-json"]
     status: active
     # end D-711
+  - id: D-709
+    date: 2026-12-31
+    statement: "（任务 722；owner 2026-12-31。补充 D-704 与 D-708，修订 D-704“行内 gitleaks:allow 与 CI 行为一致”，只在文本里引用，F8。owner 的两条原则：① coder 加的“这没问题”标记，owner 同意之前不算数；② 隐私上先严，误拒之后逐步收窄，不事先放宽任何规则。）D-709：① 新增或改过的行上的 gitleaks:allow 与 privguard:allow（含原因 id 已登记的）不压制任何命中；提交信息与 PR 文字里的一律不认。默认分支上同一文件里原样存在的带标记行照旧有效。.gitleaks.toml、.gitleaksignore、baseline、gitattributes、.privguard/allow.yaml 本就只取默认分支侧或 base，不变；allow.yaml 在 base 里登记的原因不再能让新行通过。② 只被标记盖住的命中先退给 coder 返工一轮，要求假数据在运行时生成；同一命中仍在且没有别的命中时，一个需求问 owner 一次（项目、需求、文件、行、类型，不含值与行文字），两个答案：是假的放行 / 是真的删掉。提交信息里的命中不问。gitleaks 的命中只有该行带 gitleaks:allow 才问（否则项目 CI 仍会拒，即 D-704 的死局）。③ 放行按（项目、规则、整行哈希）记在 global.db，从不按文件、规则或范围；foreman status 列出。④ 只有 owner 自己的通道能回答（Telegram 点按、web 控制台）；命令行 foreman answer 不算，因为 FOREMAN_CALLER 是会话可以清掉的环境变量。⑤ 没有任何开关。"
+    enforced_by: "test:leaks-new-allow-mark-does-not-suppress；test:leaks-privguard-allow-does-not-suppress；test:leaks-marked-lines-are-approved-per-content；test:blueprint-allow-mark-question-two-answers"
+    status: active
+    # end D-709

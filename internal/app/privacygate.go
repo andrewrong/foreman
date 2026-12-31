@@ -28,7 +28,11 @@ func (a *App) gateProof(cfg Config) stagecheck.GateProof {
 	if scanner == nil {
 		scanner = leaks.Scanner{Clean: &sync.Map{}}
 	}
-	return stagecheck.GateProof{Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: scanner, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
+	var marks *leaks.MarkStore
+	if a.Stores != nil {
+		marks = a.marks()
+	}
+	return stagecheck.GateProof{Marks: marks, Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: scanner, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
 		Identities: []string{ident(foremanGit()), ident(cfg.SessionGit)},
 		Record: func(ctx context.Context, run stagecheck.GateRun) {
 			stagecheck.RecordGateRun(ctx, a.Stores.Global, cfg.Logf, run)
@@ -76,11 +80,17 @@ func (c listedChecker) Check(text string) (out privguard.Checked, n int, err err
 	return out, n, err
 }
 
+// marks is what the owner let through (D-709).
+func (a *App) marks() *leaks.MarkStore { return &leaks.MarkStore{DB: a.Stores.Global} }
+
 // GateLines is the status section of the privacy gate, per served project.
 func (a *App) GateLines() []string {
 	var out []string
 	for _, p := range a.Projects {
 		out = append(out, gateLine(stagecheck.GateLine(a.Stores.Global, p.ProjectID), p.leaksWaived))
+		for _, l := range a.marks().Listing(p.ProjectID) {
+			out = append(out, "  "+p.ProjectID+" 已放行："+l)
+		}
 	}
 	return out
 }

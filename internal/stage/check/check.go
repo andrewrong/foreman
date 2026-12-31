@@ -507,36 +507,6 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, 
 	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail(fmt.Sprintf("command: %s (exit %d)\n%s", strings.Join(shown, " "), code, out))}, false
 }
 
-// privacy is the check-stage scan of D-131 1: the step's commits since the
-// squash base go through the same gate as a push. A finding is check_fail (the
-// coder fixes it before merge-back); a scan that cannot run is an error.
-func privacy(ctx context.Context, env Env, r Request, head string) (model.Event, bool, error) {
-	reqID := strings.TrimPrefix(r.SessionBranch, "foreman/")
-	base, err := env.Integ.StepBase(ctx, reqID, integrate.StepRefPrefix+"steps/"+r.StepID)
-	if err != nil {
-		return model.Event{}, false, fmt.Errorf("check: privacy scan base: %w", err)
-	}
-	env.Proof.DefaultRef = "refs/remotes/mirror/" + env.Integ.Default
-	err = env.Proof.Scan(ctx, env.Gate, reqID, r.StepID, env.Integ.Path, base, head)
-	var refused *privguard.Refusal
-	switch {
-	case err == nil:
-		return model.Event{}, false, nil
-	case errors.As(err, &refused):
-		return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"privguard"},
-			LogTail: refused.Report("step") + rewriteAdvice(base)}, true, nil
-	}
-	return model.Event{}, false, fmt.Errorf("check: privacy scan: %w", err)
-}
-
-// rewriteAdvice tells the coder how to get a finding out of the step: the
-// scan reads every commit, so a later commit that removes the line does not. It
-// closes the report, because a cut failure text keeps its end.
-func rewriteAdvice(base string) string {
-	return "\nThe privacy gate (privguard and gitleaks) refused this step. Rewrite your own unmerged commits of it: git reset --soft " + base +
-		", fix the files or the message, commit again with a plain git commit (no --author, -C or -c, so it takes the configured identity). Do not add a commit that removes the line, and do not push."
-}
-
 // forbidden is check:forbidden-paths: a head whose real diff against the
 // default branch touches a forbidden path fails the check at once, before any
 // L0 command runs, and says what to do instead (G-05).

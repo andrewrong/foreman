@@ -8,7 +8,7 @@ import (
 
 func allStates() []string {
 	return []string{Drafted, Queued, Coding, Checking, Reviewing, CIWait, Merging, Waiting,
-		HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HandedOff, Done, Dropped, Rejected}
+		HoldTurns, HoldCost, HoldReview, HoldEnv, HoldGuardrail, HoldPrivacy, HandedOff, Done, Dropped, Rejected}
 }
 
 func isTerminal(state string) bool { return slices.Contains([]string{Done, Dropped, Rejected}, state) }

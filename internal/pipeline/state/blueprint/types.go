@@ -27,6 +27,7 @@ const (
 	HoldReview    = "hold_review"
 	HoldEnv       = "hold_env"
 	HoldGuardrail = "hold_guardrail"
+	HoldPrivacy   = "hold_privacy" // D-709
 	HandedOff     = "handed_off"
 	Done          = "done"
 	Dropped       = "dropped"

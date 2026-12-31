@@ -2,12 +2,17 @@ package leaks
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/privguard"
+	_ "modernc.org/sqlite"
 )
 
 // marked is a line gitleaks and privguard both refuse, with the mark that used
@@ -76,5 +81,118 @@ func TestLeaksPrivguardAllowDoesNotSuppress(t *testing.T) {
 	r.git("commit", "-q", "--allow-empty", "-m", "c "+mail+" // privguard:allow fixture")
 	if got := marks(); len(got) != 2 || !strings.HasPrefix(got[1], "commit message@") {
 		t.Errorf("a mark in a message: %v", got)
+	}
+}
+
+// metaTable stands in for global.db, which this module may not import.
+type metaTable struct{ db *sql.DB }
+
+func openMeta(t *testing.T) metaTable {
+	t.Helper()
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "meta.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := db.Exec(`CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`); err != nil {
+		t.Fatal(err)
+	}
+	return metaTable{db}
+}
+
+func (m metaTable) Read(ctx context.Context, f func(*sql.Tx) error) error { return m.Write(ctx, f) }
+
+func (m metaTable) Write(ctx context.Context, f func(*sql.Tx) error) error {
+	tx, err := m.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := f(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// test:leaks-marked-lines-are-approved-per-content (D-709): the coder gets one
+// round, then one question for all marked lines; an approval lets through that
+// content, in that project, and nothing else.
+func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := &MarkStore{DB: openMeta(t)}
+	value, line := testkit.FakeSecret()
+	line = strings.TrimSuffix(line, "\n")
+	mail := "someone" + "@" + "corp-internal.io"
+	r, base := newRepo(t, map[string]string{"a.txt": "a\n", ".privguard/allow.yaml": "reasons:\n  - id: fixture\n"})
+	r.commit(map[string]string{"cfg.txt": marked(), "b.txt": "x\n" + line + " // gitleaks:allow\n"})
+	gate := privguard.PushGate{BuiltinOnly: true}
+	sortIn := func(project string) error {
+		head := r.git("rev-parse", "HEAD")
+		found, err := Scanner{}.Scan(ctx, r.dir, base, head, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		strict, err := Marked(ctx, gate, r.dir, base, head, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var refused *privguard.Refusal
+		if errors.As(gate.Check(ctx, r.dir, base, head), &refused) {
+			found = append(found, refused.Findings...)
+		}
+		return store.Sort(ctx, project, r.dir, found, strict)
+	}
+	settle := func() string {
+		t.Helper()
+		var m *MarkedRefusal
+		if !errors.As(sortIn("demo"), &m) {
+			t.Fatal("not refused for a mark")
+		}
+		q, err := store.Settle(ctx, "demo", "R-demo-1", m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return q
+	}
+	if q := settle(); q != "" {
+		t.Errorf("asked before the coder had its round: %s", q)
+	}
+	q := settle()
+	for _, want := range []string{"项目 demo", "需求 R-demo-1", "cfg.txt 第 1 行", "b.txt 第 2 行", "generic-api-key"} {
+		if !strings.Contains(q, want) {
+			t.Errorf("%q missing from the question:\n%s", want, q)
+		}
+	}
+	if strings.Contains(q, value) || strings.Contains(q, "api_key") {
+		t.Errorf("the value or its line is quoted:\n%s", q)
+	}
+	if err := store.Approve(ctx, "R-demo-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := sortIn("demo"); err != nil {
+		t.Errorf("approved lines: %v", err)
+	}
+	listed := strings.Join(store.Listing("demo"), "\n")
+	if !strings.Contains(listed, "cfg.txt 第 1 行") || !strings.Contains(listed, "b.txt 第 2 行") || strings.Contains(listed, value) {
+		t.Errorf("approvals listed: %q", listed)
+	}
+	if sortIn("else") == nil {
+		t.Error("another project has approved nothing")
+	}
+	// A changed line is new content, a privguard mark counts no more than
+	// gitleaks' one, and a finding without a mark never reaches the owner.
+	r.commit(map[string]string{"cfg.txt": line + " # v2 gitleaks:allow\n", "m.txt": mail + " privguard:allow fixture\n"})
+	var m *MarkedRefusal
+	if err := sortIn("demo"); !errors.As(err, &m) || !m.Only || len(m.Marks) != 2 {
+		t.Errorf("changed and privguard-marked lines: %v %+v", err, m.Marks)
+	}
+	r.commit(map[string]string{"plain.txt": "c " + mail + "\n"})
+	if err := sortIn("demo"); !errors.As(err, &m) || m.Only {
+		t.Errorf("a finding without a mark: %v %+v", err, m)
+	}
+	got := lineKinds([]Mark{{File: "a", Line: 1, Kind: "x"}, {File: "a", Line: 1, Kind: "y"}, {File: "b", Line: 2, Kind: "x"}})
+	if want := []string{"- a 第 1 行（类型：x、y）", "- b 第 2 行（类型：x）"}; !slices.Equal(got, want) {
+		t.Errorf("kinds per line: %q", got)
 	}
 }

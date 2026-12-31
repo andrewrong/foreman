@@ -123,6 +123,8 @@ func exceptionRows() []Row {
 		r("B104", "reviewing", "merge_back_conflict", G{"rounds": "below", "repeat": "seen"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B105", "reviewing", "merge_back_conflict", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "notify_handoff"),
 		r("B74", "merging", "guardrail_hit", G{"granted": "new"}, HoldGuardrail, "req_hold:owner:guardrail", "record_resume_stage", "create_owner_ask"),
+		// D-709: only the owner can let a marked line through.
+		r("B126", "checking", "mark_needs_owner", nil, HoldPrivacy, "req_hold:owner:privacy", "record_resume_stage", "create_owner_ask"),
 		r("B75", "merging", "ci_progress", G{"counter": "below"}, Merging, "extend_deadline", "inc:merge_waits"),
 		r("B76", "merging", "ci_progress", G{"counter": "at_cap"}, HandedOff, "kill_run", "notify_handoff"),
 		r("B77", "merging", "base_moved", G{"counter": "below"}, CIWait, "inc:base_moves", "create_run:ci_watch"),
@@ -135,6 +137,8 @@ func exceptionRows() []Row {
 		r("B92", "hold_cost", "owner_raise_cost", G{"amount": "raises"}, "resume_stage", "set:cost_cap=owner", "release_hold"),
 		r("B93", "hold_env", "owner_continue", nil, Queued, "set:next_session=continue", "release_hold"),
 		r("B94", "hold_guardrail", "owner_grant", nil, Merging, "set:guardrail_approved_sha=head", "release_hold", "create_run:merge"),
+		r("B122", "hold_privacy", "owner_mark_ok", nil, Checking, "release_hold", "start_check"),
+		r("B123", "hold_privacy", "owner_mark_real", nil, Queued, "set:next_session=repair", "add_findings:check", "release_hold"),
 		r("B98", "hold_review", "owner_continue", G{"cost": "ok"}, Reviewing, "reset:bad_result", "release_hold", "create_run:reviewer"),
 		r("B100", "hold_review", "owner_continue", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),
