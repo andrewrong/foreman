@@ -67,6 +67,7 @@ tests:
 - {"name":"test:agy-usage-parse","covers":["D-521"]}
 - {"name":"test:agy-usage-run","covers":["D-521"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}
+- {"name":"test:allow-mark-needs-the-owner","covers":["D-709"]}
 - {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
 - {"name":"test:answer-by-window-needs-reason","covers":["D-387","D-421"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}

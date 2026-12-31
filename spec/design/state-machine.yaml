@@ -343,7 +343,8 @@ blueprint:
     - { id: B93, from: [hold_env],       event: owner_continue, to: queued, effects: ["set:next_session=continue", release_hold], note: "owner 确认环境已修好或给了绕过办法" }
     - { id: B94, from: [hold_guardrail], event: owner_grant,    to: merging, effects: ["set:guardrail_approved_sha=head", release_hold, "create_run:merge"] }
     - { id: B122, from: [hold_privacy]  , event: owner_mark_ok,   to: checking, effects: [release_hold, start_check], note: "D-709：owner 本人放行；放行在迁移前记下" }
-    - { id: B123, from: [hold_privacy]  , event: owner_mark_real, to: queued,   effects: ["set:next_session=repair", "add_findings:check", release_hold], note: "D-709：owner 说是真的，coder 改写提交去掉" }
+    - { id: B123, from: [hold_privacy], event: owner_mark_real, guard: { rounds: below },  to: queued,     effects: ["set:next_session=continue", "add_findings:check", release_hold], note: "D-709：owner 说是真的，coder 改写提交去掉" }
+    - { id: B124, from: [hold_privacy], event: owner_mark_real, guard: { rounds: at_cap }, to: handed_off, effects: ["add_findings:check", release_hold, notify_handoff], note: "D-709：返工已用尽（含转人工之后继续）时不再自动派 coder" }
     - { id: B98, from: [hold_review], event: owner_continue, guard: { cost: ok },   to: reviewing, effects: ["reset:bad_result", release_hold, "create_run:reviewer"], note: "D-228：owner 选继续，bad_result 计数清零，重新启动 reviewer" }
     - { id: B100, from: [hold_review], event: owner_continue, guard: { cost: over }, to: hold_cost, effects: ["req_hold:owner:cost", "set:resume_stage=reviewing", create_owner_ask], note: "D-228：继续前先判费用；超限则先问提高上限，B92 之后回到 reviewing" }
     - { id: B95, from: [hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, hold_privacy, handed_off], event: deadline_passed, guard: { reminded: no },  to: same, effects: [remind_owner, "inc:hold_reminders"], sender: sched.wake }

@@ -152,20 +152,23 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	}
 	var out []privguard.Finding
 	seen := map[string]bool{}
+	// By the line's text too: a changed line at the same place is new content,
+	// which an approval of the old one must not hide (D-709).
+	keyOf := func(f leak, commit string) string {
+		return fmt.Sprint(f.RuleID, f.File, f.StartLine, s.lineAt(commit, f))
+	}
 	add := func(f leak, commit string) {
-		if s.grandfathered(trusted, commit, f) {
+		if seen[keyOf(f, commit)] || s.grandfathered(trusted, commit, f) {
 			return
 		}
 		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: f.File + "@" + commit[:min(8, len(commit))], Line: f.StartLine})
-		seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] = true
+		seen[keyOf(f, commit)] = true
 	}
 	for _, f := range append(each, merged...) {
-		if !seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] {
-			add(f, f.Commit)
-		}
+		add(f, f.Commit)
 	}
 	for _, f := range whole {
-		if !seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] && !s.known(trusted, head, f) {
+		if !seen[keyOf(f, head)] && !s.known(trusted, head, f) {
 			add(f, head)
 		}
 	}
@@ -180,13 +183,21 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	return out, nil
 }
 
+// lineAt is the finding's line in the file at at, its exact bytes; "" if there
+// is none.
+func (s leakScan) lineAt(at string, f leak) string {
+	now, err := s.output(s.gitDir, "show", at+":"+f.File)
+	lines := strings.Split(now, "\n")
+	if err != nil || f.StartLine < 1 || f.StartLine > len(lines) {
+		return ""
+	}
+	return lines[f.StartLine-1]
+}
+
 // grandfathered reports whether the finding's line carries a mark and is, as it
 // stands, in the default branch's file: that mark keeps working (D-709).
 func (s leakScan) grandfathered(trusted, at string, f leak) bool {
-	now, err := s.git(s.gitDir, "show", at+":"+f.File)
-	lines := strings.Split(now, "\n")
-	return err == nil && f.StartLine >= 1 && f.StartLine <= len(lines) &&
-		strings.Contains(lines[f.StartLine-1], gitleaksMark) && s.known(trusted, at, f)
+	return strings.Contains(s.lineAt(at, f), gitleaksMark) && s.known(trusted, at, f)
 }
 
 // known reports whether the line found in the file at at is already in it at rev.
