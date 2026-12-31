@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -222,6 +223,16 @@ type settings struct {
 	Hooks   map[string][]struct {
 		Hooks []struct{ Type, Command string }
 	} `json:"hooks"`
+}
+
+// settingsKeys are the top-level keys of --settings, sorted.
+func (r *rig) settingsKeys() []string {
+	r.t.Helper()
+	var s map[string]any
+	if err := json.Unmarshal([]byte(r.flag("--settings")), &s); err != nil {
+		r.t.Fatal(err)
+	}
+	return slices.Sorted(maps.Keys(s))
 }
 
 func (r *rig) settings() settings {

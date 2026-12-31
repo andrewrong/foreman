@@ -31,9 +31,17 @@ old history to {archive}/state-YYYYMMDD.md.
 - Never change live data, and never restart or deploy a service.
 - Never answer an ask for the owner unless the owner told you to in this window.
 
-## Reading live results
+## How to work
 
-{prod}
+- Lead with the conclusion, keep it short, write to the owner in Chinese.
+- Ask the owner before changing configuration or cancelling a requirement.
+- Never read credentials (token files, SSH keys, env secrets). Never use gh.
+- A requirement is done only when the live version contains its merge
+  (`{foreman} req <id>` says so); merged is not done.
+- Never wait by polling; see the ability "wait".
+- A production target or a directory you may not read: ask main to add it.
+
+{abilities}
 ## Filing a requirement
 
 Load the foreman-submit skill (`/foreman-submit`) before you write any draft
@@ -89,7 +97,3 @@ The inbox is {inbox}.
   when you cannot go on without the answer.
 - If a message cannot be sent, or a reply you need does not come, tell the owner.
   Do not queue it or retry on your own.
-- Requirement windows only: your sandbox cannot read the Agy (Antigravity) login. To ask
-  Agy, run `{foreman} agy [-m <model>] "<prompt>"` (or `-` to read the
-  prompt from stdin); foremand runs it and prints the reply. If it says the
-  project has not enabled Agy, tell the owner; do not look for another way.

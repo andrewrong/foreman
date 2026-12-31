@@ -15,6 +15,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/ops/wincap"
 	"github.com/andrewrong/foreman/prompts"
 )
 
@@ -66,7 +67,7 @@ type Env struct {
 }
 
 // Usage is the usage line of `foreman window`.
-const Usage = "usage: foreman window add <id> [--cwd <dir>] [--kind req|dev] [--project <p>] [--title <t>] [--profile lean|full] | window <id> [-c] | window note <id> <text|-> | window list"
+const Usage = "usage: foreman window add <id> [--cwd <dir>] [--kind req|dev] [--project <p>] [--title <t>] [--profile lean|full] | window <id> [-c] | window note <id> <text|-> | window list [--caps]"
 
 var errUsage = errors.New(Usage)
 
@@ -107,10 +108,13 @@ func dispatch(args []string, e Env) error {
 	case "note":
 		return noteCmd(rest, e)
 	case "list":
-		if len(rest) != 0 {
-			return errUsage
+		switch {
+		case len(rest) == 0:
+			return list(e)
+		case len(rest) == 1 && rest[0] == "--caps":
+			return caps(e)
 		}
-		return list(e)
+		return errUsage
 	case "_report":
 		if len(rest) != 4 {
 			return errUsage
@@ -233,7 +237,9 @@ func list(e Env) error {
 	if asErr != nil {
 		fmt.Fprintf(e.Stderr, "foreman window: 状态未知：%v\n", asErr)
 	}
-	for _, w := range ws {
+	sets := make([]wincap.Set, len(ws))
+	for i, w := range ws {
+		sets[i] = abilitySet(e, m, w)
 		address, status := sessionName(w.ID), "未运行"
 		if asErr != nil {
 			status = "未知"
@@ -248,7 +254,33 @@ func list(e Env) error {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s  留言 %d\n", w.ID, w.Kind, "to="+address, status, w.Cwd, len(waiting))
+		stale := ""
+		if strings.HasPrefix(status, "运行中") { // D-706
+			if _, _, mark, err := instructions(e, m, w); err == nil && wincap.Stale(windowDir(e.Home, w.ID), mark) {
+				stale = "  要重开（说明已更新）"
+			}
+		}
+		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s  留言 %d%s\n", w.ID, w.Kind, "to="+address, status, w.Cwd, len(waiting), stale+sets[i].Missing())
 	}
+	fmt.Fprint(e.Stdout, wincap.ProblemLines(sets))
+	return nil
+}
+
+// caps prints which window has which ability (D-706).
+func caps(e Env) error {
+	m, err := loadMachine(e)
+	if err != nil {
+		return err
+	}
+	ws, err := windows(e.Home)
+	if err != nil {
+		return err
+	}
+	ids := make([]string, len(ws))
+	sets := make([]wincap.Set, len(ws))
+	for i, w := range ws {
+		ids[i], sets[i] = w.ID, abilitySet(e, m, w)
+	}
+	fmt.Fprint(e.Stdout, wincap.Table(ids, sets))
 	return nil
 }

@@ -43,6 +43,12 @@ func queueLive(ctx context.Context, tx *sql.Tx, id, commit, now string) error {
 		action = "\n你要做的：无需操作（这只是提醒；要看未证明的验收项，执行 foreman status）"
 	}
 	msg := model.ReqLine(id, f.Title, f.Goal, f.PR, text) + action
+	// The window hears of it even when the owner was told by an alarm's recovery.
+	if _, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)
+		SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM notify_queue WHERE kind = ? AND subject = ?)`,
+		model.KindWindowNews, id, id, model.ReqLine(id, f.Title, f.Goal, f.PR, text), now, model.KindWindowNews, id); err != nil {
+		return err
+	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)
 		SELECT ?, ?, ?, ?, ?
 		WHERE NOT EXISTS (SELECT 1 FROM notify_queue WHERE kind = ? AND subject = ?)

@@ -23,3 +23,9 @@ func ProjectOf(id string) string {
 	}
 	return s[:i]
 }
+
+// KindWindowNews is the notify_queue kind of what a requirement window waits
+// for instead of polling (D-706): its requirement went live, was dropped, or
+// its draft was rejected. It goes to the project's requirement window, to no
+// one when there is none, and never to the owner.
+const KindWindowNews = "window_news"
