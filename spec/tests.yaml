@@ -1593,6 +1593,7 @@ tests:
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
 - {"name":"test:requirement-chain-step","covers":["D-572"]}
 - {"name":"test:requirement-dependency-change-without-fetch-command","covers":["D-558"]}
+- {"name":"test:requirement-end-reaches-window","covers":["D-706"]}
 - {"name":"test:requirement-fetch-after-package-manifest-change","covers":["D-558"]}
 - {"name":"test:requirement-fetch-after-root-lockfile-change","covers":["D-558"]}
 - {"name":"test:requirement-fetch-after-tool-change","covers":["D-549"]}

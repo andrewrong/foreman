@@ -98,5 +98,10 @@ func windowNote(reqID string, before blueprint.Machine, out blueprint.Outcome, e
 }
 
 func queueDroppedOutcome(ctx context.Context, tx *sql.Tx, reqID, step, reason, now string) error {
-	return QueueOutcome(ctx, tx, kindOutcomeDropped, reqID, reqID, model.ReqLineTx(ctx, tx, reqID, " "+step+" 已放弃："+OutcomeReason(reason))+"\n你要做的：无需操作（需求已放弃，PR 与分支由 foreman 清理）", now)
+	line := model.ReqLineTx(ctx, tx, reqID, " "+step+" 已放弃："+OutcomeReason(reason))
+	// D-706: whoever in the window waits for it. A cancel does not say who asked, so a window also hears of its own.
+	if err := QueueOutcome(ctx, tx, model.KindWindowNews, reqID, reqID, line, now); err != nil {
+		return err
+	}
+	return QueueOutcome(ctx, tx, kindOutcomeDropped, reqID, reqID, line+"\n你要做的：无需操作（需求已放弃，PR 与分支由 foreman 清理）", now)
 }

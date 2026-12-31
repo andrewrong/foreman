@@ -52,6 +52,7 @@ func TestWindowAbilityShortList(t *testing.T) {
 		for _, name := range []string{"prod (诊断器)", "web", "wait", "advisor", "config propose", "window messages"} {
 			line(t, prompt, name)
 		}
+		contains(t, id+" wait line", line(t, prompt, "wait"), "live", "handed off", "dropped", "rejected", "only the owner can decide goes to the owner")
 		contains(t, id+" web line", line(t, prompt, "web"), "WebFetch", "WebSearch", "foreman prod")
 		contains(t, id+" advisor line", line(t, prompt, "advisor"), "NOT AVAILABLE", "main")
 		if strings.Contains(prompt, "log <service>") || strings.Contains(prompt, "{abilities}") {

@@ -107,9 +107,10 @@ func Builtin(f Facts) []Ability {
 		{Name: "status", Commands: []string{"status", "req", "runs", "logs"}, When: "where requirements and services stand",
 			How: run("status") + "; " + run("req <requirement-id>") + " shows one requirement and whether it is live; " +
 				run("runs time <requirement-id>") + " where its time went; " + run("logs <service> --tail 100") + " the keeper's log of a service."},
-		{Name: "wait", Alias: "等需求完成", When: "wait for a requirement: do not poll, foremand leaves a mailbox note when it is live or handed off",
+		{Name: "wait", Alias: "等需求完成", When: "do not poll: a mailbox note comes when it is live, handed off, dropped or rejected; a stop only the owner can decide goes to the owner, not here",
 			How: "Do not sleep or loop, in the foreground or in the background. foremand writes to the mailbox of the project's requirement window " +
-				"when a requirement goes live or is handed off, and wakes an idle window. To look once: " + run("req <requirement-id>") + "."},
+				"when a requirement goes live, is handed off or is dropped, or its draft is rejected, and wakes an idle window. " +
+				"A stop only the owner can decide goes to the owner, not to this window: no note will come. To look once: " + run("req <requirement-id>") + "."},
 		{Name: "requirement actions", Commands: []string{"asks", "answer", "continue", "resume", "cancel"},
 			When: "retry, cancel or answer a requirement, only when the owner said so here",
 			How:  run("asks") + "; " + run("answer <Q-id> <option-id>") + "; " + run("continue <req>") + "; " + run("cancel <req>") + ". Ask the owner before any of them."},

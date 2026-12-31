@@ -13,11 +13,6 @@ import (
 // (D-360). The ask pump pushes it as written, not wrapped in the kind.
 const KindLive = "outcome_live"
 
-// KindWindowLive is the notify_queue kind of the same news for the project's
-// requirement window, which waits for it instead of polling (D-706). It is not
-// an owner kind.
-const KindWindowLive = "window_live"
-
 // queueLive queues, in the transaction that marks id live, the one line that
 // tells the owner. A requirement the not-live alarm already covered is told by
 // the recovery notice instead (D-331 4), so it gets no second message; the
@@ -51,7 +46,7 @@ func queueLive(ctx context.Context, tx *sql.Tx, id, commit, now string) error {
 	// The window hears of it even when the owner was told by an alarm's recovery.
 	if _, err := tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)
 		SELECT ?, ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM notify_queue WHERE kind = ? AND subject = ?)`,
-		KindWindowLive, id, id, model.ReqLine(id, f.Title, f.Goal, f.PR, text), now, KindWindowLive, id); err != nil {
+		model.KindWindowNews, id, id, model.ReqLine(id, f.Title, f.Goal, f.PR, text), now, model.KindWindowNews, id); err != nil {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO notify_queue (kind, req_id, subject, message, created_at)

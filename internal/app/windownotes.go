@@ -7,7 +7,6 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops/window"
-	"github.com/andrewrong/foreman/internal/report/livetrack"
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
@@ -30,8 +29,8 @@ func (a *App) tickWindowNotes(ctx context.Context, cfg Config) {
 	}
 	var rows []queued
 	err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		rs, err := tx.QueryContext(ctx, `SELECT id, kind, COALESCE(req_id, ''), message FROM notify_queue
-			WHERE kind IN (?, ?) AND sent_at IS NULL AND failed_at IS NULL ORDER BY id`, kindWindowNote, livetrack.KindWindowLive)
+		rs, err := tx.QueryContext(ctx, `SELECT id, kind, COALESCE(req_id, subject), message FROM notify_queue
+			WHERE kind IN (?, ?) AND sent_at IS NULL AND failed_at IS NULL ORDER BY id`, kindWindowNote, model.KindWindowNews)
 		if err != nil {
 			return err
 		}
@@ -58,7 +57,7 @@ func (a *App) tickWindowNotes(ctx context.Context, cfg Config) {
 			}
 			continue
 		}
-		// News that a requirement is live is for whoever waits: no window, no one.
+		// News a window waits for is for whoever waits: no window, no one.
 		if len(ids) == 0 && q.kind == kindWindowNote && !a.leaveMainNote(ctx, cfg.Clock, project, q.text) {
 			continue
 		}
