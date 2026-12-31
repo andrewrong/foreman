@@ -126,6 +126,7 @@ func (a *App) Serve(ctx context.Context, cfg Config, o LoopOptions) error {
 			a.Privacy.Tick(ctx, cfg.PrivacyReview, cfg.Home, a.Stores.Global, clk, &a.healthWG, privreview.Owner{Limit: note.MaxText,
 				Note: func(c context.Context, s string) error { return a.addMainNote(c, clk, s) },
 				Log:  func(l string) { a.say(o.Out, l) }})
+			a.sandbox.Tick(ctx, cfg.PrivacyReview.At, cfg.SrtPath, cfg.SrtSysvPath, cfg.NodeDir, a.Stores, clk, &a.healthWG) // D-719
 			a.windows.Start(cfg.OwnerHome, clk.Now(), &a.healthWG, func(l string) { a.say(o.Out, l) })
 			life.Ticked()
 			tick.Reset(o.Tick)

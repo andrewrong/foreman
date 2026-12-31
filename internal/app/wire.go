@@ -363,7 +363,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)
 	p.rehearsalL0 = healthRunnerAt(cfg.Home, cfg.Project, p, check, rehearsalRunID, rehearsalRunLang)
 	p.health = &failure.Health{DB: a.Stores.Global, Clock: cfg.Clock, Project: cfg.Project, Config: healthConfigFor(cfg, cfg.projectConfigs()[0]),
-		Head: p.readyHead, Run: newHealthRunner(cfg.Home, cfg.Project, p, check), Enabled: len(cfg.L0) > 0, Issues: a.issues}
+		Head: p.readyHead, Run: healthRunnerAt(cfg.Home, cfg.Project, p, check, healthRunID, ""), Enabled: len(cfg.L0) > 0, Issues: a.issues}
 	onEnv := func() { a.breaker.EnvFailure(cfg.Project) }
 	p.health.OnEnv = onEnv
 	p.health.Toolchain = p.toolchainAt

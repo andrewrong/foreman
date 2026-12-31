@@ -1929,3 +1929,9 @@ decisions:
     enforced_by: "test:leaks-question-lists-every-content；test:leaks-question-counts-contents；test:leaks-question-tells-a-block-from-its-first-line；test:leaks-question-file-names；test:leaks-local-git-settings-hide-nothing；test:leaks-unusable-word-lists；test:leaks-suspicious-word-lines-warn；test:privguard-lists-command；test:gate-pr-text-needs-required-terms；test:gate-status-names-suspicious-lines；test:allow-mark-needs-the-owner；test:ship-success-flow；test:ship-own-gate；test:push-refspec-only"
     status: active
     # end D-718
+  - id: D-719
+    date: 2027-01-01
+    statement: "（任务 732；补充 D-716、D-693、D-384，只在文本里引用，F8。事因：D-716 的端口拒绝检查只在测试与 ship 里跑，运行中的 foremand 没有告警。）D-719：① 10:00 的 privguard 自检是 owner 本机的 [[jobs]] 脚本（仓库外，失败只留主窗口留言），放不进这项检查；改挂现有的每日隐私复查的时间点：foremand 主循环每天到 privacy_review.at（默认 09:30）后跑一次沙箱探测，privacy_review.program 未配置也跑；不新增定时器、任务、launchd 项或常驻进程。② 对 sandbox.srt_path 与（配置了时）srt_sysv_path 各跑 internal/sandbox/probe 全部检查，在 /tmp 下自建的临时目录里，跑完删除；两个合计限时 5 分钟；守护进程停止时不记结论。③ 任何检查未通过、超时、srt 未配置或探测无法运行都算失败并带原因。结果进 foreman status 的“隐私复查”段；从通过（或从未运行）变为失败时给 owner 发一条中文通知（沿用开工前自检的 outcome_preflight，不新增消息类别），持续失败不重复，恢复后清除、不另发消息。④ 只告知，不挡任何需求。记录在 global.db 的 meta。"
+    enforced_by: "test:sandbox-probe-daily-alerts-once-per-change；test:sandbox-probe-daily-covers-both-srt-builds；test:sandbox-probe-daily-cannot-run-fails；test:sandbox-probe-daily-is-bounded；test:sandbox-probe-daily-real-srt；test:sandbox-probe-daily-loop"
+    status: active
+    # end D-719
