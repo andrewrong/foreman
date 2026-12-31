@@ -312,8 +312,10 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 		if what, ok := strings.CutPrefix(detail, model.MarkTooManyPrefix); ok {
 			return holdAsk{h: "H6", what: what, changes: "标记处太多，不提供放行。选删掉：coder 改写提交减少标记处", options: []map[string]string{real, drop}, recommended: OptionMarkReal}
 		}
-		return holdAsk{h: "H6", what: strings.TrimPrefix(detail, model.MarkAskPrefix), changes: "放行只能点 Telegram 按钮。选放行：记住这几行（仅本项目、仅现在的内容），不再询问；选删掉：coder 改写提交去掉它们",
-			options: []map[string]string{opt(OptionMarkOK, "是假的，放行", "这几行按现在的内容放行"), real}, recommended: OptionMarkReal}
+		fake := opt(OptionMarkOK, "是假的，放行", "这几行按现在的内容放行")
+		fake["undo"] = OptionMarkReal // D-720
+		return holdAsk{h: "H6", what: strings.TrimPrefix(detail, model.MarkAskPrefix), changes: "放行只能点 Telegram 按钮。选放行：记住这几行（仅本项目、仅现在的内容），不再询问，合并之前还可以改答“是真的”；选删掉：coder 改写提交去掉它们",
+			options: []map[string]string{fake, real}, recommended: OptionMarkReal}
 	case "guardrail": // D-039: the diff touches a path only the owner may approve (H6)
 		return holdAsk{h: "H6", what: fmt.Sprintf("改动触及护栏路径，合并前需要你批准：%s", firstNonEmpty(detail, "（未记录命中的路径）")),
 			changes: "选批准则按当前分支 head 合并，之后分支 head 变了会再次询问；选放弃则需求结束",
@@ -558,10 +560,7 @@ func (b *Blueprint) Cancel(ctx context.Context, reqID string) error {
 		return err
 	}
 	_, err := b.ApplyWith(ctx, reqID, blueprint.Event{Name: "owner_drop", Reason: "cancelled by the development session"}, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killing' WHERE status = 'running' AND req_id = ?`, reqID); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'killed' WHERE status = 'pending' AND req_id = ?`, reqID); err != nil {
+		if err := killRuns(ctx, tx, reqID); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE asks SET status = 'answered', answer = 'drop', closed_at = ? WHERE req_id = ? AND status = 'open'`, b.Clock.Now().UTC().Format(TimeLayout), reqID)

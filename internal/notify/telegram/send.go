@@ -283,11 +283,11 @@ func (n *Notifier) backoff() time.Duration {
 	return defaultBackoff
 }
 
-// editText replaces a message's text, cut to fit one message.
-func (n *Notifier) editText(ctx context.Context, b *bot.Bot, chat int64, id int, text string) error {
+// editText replaces a message's text, cut to fit one message, and its buttons.
+func (n *Notifier) editText(ctx context.Context, b *bot.Bot, chat int64, id int, text string, buttons ...[]models.InlineKeyboardButton) error {
 	_, err := b.EditMessageText(ctx, &bot.EditMessageTextParams{
 		ChatID: chat, MessageID: id, Text: fitOne(text),
-		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{}},
+		ReplyMarkup: &models.InlineKeyboardMarkup{InlineKeyboard: append([][]models.InlineKeyboardButton{}, buttons...)}, // empty, not missing
 	})
 	return n.scrub(err)
 }

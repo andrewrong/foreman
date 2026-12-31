@@ -53,7 +53,7 @@ func TestLeaksQuestionListsEveryContent(t *testing.T) {
 	if strings.Contains(q, rotated(value, 5)) || strings.Contains(q, rotated(value, 9)) {
 		t.Errorf("a value is in the question:\n%s", q)
 	}
-	if err := store.Approve(ctx, "R-demo-1"); err != nil {
+	if err := store.Approve(ctx, "R-demo-1", "Q-1"); err != nil {
 		t.Fatal(err)
 	}
 	if got := store.Listing("demo"); len(got) != 2 {
@@ -95,7 +95,7 @@ func TestLeaksQuestionCountsContents(t *testing.T) {
 		} else if !strings.Contains(q, fmt.Sprintf("%d 处", n)) {
 			t.Errorf("%d contents: the count is not said:\n%s", n, q)
 		}
-		if err := store.Approve(ctx, id); (err == nil) != want {
+		if err := store.Approve(ctx, id, "Q-1"); (err == nil) != want {
 			t.Errorf("%d contents: approve: %v", n, err)
 		}
 	}
@@ -180,5 +180,58 @@ func TestLeaksLocalGitSettingsHideNothing(t *testing.T) {
 		if got := r.found(base, ""); got != want {
 			t.Errorf("%s: found %q, want %q", c.name, got, want)
 		}
+	}
+}
+
+// test:leaks-withdraw-takes-back-one-question (D-720): "it is real" after the
+// approval takes back what that question approved and nothing else, however
+// often it is said.
+func TestLeaksWithdrawTakesBackOneQuestion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := &MarkStore{DB: openMeta(t)}
+	approve := func(askID string, lines ...int) {
+		t.Helper()
+		m := &MarkedRefusal{Refusal: &privguard.Refusal{}, Only: true}
+		for _, l := range lines {
+			m.Marks = append(m.Marks, Mark{Rule: "r", Hash: fmt.Sprintf("h%d", l), File: "cfg.txt", Kind: "k", Line: l})
+		}
+		if _, _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.Approve(ctx, "R-demo-1", askID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	approve("Q-1", 1, 2)
+	approve("Q-2", 3)
+	for range 2 {
+		if err := store.Withdraw(ctx, "Q-1"); err != nil {
+			t.Fatal(err)
+		}
+		if got := store.Listing("demo"); len(got) != 1 || !strings.HasPrefix(got[0], "cfg.txt 第 3 行") {
+			t.Fatalf("left approved: %q", got)
+		}
+	}
+	if err := store.Withdraw(ctx, "Q-9"); !errors.Is(err, ErrNotRecorded) {
+		t.Errorf("a question without a record: %v", err)
+	}
+}
+
+// test:leaks-old-question-approves-nothing (D-720): a question kept by an
+// earlier release may not have listed every content, so no tap approves it.
+func TestLeaksOldQuestionApprovesNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	store := &MarkStore{DB: openMeta(t)}
+	old := `{"Project":"demo","Marks":[{"Rule":"r","Hash":"h1","File":"cfg.txt","Kind":"k","Line":1},{"Rule":"r","Hash":"h2","File":"cfg.txt","Kind":"k","Line":1}]}`
+	if err := store.put(ctx, map[string]string{markAskKey + "R-demo-1": old}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Approve(ctx, "R-demo-1", "Q-1"); !errors.Is(err, ErrOldQuestion) {
+		t.Errorf("approve: %v", err)
+	}
+	if got := store.Listing("demo"); len(got) != 0 {
+		t.Errorf("approved: %q", got)
 	}
 }

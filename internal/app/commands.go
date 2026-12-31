@@ -66,7 +66,7 @@ func (a *App) Cancel(ctx context.Context, req string) (string, error) {
 // Telegram tap reaches (D-281), so option validation, the state transition and
 // closing the ask are not repeated here.
 func (a *App) Answer(ctx context.Context, askID, option, by, reason string) (string, error) {
-	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer}
+	an := ask.Answerer{Store: ask.Store{DB: a.Stores.Work}, Deliver: a.ownerAnswer, Undo: a.undoAnswer}
 	// D-439: the reason is also guidance for the requirement's next coder Run.
 	res, err := an.Answer(state.WithAnswerer(bpapply.WithGuidance(ctx, reason), by), askID, option) // D-454: the ledger records who answered
 	switch {

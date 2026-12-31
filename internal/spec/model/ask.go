@@ -6,6 +6,8 @@ type AskOption struct {
 	ID     string `json:"id"`
 	Label  string `json:"label"`
 	Effect string `json:"effect,omitempty"`
+	// Undo is the option that still takes this one back once it was chosen (D-720).
+	Undo string `json:"undo,omitempty"`
 }
 
 // AskFact is a verified statement with its source (code location, log line or

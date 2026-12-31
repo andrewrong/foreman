@@ -97,12 +97,19 @@ func (e *Exec) logRunEnd(reqID, runID, role string, ev model.Event, kind, note s
 func (e *Exec) endWithoutEvent(ctx context.Context, id, runID, role, kind, note string, ev model.Event) error {
 	if err := e.DB.Write(ctx, func(tx *sql.Tx) error {
 		return e.endRun(ctx, tx, id, runID, role, "infra", note, ev.Usage)
-	}); err != nil {
+	}); errors.Is(err, errRunKilled) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	e.logRunEnd(id, runID, role, ev, kind, note)
 	return errors.Join(e.Host.Finished(runID, "infra"), e.Host.Release(ctx, id))
 }
+
+// errRunKilled: the run was marked for killing while its stage worked, because
+// the requirement moved on without it (D-720). What it reports is dropped; the
+// scheduler's reclaim ends the run and gives its lease back.
+var errRunKilled = errors.New("bpexec: the run was killed")
 
 // endRun is the part of a run's end that every path shares: the run row (status,
 // outcome, usage, note) and the cost booked to the requirement.
@@ -111,10 +118,14 @@ func (e *Exec) endRun(ctx context.Context, tx *sql.Tx, id, runID, role, outcome,
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, cmd_times = ?, note = ?, reserved = '[]'
+	res, err := tx.ExecContext(ctx, `UPDATE runs SET status = 'ended', ended_at = ?, outcome = ?, usage = ?, cmd_times = ?, note = ?, reserved = '[]'
 		WHERE id = ? AND status IN ('pending', 'running')`,
-		e.Clock.Now().UTC().Format(rows.TimeLayout), outcome, usage, nullIf(model.CmdRecord{CPUMS: u.CPUMS}.JSON()), nullIf(note), runID); err != nil {
+		e.Clock.Now().UTC().Format(rows.TimeLayout), outcome, usage, nullIf(model.CmdRecord{CPUMS: u.CPUMS}.JSON()), nullIf(note), runID)
+	if err != nil {
 		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, errRunKilled)
 	}
 	return fx.AddCost(ctx, tx, id, role, u.CostUSD)
 }
@@ -240,7 +251,7 @@ func (e *Exec) step(ctx context.Context, id string) (bool, error) {
 		return false, nil // a hold or a hand-off: only the owner (or the deadline) moves it
 	}
 	runID, mdl, started, err := e.openRun(ctx, id, role, v)
-	if err != nil {
+	if err != nil || runID == "" { // no run: the requirement moved on since load
 		return false, err
 	}
 	dir := e.Host.Dir(runID)
@@ -415,6 +426,8 @@ func (e *Exec) finish(ctx context.Context, id, runID, role, state string, ev mod
 	}
 	out, err := e.Life.ApplyRun(ctx, id, bev, book)
 	switch {
+	case errors.Is(err, errRunKilled):
+		return true, nil
 	case errors.Is(err, blueprint.ErrInvalid) && bev.Name == "coder_ok":
 		// B20: failed L0 commands the result's waiver does not cover are a bad result.
 		_, err = e.Life.ApplyRun(ctx, id, blueprint.Event{Name: "bad_result", Detail: err.Error()}, book)
@@ -502,10 +515,13 @@ func reasonLog(tail string) string {
 // process is already recorded as started, creating the run when there is none (the first entry to the
 // state, or a restart that lost the stage's in-memory work). A run whose process
 // was not launched takes the tier in effect now; a launched one keeps what it
-// was started with (D-651).
+// was started with (D-651). It returns no id when the requirement left v's state (D-720).
 func (e *Exec) openRun(ctx context.Context, reqID, role string, v view) (id, mdl string, started bool, err error) {
 	err = e.DB.Write(ctx, func(tx *sql.Tx) error {
 		var status string
+		if now, err := fx.Load(ctx, tx, reqID); err != nil || now.State != v.m.State {
+			return err
+		}
 		err := tx.QueryRowContext(ctx, `SELECT id, status, COALESCE(model, ''), pid IS NOT NULL FROM runs WHERE req_id = ? AND role = ? AND step_id IS NULL AND status IN ('pending', 'running')`, reqID, role).Scan(&id, &status, &mdl, &started)
 		found := err == nil
 		if err != nil && err != sql.ErrNoRows {

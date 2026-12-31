@@ -14,6 +14,7 @@ import (
 	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/app/notifywire/chattest"
 	"github.com/andrewrong/foreman/internal/config/schema"
+	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/pipeline/state/blueprint"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -61,6 +62,9 @@ func heldOnMarks(t *testing.T, r *healthRig, marks []leaks.Mark) (askID string) 
 	mustScan(t, r.app.Stores.Work, `SELECT id FROM asks WHERE req_id = ? AND status = 'open'`, []any{markReq}, &askID)
 	return askID
 }
+
+// ownerTap is the owner's tap past the bot.
+func ownerTap(r *healthRig) ask.Deliver { return notifywire.OwnerTap(chattest.Chat, r.app.ownerAnswer) }
 
 // stillHeld fails unless nothing was approved and the question is still open.
 func stillHeld(t *testing.T, r *healthRig, askID, after string) {
@@ -204,7 +208,7 @@ func TestAllowMarkButtonOnlyForWhatIsShown(t *testing.T) {
 		if !strings.Contains(what, "标记处太多") || !strings.Contains(what, "减少") {
 			t.Errorf("%s: %s", name, what)
 		}
-		if err := r.app.OwnerTap(context.Background(), markReq, askID, "mark_ok"); err == nil || len(r.app.marks().Listing("a")) != 0 {
+		if err := ownerTap(r)(context.Background(), markReq, askID, "mark_ok"); err == nil || len(r.app.marks().Listing("a")) != 0 {
 			t.Errorf("%s: approved unshown lines: %v", name, err)
 		}
 	}
@@ -217,13 +221,13 @@ func TestAllowMarkRealRevokes(t *testing.T) {
 	ctx := context.Background()
 	r := newHealthRig(t)
 	askID := heldOnMark(t, r)
-	if err := r.app.OwnerTap(ctx, markReq, "Q-gone-9", "mark_ok"); err == nil {
+	if err := ownerTap(r)(ctx, markReq, "Q-gone-9", "mark_ok"); err == nil {
 		t.Fatal("the transition of an unknown ask worked")
 	}
 	if got := r.app.marks().Listing("a"); len(got) != 1 {
 		t.Fatalf("the failed tap left no approval to revoke: %v", got)
 	}
-	if err := r.app.OwnerTap(ctx, markReq, askID, "mark_real"); err != nil {
+	if err := ownerTap(r)(ctx, markReq, askID, "mark_real"); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.app.marks().Listing("a"); len(got) != 0 {
@@ -249,5 +253,85 @@ func TestAllowMarkGroupChatCannotApprove(t *testing.T) {
 			return len(polls) > 0 && polls[len(polls)-1] > 1
 		})
 		stillHeld(t, r, askID, name)
+	}
+}
+
+// test:allow-mark-late-real-revokes (D-720): after "it is fake" the message
+// keeps one button, "it is real". Tapped before the merge it takes the approval
+// back and sends the requirement back; the reply says when the content was
+// already pushed, or is merged. More taps and "it is fake" then change nothing.
+func TestAllowMarkLateRealRevokes(t *testing.T) {
+	t.Parallel()
+	const run = `INSERT INTO runs (id, req_id, role, status, scope, spec_version, dir, config_rev, input, started_at) VALUES ('ci', 'R-m-1', 'ci_watch', 'ended', 'requirement', 1, 'd', 0, '{}', '2099-01-01T00:00:00.000000000Z')`
+	for name, c := range map[string]struct {
+		state, sql, reply, after string
+		approved                 int
+	}{
+		"not pushed":        {"checking", "", "已撤销放行", "queued", 0},
+		"open pull request": {"merging", run, "已经推送", "queued", 0},
+		"merged":            {"done", "", "已经合并", "done", 1},
+		"merge request out": {"merging", `UPDATE requirements SET bp = json_set(bp, '$.merge_sent', 1)`, "再点一次", "merging", 1},
+	} {
+		r := newHealthRig(t)
+		askID := heldOnMark(t, r)
+		api, fake, stop := askingBot(t, r, chattest.Chat)
+		defer stop()
+		n := int64(0)
+		tap := func(data string) string {
+			n++
+			before := len(api.Edits())
+			api.Tap(n, chattest.Chat, data)
+			api.Await(t, "the reply", func() bool { return len(api.Edits()) > before })
+			return api.EditText(before)
+		}
+		tap(fake)
+		released(t, r, askID)
+		left := api.EditButtons(0)
+		if len(left) != 1 || !strings.Contains(left[0], "是真的") {
+			t.Fatalf("%s: buttons left after the approval: %v", name, left)
+		}
+		_, real, _ := strings.Cut(left[0], "=")
+		mustExec(t, r.app.Stores.Work, `UPDATE requirements SET bp = json_set(bp, '$.state', ?)`, c.state)
+		if c.sql != "" {
+			mustExec(t, r.app.Stores.Work, c.sql)
+		}
+		n++
+		api.TapFrom(n, chattest.Chat, chattest.Chat+1, real)
+		api.Await(t, "the foreign tap to be read", func() bool { p := api.Polls(); return p[len(p)-1] > n })
+		if len(api.Edits()) != 1 || len(r.app.marks().Listing("a")) != 1 {
+			t.Fatalf("%s: a tap by someone else was taken", name)
+		}
+		reply := tap(real)
+		if !strings.Contains(reply, c.reply) || strings.Contains(reply, "更换") != (name != "not pushed") {
+			t.Errorf("%s: reply %q", name, reply)
+		}
+		for range 2 {
+			if got := r.app.marks().Listing("a"); len(got) != c.approved || bpState(t, r.app, markReq) != c.after {
+				t.Errorf("%s: approved %v, state %s", name, got, bpState(t, r.app, markReq))
+			}
+			tap(real)
+			tap(fake)
+		}
+	}
+}
+
+// test:allow-mark-old-question-is-asked-again (D-720): a tap on a question an
+// earlier release asked approves nothing; the owner is told, and the check,
+// which asks the full question, runs again.
+func TestAllowMarkOldQuestionIsAskedAgain(t *testing.T) {
+	t.Parallel()
+	r := newHealthRig(t)
+	askID := heldOnMark(t, r)
+	mustExec(t, r.app.Stores.Global, `UPDATE meta SET value = json_remove(value, '$.Full') WHERE key LIKE 'privacy.mark.ask.%'`)
+	api, fake, stop := askingBot(t, r, chattest.Chat)
+	defer stop()
+	api.Tap(1, chattest.Chat, fake)
+	api.Await(t, "the reply", func() bool { return len(api.Edits()) > 0 })
+	st, _ := askRow(t, r.app, askID)
+	if got := r.app.marks().Listing("a"); len(got) != 0 || st != "moot" || bpState(t, r.app, markReq) != blueprint.Checking {
+		t.Errorf("approved %v, ask %s, state %s", got, st, bpState(t, r.app, markReq))
+	}
+	if reply := api.EditText(0); !strings.Contains(reply, "没有放行") || len(api.EditButtons(0)) != 0 {
+		t.Errorf("reply %q, buttons %v", reply, api.EditButtons(0))
 	}
 }

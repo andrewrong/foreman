@@ -1935,3 +1935,9 @@ decisions:
     enforced_by: "test:sandbox-probe-daily-alerts-once-per-change；test:sandbox-probe-daily-covers-both-srt-builds；test:sandbox-probe-daily-cannot-run-fails；test:sandbox-probe-daily-is-bounded；test:sandbox-probe-daily-real-srt；test:sandbox-probe-daily-loop"
     status: active
     # end D-719
+  - id: D-720
+    date: 2027-01-01
+    statement: "（任务 733；主会话按 owner“先严”原则决定。修订 D-709 ④，并取代 D-718 末尾“放行成功之后再答‘是真的’仍不撤销”，只在文本里引用，F8。）D-720：① 放行之后、合并之前，owner 在同一条询问上再答“是真的，要删掉”，撤销该询问放行的那几处内容（不多不少，按询问记在 global.db）。撤销先于一切：先删放行记录，再停掉在跑的 Run、其余未答的询问置 moot、需求按 owner_mark_revoked 退回 coder 删除（状态表 B127–B131，计一个修复轮，用尽转人工）；撤销失败则需求不动。② 放行之后内容已经推送（该询问回答后起过 CI 等待）：同样撤销并停止合并，中文说明已经推送、请更换密钥、不要手动合并 PR；foreman 不改写已推送的提交，删不干净时门禁拒绝推送，最后转人工。③ 已合并：什么都不改，说明来不及、请更换密钥。合并请求已发出而结果未知：什么都不改，请 owner 过几分钟再点；合并步骤在发请求前先在状态行登记（bp.merge_sent），与撤销互斥，需求已离开 merging 就不发。④ 答“放行”后，Telegram 消息保留“是真的”一个按钮；重复点击无害；答过“是真的”之后不能再放行。身份检查与第一次点击相同：放行只认 owner 私聊的点按；“是真的”只会更严，各通道都可，Telegram 上照旧只认配置的聊天与用户。⑤ 旧版本发出、可能没列全的询问（记录里没有“已列全”标记）答“放行”不放行：询问置 moot，重跑 check 再问一条列全的（B132，owner_mark_reask）。⑥ 被停掉的 Run 之后才报回的结论丢弃，它占的名额收回。已知边界：升级前已答“放行”的询问没有记录，不能这样撤销；有人在 GitHub 上手动合并而 foreman 还没看到时，按未合并处理。"
+    enforced_by: "test:leaks-withdraw-takes-back-one-question；test:leaks-old-question-approves-nothing；test:blueprint-allow-mark-late-real；test:blueprint-allow-mark-late-real-limits；test:blueprint-allow-mark-asked-again；test:merge-asks-before-the-merge-request；test:merge-claim-only-while-merging；test:killed-stage-gives-its-lease-back；test:killed-run-verdict-is-dropped；test:allow-mark-late-real-revokes；test:allow-mark-old-question-is-asked-again；test:allow-mark-taken-back-before-the-merge"
+    status: active
+    # end D-720

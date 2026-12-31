@@ -87,3 +87,28 @@ func (s *Scheduler) saveHead(ctx context.Context, reqID, head string) error {
 		return err
 	})
 }
+
+// claimMerge records in bp.merge_sent that the merge request goes out now, and
+// refuses it when the requirement has left merging: the owner's late "it is
+// real" (Blueprint.RevokeMark) and the merge exclude each other (D-720).
+func (s *Scheduler) claimMerge(ctx context.Context, reqID string) (ok bool, err error) {
+	err = s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE requirements SET bp = json_set(bp, '$.merge_sent', 1) WHERE id = ? AND json_extract(bp, '$.state') = 'merging'`, reqID)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		ok = n == 1
+		return err
+	})
+	return ok, err
+}
+
+// unclaimMerge drops the record: GitHub showed the pull request unmerged after
+// the request. A transition drops it too, since it writes bp anew.
+func (s *Scheduler) unclaimMerge(ctx context.Context, reqID string) error {
+	return s.d.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `UPDATE requirements SET bp = json_remove(bp, '$.merge_sent') WHERE id = ? AND json_extract(bp, '$.merge_sent') IS NOT NULL`, reqID)
+		return err
+	})
+}

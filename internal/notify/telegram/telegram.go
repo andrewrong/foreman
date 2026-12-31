@@ -141,13 +141,17 @@ func (n *Notifier) SendNote(ctx context.Context, a ask.Ask, text privguard.Check
 	}
 	row := make([]models.InlineKeyboardButton, 0, len(labels))
 	for i, o := range a.Options {
-		data := ask.NoteCallbackData(a.ID, o.ID)
-		if len(data) > maxCallbackBytes {
-			data = ask.CallbackData(a.ID, o.ID)
-		}
-		row = append(row, models.InlineKeyboardButton{Text: labels[i].String(), CallbackData: data})
+		row = append(row, models.InlineKeyboardButton{Text: labels[i].String(), CallbackData: cbData(true, a.ID, o.ID)})
 	}
 	return n.deliver(ctx, text.String(), &models.InlineKeyboardMarkup{InlineKeyboard: [][]models.InlineKeyboardButton{row}})
+}
+
+// cbData is the callback data of a button on a note or on an ask's own message.
+func cbData(note bool, askID, option string) string {
+	if data := ask.NoteCallbackData(askID, option); note && len(data) <= maxCallbackBytes {
+		return data
+	}
+	return ask.CallbackData(askID, option)
 }
 
 // SendText sends a plain message; text over the Telegram limit is split
@@ -169,7 +173,8 @@ func (n *Notifier) checked(text string) (privguard.Checked, bool) {
 
 // onTap handles a button press: ignore other chats and, in a private chat (its
 // id is the user's), other users, apply the answer, close
-// the callback, and replace the message so it cannot be tapped again.
+// the callback, and replace the message so it cannot be tapped again, except on
+// the button that takes the answer back while that is possible (D-720).
 func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 	cq := u.CallbackQuery
 	msg := cq.Message.Message
@@ -196,7 +201,13 @@ func (n *Notifier) onTap(ctx context.Context, b *bot.Bot, u *models.Update) {
 	if !ok {
 		return
 	}
-	if err = n.editText(ctx, b, msg.Chat.ID, msg.ID, edited.String()); err != nil {
+	var buttons [][]models.InlineKeyboardButton
+	if undo, ok := res.Undo(); ok {
+		if label, ok := n.checked(undo.Label); ok {
+			buttons = append(buttons, []models.InlineKeyboardButton{{Text: label.String(), CallbackData: cbData(isNote, askID, undo.ID)}})
+		}
+	}
+	if err = n.editText(ctx, b, msg.Chat.ID, msg.ID, edited.String(), buttons...); err != nil {
 		n.logf("telegram: edit message of %s: %v", askID, err)
 	}
 }

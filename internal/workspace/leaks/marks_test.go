@@ -151,7 +151,7 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 	if strings.Contains(q, value) || strings.Contains(q, "api_key") {
 		t.Errorf("the value or its line is quoted:\n%s", q)
 	}
-	if err := store.Approve(ctx, "R-demo-1"); err != nil {
+	if err := store.Approve(ctx, "R-demo-1", "Q-1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := sortIn("demo"); err != nil {
@@ -236,7 +236,7 @@ func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
 		if _, _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.Approve(ctx, "R-demo-1"); err != nil {
+		if err := store.Approve(ctx, "R-demo-1", "Q-1"); err != nil {
 			t.Fatal(err)
 		}
 		if err := sorted(t, r, store, gate, base, "demo"); err != nil {

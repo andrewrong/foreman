@@ -143,6 +143,14 @@ func exceptionRows() []Row {
 		r("B123", "hold_privacy", "owner_mark_real", G{"rounds": "below"}, Queued, "inc:repair_rounds", "set:next_session=continue", "add_findings:check", "release_hold"),
 		// After the owner's continue no coder is started again (inv13): a hand-off.
 		r("B124", "hold_privacy", "owner_mark_real", G{"rounds": "at_cap"}, HandedOff, "add_findings:check", "release_hold", "notify_handoff"),
+		// D-720: "it is real" after the approval, before the merge. The coder was due anyway in queued
+		// and coding, so only the later states cost a repair round.
+		r("B127", "queued", "owner_mark_revoked", nil, "same", "kill_run", "add_findings:check"),
+		r("B128", "coding", "owner_mark_revoked", nil, Queued, "kill_run", "set:next_session=continue", "add_findings:check"),
+		r("B129", "checking reviewing ci_wait merging waiting "+holds, "owner_mark_revoked", G{"rounds": "below"}, Queued, "kill_run", "reset:ci_extensions", "inc:repair_rounds", "set:next_session=continue", "add_findings:check", "release_hold"),
+		r("B130", "checking reviewing ci_wait merging waiting "+holds, "owner_mark_revoked", G{"rounds": "at_cap"}, HandedOff, "kill_run", "add_findings:check", "release_hold", "notify_handoff"),
+		r("B131", hs, "owner_mark_revoked", nil, "same", "add_findings:check"),
+		r("B132", "hold_privacy", "owner_mark_reask", nil, Checking, "release_hold", "start_check"),
 		r("B98", "hold_review", "owner_continue", G{"cost": "ok"}, Reviewing, "reset:bad_result", "release_hold", "create_run:reviewer"),
 		r("B100", "hold_review", "owner_continue", G{"cost": "over"}, HoldCost, "req_hold:owner:cost", "set:resume_stage=reviewing", "create_owner_ask"),
 		r("B95", holds+" "+hs, "deadline_passed", G{"reminded": "no"}, "same", "remind_owner", "inc:hold_reminders"),

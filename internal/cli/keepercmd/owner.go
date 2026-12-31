@@ -21,7 +21,7 @@ func (o socketOwner) Ask(ctx context.Context, a ask.Ask) error {
 	k := server.KeeperAsk{ID: a.ID, Category: a.Category, Title: a.Title, Situation: a.Situation, What: a.What,
 		Changes: a.Changes, Checked: a.Checked, Recommended: a.Recommended}
 	for _, opt := range a.Options {
-		k.Options = append(k.Options, server.KeeperOption(opt))
+		k.Options = append(k.Options, server.KeeperOption{ID: opt.ID, Label: opt.Label, Effect: opt.Effect})
 	}
 	return client.KeeperAsk(ctx, o.socket, k)
 }

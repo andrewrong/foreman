@@ -192,12 +192,13 @@ func (f *Bot) Texts() []string {
 	return out
 }
 
-// Buttons are the callback data of the keyboard of sent message i.
-func (f *Bot) Buttons(i int) []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	mk, _ := f.sent[i]["reply_markup"].(map[string]any)
-	var out []string
+// Buttons are the "label=callback data" of the keyboard of sent message i,
+// EditButtons those of edit i.
+func (f *Bot) Buttons(i int) []string     { return buttons(f.Sent()[i]) }
+func (f *Bot) EditButtons(i int) []string { return buttons(f.Edits()[i]) }
+
+func buttons(msg map[string]any) (out []string) {
+	mk, _ := msg["reply_markup"].(map[string]any)
 	rows, _ := mk["inline_keyboard"].([]any)
 	for _, row := range rows {
 		for _, b := range row.([]any) {

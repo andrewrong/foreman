@@ -197,7 +197,7 @@ blueprint:
     coder:    [coder_ok, coder_env_blocked, max_turns, bad_result, silent, access_request, access_granted, access_denied, foreman_defect, spec_conflict]
     stages:   [check_pass, check_fail, review_approve, review_changes, ci_pass, ci_fail, ci_progress, merged, merge_conflict, merge_back_conflict, base_moved, guardrail_hit, mark_needs_owner]
     system:  [infra, deadline_passed, needs_action, unexpected, new_release]
-    owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop, owner_revise, owner_mark_ok, owner_mark_real]
+    owner:    [owner_continue, owner_raise_cost, owner_grant, owner_split, owner_drop, owner_revise, owner_mark_ok, owner_mark_real, owner_mark_revoked, owner_mark_reask]
   notes_events: "new_release = 在 handed_off 上由当前运行的 foreman 版本发出（D-368）；infra = 会话或阶段的基础设施失败，也承载 ci_wait 的 35m deadline 到期；silent = 会话静默被终止；bad_result = result.json 无效（含无理由或未点名失败命令的 l0_waiver）、reviewer 结果无效；merge_conflict = 合并时基线冲突，与 check_fail 同样进入修复；merge_back_conflict = reviewer 批准后合回需求分支的真实内容冲突（仅 reviewing，D-298），同样进入修复；冲突类事件带 conflict 标记，交接后的 owner_continue 走 B106；交接分类（D-454）：进入 handed_off 的行同时写 handoff_class，foreman（Mechanical、BaseRed、故障键、bad_result、coder_env_blocked、ci_progress、base_moved）去 main_notes，requirement（check_fail、spec_conflict）去需求窗口，其余为 owner；非 owner 类（含 foreman 故障，D-456）不立即通知 owner，notify.handoff_escalate_after（默认 2h）无人处理后升级为一条 owner 通知"
   guard_enums:
     cost:     [ok, over]                # 需求累计费用（所有模型会话）是否超过当前上限（初始 5 美元，owner 可提高）；over 只在需求已提高过一次上限（自动或 owner）之后才成立，首次超限由 foreman 自动提高（D-299）
@@ -347,6 +347,13 @@ blueprint:
     - { id: B122, from: [hold_privacy]  , event: owner_mark_ok,   to: checking, effects: [release_hold, start_check], note: "D-709：owner 本人放行；放行在迁移前记下" }
     - { id: B123, from: [hold_privacy], event: owner_mark_real, guard: { rounds: below },  to: queued,     effects: ["inc:repair_rounds", "set:next_session=continue", "add_findings:check", release_hold], note: "D-709：owner 说是真的，coder 改写提交去掉" }
     - { id: B124, from: [hold_privacy], event: owner_mark_real, guard: { rounds: at_cap }, to: handed_off, effects: ["add_findings:check", release_hold, notify_handoff], note: "D-709：返工已用尽（含转人工之后继续）时不再自动派 coder" }
+    # D-720：放行之后、合并之前，owner 又在同一条询问上点“是真的”。放行在迁移之前收回；在跑的 Run 停掉，之后开出的询问置 moot
+    - { id: B127, from: [queued], event: owner_mark_revoked, to: same, effects: [kill_run, "add_findings:check"], note: "D-720：coder 本来就要再派，不另占修复轮" }
+    - { id: B128, from: [coding], event: owner_mark_revoked, to: queued, effects: [kill_run, "set:next_session=continue", "add_findings:check"], note: "D-720：同 B127，停掉在跑的会话再派" }
+    - { id: B129, from: [checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, hold_privacy], event: owner_mark_revoked, guard: { rounds: below }, to: queued, effects: [kill_run, "reset:ci_extensions", "inc:repair_rounds", "set:next_session=continue", "add_findings:check", release_hold], note: "D-720：同 B123" }
+    - { id: B130, from: [checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, hold_privacy], event: owner_mark_revoked, guard: { rounds: at_cap }, to: handed_off, effects: [kill_run, "add_findings:check", release_hold, notify_handoff], note: "D-720：同 B124" }
+    - { id: B131, from: [handed_off], event: owner_mark_revoked, to: same, effects: ["add_findings:check"], note: "D-720：已在人工手里：留下 finding，重试或继续时放行已不在" }
+    - { id: B132, from: [hold_privacy], event: owner_mark_reask, to: checking, effects: [release_hold, start_check], note: "D-720：旧版本问的询问可能没有列全：不放行，重跑 check 问一条列全的" }
     - { id: B98, from: [hold_review], event: owner_continue, guard: { cost: ok },   to: reviewing, effects: ["reset:bad_result", release_hold, "create_run:reviewer"], note: "D-228：owner 选继续，bad_result 计数清零，重新启动 reviewer" }
     - { id: B100, from: [hold_review], event: owner_continue, guard: { cost: over }, to: hold_cost, effects: ["req_hold:owner:cost", "set:resume_stage=reviewing", create_owner_ask], note: "D-228：继续前先判费用；超限则先问提高上限，B92 之后回到 reviewing" }
     - { id: B95, from: [hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, hold_privacy, handed_off], event: deadline_passed, guard: { reminded: no },  to: same, effects: [remind_owner, "inc:hold_reminders"], sender: sched.wake }
