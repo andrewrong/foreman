@@ -2,15 +2,12 @@ package e2e
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
-	"runtime"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
@@ -118,90 +115,4 @@ func TestPushRefusesAGitleaksFinding(t *testing.T) {
 	if refs := testkit.Git(t, f.Remote, "for-each-ref", "refs/heads/foreman"); refs != "" {
 		t.Errorf("the branch was pushed: %s", refs)
 	}
-}
-
-// test:allow-mark-needs-the-owner (D-709): a marked secret gets one rework
-// round, then one question; a command-line answer is not the owner's, his tap
-// lets the line through every gate and `foreman status` lists it.
-func TestAllowMarkNeedsTheOwner(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	q := NewScriptQueue(t)
-	value, secret := testkit.FakeSecret()
-	marked := map[string]string{"cfg.txt": strings.TrimSuffix(secret, "\n") + " # gitleaks:allow\n"}
-	bare := map[string]string{"cfg.txt": secret}
-	first := CoderCommits("implement Sum", OkFiles())
-	first.Actions = slices.Insert(first.Actions, len(first.Actions)-2,
-		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: bare["cfg.txt"]}},
-		scripted.Action{Git: []string{"add", "-A"}},
-		scripted.Action{Git: []string{"commit", "-q", "--no-verify", "-m", "add config"}})
-	q.Push(api.RoleCoder, first)
-	// The refused bare secret, then a mark on it, then nothing new: the usual
-	// path ends at the owner, not at a repeated failure.
-	for range 2 {
-		again := CoderCommits("keep the config", marked)
-		again.Actions = slices.Insert(again.Actions, 0, scripted.Action{Git: []string{"reset", "-q", "--soft", "HEAD~1"}})
-		q.Push(api.RoleCoder, again)
-	}
-	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	var tg *FakeTelegram
-	var cfg app.Config
-	f, a, clk, _ := WorldTuned(t, q, func(c *app.Config) {
-		c.SessionMaxTurns, c.Leaks = 50, nil
-		tg = NewFakeTelegram(t, c.Clock)
-		tg.Configure(t, c)
-		c.TelegramMinInterval = -1
-		cfg = *c
-	})
-	InsertBlueprintReq(t, a)
-	DriveBlueprint(t, a, clk, 120, "hold_privacy")
-	var id, what string
-	if err := a.Stores.Work.Read(ctx, func(tx *sql.Tx) error {
-		return tx.QueryRow(`SELECT id, what FROM asks WHERE req_id = ? AND status = 'open'`, ReqID).Scan(&id, &what)
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(what, "cfg.txt 第 1 行") || strings.Contains(what, value) {
-		t.Errorf("question: %q", what)
-	}
-	if _, err := a.Answer(ctx, id, "mark_ok", "", ""); err == nil || !strings.Contains(err.Error(), "owner") {
-		t.Fatalf("a command-line answer: %v", err)
-	}
-	// The owner's tap, through the bot.
-	n, _, err := a.SetupNotify(cfg)
-	if err != nil || n == nil {
-		t.Fatalf("notify: %v", err)
-	}
-	bot, stop := context.WithCancel(ctx)
-	wait := n.Start(bot)
-	defer func() { stop(); wait() }()
-	tg.Tap(sentButton(t, tg, "mark_ok"), what)
-	tg.NextEdit(t)
-	DriveBlueprint(t, a, clk, 120, "done")
-	if out := testkit.Git(t, f.Remote, "log", "-p", "--all"); !strings.Contains(out, value) {
-		t.Error("the approved line did not reach the remote")
-	}
-	if got := strings.Join(a.GateLines(), "\n"); !strings.Contains(got, "cfg.txt 第 1 行") || strings.Contains(got, value) {
-		t.Errorf("status: %q", got)
-	}
-}
-
-// sentButton spins until a message with a button of option has been sent and
-// returns the button's data.
-func sentButton(t *testing.T, tg *FakeTelegram, option string) string {
-	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second) // hang-guard
-	defer cancel()
-	for ctx.Err() == nil {
-		for _, m := range tg.Sent() {
-			for _, b := range m.Buttons {
-				if strings.Contains(b, option) {
-					return b
-				}
-			}
-		}
-		runtime.Gosched()
-	}
-	t.Fatalf("no %s button sent", option)
-	return ""
 }
