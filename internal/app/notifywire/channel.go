@@ -103,14 +103,14 @@ func delivered(err error) error {
 // OffsetFile keeps the last handled Telegram update id under home.
 func OffsetFile(home string) string { return filepath.Join(home, "telegram.offset") }
 
-// Options is what Setup needs from the composed daemon. Deliver and Fallback
+// Options is what Setup needs from the composed daemon. Deliver, Undo and Fallback
 // are the answerer's (ask.Answerer); Sched takes the intake conversation.
 type Options struct {
 	Home, SecretsDir string
 	Notify           schema.Notify
 	OwnSecrets       []string
 	Store            ask.Store
-	Deliver          func(ctx context.Context, reqID, askID, option string) error
+	Deliver, Undo    ask.Deliver
 	Fallback         func(ctx context.Context, askID, option string) (ask.Result, error)
 	Sched            *sched.Scheduler
 	TelegramURL      string
@@ -145,7 +145,7 @@ func Setup(o Options) (*Channel, recover.Check, error) {
 	check := TextChecker(append(o.OwnSecrets, tok.Reveal())...)
 	tg, err := telegram.New(telegram.Config{
 		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: OffsetFile(o.Home),
-		Answerer: ask.Answerer{Store: o.Store, Deliver: o.Deliver, Fallback: o.Fallback}, Logf: o.Logf,
+		Answerer: ask.Answerer{Store: o.Store, Deliver: o.Deliver, Undo: o.Undo, Fallback: o.Fallback}, Logf: o.Logf,
 		ServerURL: o.TelegramURL, Intake: intakeBridge{s: o.Sched}, Check: check, Clock: o.Clock,
 		MinInterval: o.MinInterval,
 	})

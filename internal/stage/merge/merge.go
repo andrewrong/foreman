@@ -69,6 +69,9 @@ type Request struct {
 	// CIJobs are the CI jobs named by verify=ci acceptance items (D-296): each must
 	// have concluded success on the head being merged.
 	CIJobs []string
+	// Claim is asked right before the merge request goes out: false means the
+	// requirement no longer waits for its merge (D-720). nil always merges.
+	Claim func(ctx context.Context) (bool, error)
 }
 
 // Result carries what the call learned. Head is the PR head GitHub reports
@@ -80,6 +83,9 @@ type Result struct {
 	// Warnings are failures that do not stop the requirement: a remote branch
 	// that could not be deleted after the merge (D-094 2). The caller logs them.
 	Warnings []string
+	// Open: GitHub showed the pull request open and unmerged, so an earlier
+	// merge request did not merge it (D-720).
+	Open bool
 }
 
 // Run advances the merge path of the pull request by one step:
@@ -117,6 +123,7 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, model.NeedsAction("合并时发现 pull request 已被关闭且没有合并；请确认是否被手动关闭，需要的话重开，处理好之后用 foreman resume 继续",
 			fmt.Errorf("merge: PR %d is %s and not merged", r.PR, pr.State))
 	}
+	res.Open = true
 	ev, ok, err := guarded(ctx, env, r, call, pr)
 	if err != nil {
 		res.Event, err = waitOrError(err, r)
@@ -330,6 +337,11 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 			err = model.NeedsAction("合并提交信息没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题与目标文字", err)
 		}
 		return nil, err
+	}
+	if r.Claim != nil {
+		if ok, err := r.Claim(ctx); err != nil || !ok {
+			return nil, err
+		}
 	}
 	res, err := env.Ops.PRMerge(ctx, call, env.Repo, pr, head, Method, msg)
 	if err != nil {

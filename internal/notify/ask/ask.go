@@ -18,8 +18,9 @@ const MaxCallbackData = 64
 
 const callbackPrefix = "ask|"
 
-// Option is one button of an ask.
-type Option struct{ ID, Label, Effect string }
+// Option is one button of an ask. Undo names the option that still takes this
+// one back after it was chosen (D-720); empty for a final answer.
+type Option struct{ ID, Label, Effect, Undo string }
 
 // Ask is the owner-facing content of one E-ASK row.
 type Ask struct {

@@ -70,10 +70,13 @@ tests:
 - {"name":"test:allow-mark-button-only-for-what-is-shown","covers":["D-709"]}
 - {"name":"test:allow-mark-group-chat-cannot-approve","covers":["D-709"]}
 - {"name":"test:allow-mark-in-text-never-counts","covers":["D-709"]}
+- {"name":"test:allow-mark-late-real-revokes","covers":["D-720"]}
 - {"name":"test:allow-mark-needs-the-owner","covers":["D-709","D-718"]}
+- {"name":"test:allow-mark-old-question-is-asked-again","covers":["D-720"]}
 - {"name":"test:allow-mark-owner-telegram-tap","covers":["D-709"]}
 - {"name":"test:allow-mark-owner-web-answer","covers":["D-709"]}
 - {"name":"test:allow-mark-real-revokes","covers":["D-709"]}
+- {"name":"test:allow-mark-taken-back-before-the-merge","covers":["D-720"]}
 - {"name":"test:answer-by-window-is-attributed","covers":["D-387"]}
 - {"name":"test:answer-by-window-needs-reason","covers":["D-387","D-421"]}
 - {"name":"test:answer-command-raise-reaches-state","covers":["D-281"]}
@@ -105,6 +108,9 @@ tests:
 - {"name":"test:blueprint-adopted-session-cpu-watched","covers":["D-680"]}
 - {"name":"test:blueprint-adopted-session-keeps-deadline","covers":["D-680"]}
 - {"name":"test:blueprint-adopted-session-stops-on-cancel","covers":["D-680"]}
+- {"name":"test:blueprint-allow-mark-asked-again","covers":["D-720"]}
+- {"name":"test:blueprint-allow-mark-late-real","covers":["D-720"]}
+- {"name":"test:blueprint-allow-mark-late-real-limits","covers":["D-720"]}
 - {"name":"test:blueprint-allow-mark-question-two-answers","covers":["D-709"]}
 - {"name":"test:blueprint-allow-mark-real-is-bounded","covers":["D-709"]}
 - {"name":"test:blueprint-approved-image-reaches-done","covers":["D-636"]}
@@ -1077,6 +1083,8 @@ tests:
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
 - {"name":"test:kill-run-reaps-orphans-after-leader-exit","covers":["D-442"]}
 - {"name":"test:kill-run-reaps-session-descendants","covers":["D-442"]}
+- {"name":"test:killed-run-verdict-is-dropped","covers":["D-720"]}
+- {"name":"test:killed-stage-gives-its-lease-back","covers":["D-720"]}
 - {"name":"test:l0-affected-packages","covers":["D-100"]}
 - {"name":"test:l0-base-sha-reaches-project-commands","covers":["D-167"]}
 - {"name":"test:l0-binary-readable-in-session","covers":["D-222"]}
@@ -1166,6 +1174,7 @@ tests:
 - {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
 - {"name":"test:leaks-new-allow-mark-does-not-suppress","covers":["D-709"]}
 - {"name":"test:leaks-old-mark-covers-only-its-whole-block","covers":["D-709"]}
+- {"name":"test:leaks-old-question-approves-nothing","covers":["D-720"]}
 - {"name":"test:leaks-oversized-blob-is-not-read","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:leaks-pr-text-trouble-and-cache","covers":["D-708"]}
@@ -1182,6 +1191,7 @@ tests:
 - {"name":"test:leaks-suspicious-word-lines-warn","covers":["D-718"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
 - {"name":"test:leaks-unusable-word-lists","covers":["D-714","D-718"]}
+- {"name":"test:leaks-withdraw-takes-back-one-question","covers":["D-720"]}
 - {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
@@ -1238,6 +1248,7 @@ tests:
 - {"name":"test:main-note-store","covers":["D-378"]}
 - {"name":"test:main-window-notes-unavailable","covers":["D-378"]}
 - {"name":"test:main-window-shows-open-notes","covers":["D-378"]}
+- {"name":"test:merge-asks-before-the-merge-request","covers":["D-720"]}
 - {"name":"test:merge-back-clean-after-main-moved","covers":["D-150"]}
 - {"name":"test:merge-back-conflict-hands-coder-the-base","covers":["D-150"]}
 - {"name":"test:merge-back-default-content-after-record-is-conflict","covers":["D-675"]}
@@ -1250,6 +1261,7 @@ tests:
 - {"name":"test:merge-back-recorded-head-gone","covers":["D-675"]}
 - {"name":"test:merge-back-refuses-head-off-requirement-branch","covers":["D-668"]}
 - {"name":"test:merge-back-rewritten-part-is-conflict","covers":["D-675"]}
+- {"name":"test:merge-claim-only-while-merging","covers":["D-720"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
 - {"name":"test:merge-gate-wait-reason","covers":["D-358"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}

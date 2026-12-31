@@ -334,13 +334,13 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
-			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: job.CIJobs})
+			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: job.CIJobs, Claim: job.Claim})
 	if err == nil && m.Home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
 		files, warn := m.queueDeploy(ctx, job.Head)
 		res.Warnings = append(res.Warnings, warn...)
 		res.Event.Files = files // D-331: what decides complete-at-merge
 	}
-	return sched.MergeResult{Head: res.Head, Event: res.Event, Warnings: res.Warnings}, err
+	return sched.MergeResult{Head: res.Head, Event: res.Event, Warnings: res.Warnings, Open: res.Open}, err
 }
 
 // queueDeploy lists the files the merged head changed (the local mirror has not

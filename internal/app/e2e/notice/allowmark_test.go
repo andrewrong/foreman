@@ -3,6 +3,7 @@ package notice
 import (
 	"context"
 	"database/sql"
+	"maps"
 	"runtime"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/app"
 	. "github.com/andrewrong/foreman/internal/app/e2e/kit"
+	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/scripted"
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -100,4 +102,69 @@ func sentButton(t *testing.T, tg *FakeTelegram, option string) string {
 	}
 	t.Fatalf("no %s button sent", option)
 	return ""
+}
+
+// test:allow-mark-taken-back-before-the-merge (D-720): the owner lets a line
+// through, its pull request is open, and he then says it is real: the merge
+// stops, the line cannot be pushed again, and since foreman never rewrites a
+// pushed branch the path ends at the owner, with nothing on the default branch.
+func TestAllowMarkTakenBackBeforeTheMerge(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	q := NewScriptQueue(t)
+	value, secret := testkit.FakeSecret()
+	marked := strings.TrimSuffix(secret, "\n") + " # gitleaks:allow\n"
+	files := OkFiles()
+	files["cfg.txt"] = marked
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", files))
+	q.Push(api.RoleCoder, CoderCommits("keep the config", map[string]string{"note.txt": "kept\n"}))
+	for i := range 4 { // the coder removes it from the files; the pushed commits keep it
+		q.Push(api.RoleCoder, CoderCommits("remove the config", map[string]string{"cfg.txt": strings.Repeat("empty\n", i+1)}))
+	}
+	for range 5 {
+		q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	}
+	f := NewFixture(t)
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
+	cfg := f.Config(clk, ghURL, nil)
+	cfg.ScriptFor, cfg.SessionMaxTurns, cfg.Leaks = q.Pick, 50, nil
+	tg := NewFakeTelegram(t, clk)
+	tg.Configure(t, &cfg)
+	cfg.TelegramMinInterval = -1
+	a, err := app.Compose(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { a.Close() })
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 120, "hold_privacy")
+	n, _, err := a.SetupNotify(cfg)
+	if err != nil || n == nil {
+		t.Fatalf("notify: %v", err)
+	}
+	bot, stop := context.WithCancel(ctx)
+	wait := n.Start(bot)
+	defer func() { stop(); wait() }()
+	tg.Tap(sentButton(t, tg, "mark_ok"), "the question")
+	tg.NextEdit(t)
+	DriveBlueprint(t, a, clk, 120, "merging")
+	tg.Tap(sentButton(t, tg, "mark_real"), "the question")
+	if reply := tg.NextEdit(t); !strings.Contains(reply, "已经推送") || !strings.Contains(reply, "更换") {
+		t.Errorf("reply %q", reply)
+	}
+	if got := a.GateLines(); strings.Contains(strings.Join(got, "\n"), "已放行") {
+		t.Errorf("still approved: %q", got)
+	}
+	contexts := map[string]string{}
+	DriveBlueprint(t, a, clk, 300, "handed_off", CollectContexts(f, contexts))
+	if all := strings.Join(slices.Collect(maps.Values(contexts)), "\n"); !strings.Contains(all, "is real") {
+		t.Error("no coder was told that the line is real")
+	}
+	if n := gh.Count("PUT /repos/acme/widgets/pulls/7/merge"); n != 0 {
+		t.Errorf("%d merge requests", n)
+	}
+	if out := testkit.Git(t, f.Remote, "log", "-p", "main"); strings.Contains(out, value) {
+		t.Error("the line is on the default branch")
+	}
 }

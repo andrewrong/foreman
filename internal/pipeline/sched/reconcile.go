@@ -257,10 +257,18 @@ func (s *Scheduler) runMerge(ctx context.Context, st stepRow, req reqRow, run ru
 	if err := s.markRunning(ctx, run.ID); err != nil {
 		return fail(err)
 	}
-	res, err := p.Merge.Run(ctx, MergeJob{CIJobs: s.ciJobs(req), ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
+	claimed := false
+	res, err := p.Merge.Run(ctx, MergeJob{Claim: func(ctx context.Context) (ok bool, err error) {
+		ok, err = s.claimMerge(ctx, req.ID)
+		claimed = claimed || ok
+		return ok, err
+	}, CIJobs: s.ciJobs(req), ReqID: req.ID, PR: row.Number, Head: row.Head, Call: s.opsCall(req, st),
 		LastReviewed: row.LastReviewed, GuardrailApproved: row.GuardrailApproved, Reruns: row.Reruns,
 		MarkRerun:      func(ctx context.Context, head string) error { return s.markRerun(ctx, req.ID, head) },
 		DeadlinePassed: s.deadlinePassed(st)})
+	if res.Open && !claimed { // an earlier request did not merge, and none went out now
+		err = errors.Join(err, s.unclaimMerge(ctx, req.ID))
+	}
 	for _, w := range res.Warnings {
 		s.logf("%s", w)
 	}

@@ -46,11 +46,25 @@ type MarkStore struct{ DB metaDB }
 const (
 	markOKKey  = "privacy.mark.ok."  // + project/rule/hash
 	markAskKey = "privacy.mark.ask." // + requirement
+	// markGivenKey keeps the question an answer approved, for Withdraw (D-720).
+	markGivenKey = "privacy.mark.given." // + ask
 )
 
+// question is what the owner was asked. Full says that its text listed every
+// content on its own, which earlier releases did not (D-720).
 type question struct {
 	Project string
 	Marks   []Mark
+	Full    bool
+}
+
+// keys are the approvals the question's contents have.
+func (q question) keys() []string {
+	out := make([]string, len(q.Marks))
+	for i, m := range q.Marks {
+		out[i] = markOKKey + q.Project + "/" + m.Rule + "/" + m.Hash
+	}
+	return out
 }
 
 func (s *MarkStore) get(ctx context.Context, key string) (v string, err error) {
@@ -86,7 +100,7 @@ func (s *MarkStore) approved(ctx context.Context, project string, m Mark) (bool,
 
 // ask keeps what the owner is asked about reqID.
 func (s *MarkStore) ask(ctx context.Context, reqID, project string, marks []Mark) error {
-	v, err := json.Marshal(question{project, marks})
+	v, err := json.Marshal(question{project, marks, true})
 	if err != nil {
 		return err
 	}
@@ -94,8 +108,8 @@ func (s *MarkStore) ask(ctx context.Context, reqID, project string, marks []Mark
 }
 
 // Approve lets through exactly what the owner was last asked about reqID. It is
-// called for his own answer only.
-func (s *MarkStore) Approve(ctx context.Context, reqID string) error {
+// called for his own answer only, to askID. ErrOldQuestion approves nothing.
+func (s *MarkStore) Approve(ctx context.Context, reqID, askID string) error {
 	v, err := s.get(ctx, markAskKey+reqID)
 	if err != nil {
 		return err
@@ -104,10 +118,13 @@ func (s *MarkStore) Approve(ctx context.Context, reqID string) error {
 	if v == "" || json.Unmarshal([]byte(v), &q) != nil {
 		return fmt.Errorf("no allow-mark question of %s to approve", reqID)
 	}
-	ok := map[string]string{}
+	if !q.Full {
+		return ErrOldQuestion
+	}
+	ok := map[string]string{markGivenKey + askID: v}
+	keys := q.keys()
 	for i, at := range contents(q.Marks) {
-		m := q.Marks[i]
-		ok[markOKKey+q.Project+"/"+m.Rule+"/"+m.Hash] = fmt.Sprintf("%s（%s，需求 %s）", at, m.Kind, reqID)
+		ok[keys[i]] = fmt.Sprintf("%s（%s，需求 %s）", at, q.Marks[i].Kind, reqID)
 	}
 	return s.put(ctx, ok)
 }
@@ -116,20 +133,43 @@ func (s *MarkStore) Approve(ctx context.Context, reqID string) error {
 // about reqID: an approval whose transition failed must not outlive "it is
 // real". Without such a question it does nothing.
 func (s *MarkStore) Revoke(ctx context.Context, reqID string) error {
-	v, err := s.get(ctx, markAskKey+reqID)
+	_, err := s.takeBack(ctx, markAskKey+reqID)
+	return err
+}
+
+// Withdraw takes back exactly what the answer to askID approved, however often
+// it is called; ErrNotRecorded when that was not kept (D-720).
+func (s *MarkStore) Withdraw(ctx context.Context, askID string) error {
+	found, err := s.takeBack(ctx, markGivenKey+askID)
+	if err == nil && !found {
+		return ErrNotRecorded
+	}
+	return err
+}
+
+// takeBack deletes the approvals of the question kept under key.
+func (s *MarkStore) takeBack(ctx context.Context, key string) (found bool, err error) {
+	v, err := s.get(ctx, key)
 	var q question
 	if err != nil || v == "" || json.Unmarshal([]byte(v), &q) != nil {
-		return err
+		return false, err
 	}
-	return s.DB.Write(ctx, func(tx *sql.Tx) error {
-		for _, m := range q.Marks {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, markOKKey+q.Project+"/"+m.Rule+"/"+m.Hash); err != nil {
+	return true, s.DB.Write(ctx, func(tx *sql.Tx) error {
+		for _, k := range q.keys() {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM meta WHERE key = ?`, k); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
 }
+
+var (
+	// ErrOldQuestion: the question may not have listed every content (D-720).
+	ErrOldQuestion = errors.New("the allow-mark question was asked by an earlier release")
+	// ErrNotRecorded: no record of what the answer approved (D-720).
+	ErrNotRecorded = errors.New("no record of what this answer approved")
+)
 
 // Listing is what the owner let through in project, one line each.
 func (s *MarkStore) Listing(project string) []string {

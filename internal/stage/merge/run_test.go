@@ -412,3 +412,21 @@ func TestMergeCleansUp(t *testing.T) {
 		t.Errorf("without a co-author the message must stay GitHub's default, got %q", msg)
 	}
 }
+
+// test:merge-asks-before-the-merge-request (D-720): the merge request goes out
+// only when the requirement still waits for it, asked right before it.
+func TestMergeAsksBeforeTheMergeRequest(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, map[string]string{"c.txt": "c\n"})
+	r := w.req()
+	asked, may := 0, false
+	r.Claim = func(context.Context) (bool, error) { asked++; return may, nil }
+	res, err := Run(ctx, w.env, r)
+	if err != nil || res.Event != nil || len(w.gh.merges) != 0 || asked != 1 {
+		t.Fatalf("refused: %+v err %v, %d merges, asked %d", res.Event, err, len(w.gh.merges), asked)
+	}
+	may = true
+	if res, err = Run(ctx, w.env, r); err != nil || eventName(res.Event) != model.EventMerged || len(w.gh.merges) != 1 {
+		t.Fatalf("allowed: %+v err %v, %d merges", res.Event, err, len(w.gh.merges))
+	}
+}

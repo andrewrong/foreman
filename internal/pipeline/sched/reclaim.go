@@ -22,17 +22,17 @@ func (s *Scheduler) reclaim(ctx context.Context) (bool, error) {
 	if err := s.orphanRuns(ctx); err != nil {
 		return false, err
 	}
-	type killing struct{ id, step string }
+	type killing struct{ id, step, req string }
 	var todo []killing
 	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(step_id, '') FROM runs WHERE status = 'killing' OR (status = 'killed' AND reserved <> '[]') ORDER BY id`)
+		rows, err := tx.QueryContext(ctx, `SELECT id, COALESCE(step_id, ''), req_id FROM runs WHERE status = 'killing' OR (status = 'killed' AND reserved <> '[]') ORDER BY id`)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var k killing
-			if err := rows.Scan(&k.id, &k.step); err != nil {
+			if err := rows.Scan(&k.id, &k.step, &k.req); err != nil {
 				return err
 			}
 			todo = append(todo, k)
@@ -44,12 +44,12 @@ func (s *Scheduler) reclaim(ctx context.Context) (bool, error) {
 	}
 	var errs []error
 	for _, k := range todo {
-		errs = append(errs, s.reclaimRun(ctx, k.id, k.step))
+		errs = append(errs, s.reclaimRun(ctx, k.id, k.step, k.req))
 	}
 	return true, errors.Join(errs...)
 }
 
-func (s *Scheduler) reclaimRun(ctx context.Context, runID, stepID string) error {
+func (s *Scheduler) reclaimRun(ctx context.Context, runID, stepID, reqID string) error {
 	if _, err := s.d.Procs.KillRun(s.runDir(runID)); err != nil {
 		return err
 	}
@@ -57,24 +57,26 @@ func (s *Scheduler) reclaimRun(ctx context.Context, runID, stepID string) error 
 	if err := s.settle(ctx, s.takeLease(runID)); err != nil { // a requirement-level run keeps its lease under the run id
 		return err
 	}
-	if stepID != "" {
-		// A step's lease is kept under the step id. A newer Run of the same step
-		// (a hold that resumed at once) owns it now: leave that lease alone.
-		live := false
-		err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
-			return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE step_id = ? AND id <> ? AND status IN ('pending', 'running'))`,
-				stepID, runID).Scan(&live)
-		})
-		if err != nil {
+	lease := stepID
+	if lease == "" { // a blueprint stage's is kept under its pseudo step (BPHost.step)
+		lease = reqID + "/S1"
+	}
+	// A step's lease is kept under the step id. A newer Run of the same step
+	// (a hold that resumed at once) owns it now: leave that lease alone.
+	live := false
+	err := s.d.DB.Read(ctx, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM runs WHERE req_id = ? AND COALESCE(step_id, '') = ? AND id <> ? AND status IN ('pending', 'running'))`,
+			reqID, stepID, runID).Scan(&live)
+	})
+	if err != nil {
+		return err
+	}
+	if !live {
+		if err := s.settle(ctx, s.takeLease(lease)); err != nil {
 			return err
 		}
-		if !live {
-			if err := s.settle(ctx, s.takeLease(stepID)); err != nil {
-				return err
-			}
-		}
 	}
-	err := recover.RemoveRunDir(s.d.Home, runID)
+	err = recover.RemoveRunDir(s.d.Home, runID)
 	if terr := recover.RemoveShortTmp(s.d.TmpRoot, s.runDir(runID)); err == nil {
 		err = terr
 	}

@@ -34,7 +34,7 @@ func (a *App) keeperHooks(n *notifywire.Channel, home string, clk clock.Clock) *
 			q := ask.Ask{ID: k.ID, HItem: "keeper", Subject: "keeper", What: k.What, Changes: k.Changes, Checked: k.Checked,
 				Category: k.Category, Title: k.Title, Situation: k.Situation, Recommended: k.Recommended}
 			for _, o := range k.Options {
-				q.Options = append(q.Options, ask.Option(o))
+				q.Options = append(q.Options, ask.Option{ID: o.ID, Label: o.Label, Effect: o.Effect})
 			}
 			send, err := book.Open(q)
 			if err != nil || !send || n == nil {

@@ -186,6 +186,8 @@ type MergeJob struct {
 	MarkRerun                       func(ctx context.Context, head string) error
 	DeadlinePassed                  bool
 	CIJobs                          []string // D-296, as IntegrateJob.CIJobs
+	// Claim is asked right before the merge request; false sends none (D-720).
+	Claim func(ctx context.Context) (bool, error)
 }
 
 // MergeResult is what the merge stage learned; Head is the pull request head
@@ -196,6 +198,7 @@ type MergeResult struct {
 	// Warnings are failures that do not stop the requirement (the remote
 	// branch could not be deleted, D-094); the scheduler logs them.
 	Warnings []string
+	Open     bool // the pull request was seen open before anything was sent (D-720)
 }
 
 // MergeStage brings the pull request up to date and merges it.
