@@ -43,7 +43,7 @@ const srtAnchor = `profile.push('(allow network-outbound (remote ip "localhost:*
 // PortDenies are the profile lines that keep a sandbox off these loopback
 // ports (D-650).
 func PortDenies(ports []int) []string {
-	var out []string
+	out := []string{} // the module spreads it: null would stop srt
 	for _, p := range ports {
 		out = append(out, fmt.Sprintf(`(deny network-outbound (with no-report) (remote ip "localhost:%d"))`, p))
 	}

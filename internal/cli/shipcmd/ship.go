@@ -39,7 +39,7 @@ const (
 
 func srtTests() []string {
 	return []string{"TestSandboxReadAllowlist", "TestSessionGoCacheClonedInSrt", "TestSandboxProbeGitCommit",
-		"TestSandboxProbeNoCredentials", "TestSessionToolchainFromMise", "TestL0GitReadsHistoryUnderRealSandbox",
+		"TestSandboxProbeNoCredentials", "TestSandboxProbePortDeny", "TestSessionToolchainFromMise", "TestL0GitReadsHistoryUnderRealSandbox",
 		"TestLayer5OtherTempDeniedWithoutTokens", "TestProdSessionDaemonSocketDeniedInSrt",
 		"TestSandboxLoopbackLivePortsDenied", "TestSrtPatchRefusesUnknownFormat", "TestSandboxLogDirsDenied"}
 }

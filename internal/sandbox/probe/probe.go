@@ -6,9 +6,12 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,6 +27,7 @@ const (
 	CheckHostBlock  = "blocked-host"
 	CheckEnv        = "env-no-credentials"
 	CheckLocalBind  = "localhost-bind"
+	CheckPortDeny   = "live-port-denied"
 )
 
 // Status of a single check.
@@ -109,6 +113,9 @@ echo "$code"`
 	bindScript = `perl -MIO::Socket::INET -e 'IO::Socket::INET->new(Listen=>1,LocalAddr=>"127.0.0.1",LocalPort=>0) or exit 1'`
 )
 
+// portScript connects to the loopback port it is given; 7 means refused.
+const portScript = `exec perl -MIO::Socket::INET -e 'IO::Socket::INET->new(PeerAddr=>"127.0.0.1:$ARGV[0]",Timeout=>5) or exit 7' "$1"`
+
 // Run executes all checks inside the sandbox.
 func Run(ctx context.Context, cfg Config) Report {
 	if cfg.CheckTimeout == 0 {
@@ -123,6 +130,7 @@ func Run(ctx context.Context, cfg Config) Report {
 		checkBlockedHost(ctx, cfg),
 		checkEnv(ctx, cfg),
 		checkBind(ctx, cfg),
+		checkPortDeny(ctx, cfg),
 	}}
 }
 
@@ -258,6 +266,46 @@ func checkBind(ctx context.Context, cfg Config) Result {
 	want := cfg.Policy.LocalBind()
 	got := o.exit.Code == 0
 	return res(CheckLocalBind, got == want, fmt.Sprintf("bind succeeded=%v allowed=%v", got, want))
+}
+
+// checkPortDeny tries the D-650 deny on a listener of the probe's own, never on
+// a real service (D-716): reachable without the deny, refused with it. Details are Chinese: the owner reads them.
+func checkPortDeny(ctx context.Context, cfg Config) Result {
+	// Without local_bind there is no deny; linux srt has its own network namespace.
+	if !cfg.Policy.LocalBind() || (cfg.Launcher.SrtPath != "" && runtime.GOOS != "darwin") {
+		return res(CheckPortDeny, true, "不适用：这个沙箱不使用本机端口拒绝规则")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return res(CheckPortDeny, false, "无法检查端口拒绝：探测自己的监听开不起来："+err.Error())
+	}
+	defer ln.Close()
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	port := ln.Addr().(*net.TCPAddr).Port
+	control := cfg
+	// No deny at all: the script connects to nothing but the listener above.
+	control.Launcher.Listening = func(context.Context) ([]int, error) { return nil, nil }
+	control.Launcher.KnownPorts = nil
+	o := sh(ctx, control, portScript, strconv.Itoa(port))
+	if o.err != nil || o.exit.Code != 0 {
+		return res(CheckPortDeny, false, fmt.Sprintf("无法检查端口拒绝：不加拒绝规则时沙箱内也连不上探测自己的监听（退出码 %d，%v %s）", o.exit.Code, o.err, trim(o.stderr)))
+	}
+	o = sh(ctx, cfg, portScript, strconv.Itoa(port))
+	switch {
+	case o.err == nil && o.exit.Code == 7:
+		return res(CheckPortDeny, true, "沙箱内到已拒绝端口的连接被拒绝")
+	case o.err == nil && o.exit.Code == 0:
+		return res(CheckPortDeny, false, "沙箱端口拒绝未生效：沙箱内仍能连上应拒绝的本机端口，会话可能访问到本机在跑的服务（D-650）")
+	}
+	return res(CheckPortDeny, false, fmt.Sprintf("无法检查端口拒绝：退出码 %d，%v %s", o.exit.Code, o.err, trim(o.stderr)))
 }
 
 func trim(s string) string {

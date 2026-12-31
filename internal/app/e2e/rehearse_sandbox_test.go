@@ -121,14 +121,19 @@ func TestLauncherDeniesConfiguredLivePorts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := regexp.MustCompile(`\[[0-9,]+\]`).FindString(string(module))
-	var ports []int
-	if err := json.Unmarshal([]byte(list), &ports); err != nil {
-		t.Fatalf("no port list in the module: %v", err)
+	// The module carries the profile lines it appends to srt's (D-711).
+	config := regexp.MustCompile(`(?m)^const \{ lines, anchor \} = (.*);$`).FindSubmatch(module)
+	if config == nil {
+		t.Fatalf("no profile config in the module:\n%s", module)
 	}
-	for _, want := range []int{19001, 19002, 19003} {
-		if !slices.Contains(ports, want) {
-			t.Errorf("port %d not denied: %v", want, ports)
+	var profile struct{ Lines []string }
+	if err := json.Unmarshal(config[1], &profile); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"19001", "19002", "19003"} {
+		rule := `(deny network-outbound (with no-report) (remote ip "localhost:` + want + `"))`
+		if !slices.Contains(profile.Lines, rule) {
+			t.Errorf("port %s not denied: %q", want, profile.Lines)
 		}
 	}
 }

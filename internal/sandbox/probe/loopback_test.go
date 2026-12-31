@@ -65,6 +65,11 @@ func realLoopbackLauncher(t *testing.T, localBind bool) (launch.Launcher, policy
 	if err != nil {
 		t.Fatal(err)
 	}
+	return l, loopbackPolicy(t, localBind)
+}
+
+func loopbackPolicy(t *testing.T, localBind bool) policy.Policy {
+	t.Helper()
 	root := testkit.ShortDir(t, "fmlo")
 	mustMkdir(t, root+"/repo", root+"/run", root+"/home")
 	pol, err := policy.New(policy.Inputs{
@@ -75,7 +80,7 @@ func realLoopbackLauncher(t *testing.T, localBind bool) (launch.Launcher, policy
 	if err != nil {
 		t.Fatal(err)
 	}
-	return l, pol
+	return pol
 }
 
 func runSandboxed(t *testing.T, l launch.Launcher, pol policy.Policy, argv ...string) (int, string, string) {
@@ -232,5 +237,33 @@ func TestSandboxLogDirsDenied(t *testing.T) {
 		if code, out, errs := runSandboxed(t, l, pol, argv...); code != 0 {
 			t.Errorf("%v: code %d %s %s", argv, code, out, errs)
 		}
+	}
+}
+
+// D-716: a sandbox that still reaches the listener the probe opened is reported
+// in Chinese; here nothing sandboxes, so the deny cannot hold.
+func TestSandboxProbeReportsOpenPort(t *testing.T) {
+	t.Parallel()
+	for localBind, want := range map[bool]Result{
+		true:  {Status: Fail, Detail: "沙箱内仍能连上"},
+		false: {Status: Pass, Detail: "不适用"},
+	} {
+		r := Run(context.Background(), Config{Launcher: launch.Launcher{PassThrough: true},
+			Policy: loopbackPolicy(t, localBind), BlockedHost: "127.0.0.1:1"})
+		got, ok := r.Get(CheckPortDeny)
+		if !ok || got.Status != want.Status || !strings.Contains(got.Detail, want.Detail) {
+			t.Errorf("local_bind=%v: got %+v (found %v), want %s %q", localBind, got, ok, want.Status, want.Detail)
+		}
+	}
+}
+
+// D-716: under a real srt the probe's own listener is reachable without the
+// deny and refused with it.
+func TestSandboxProbePortDeny(t *testing.T) {
+	cfg := realConfig(t)
+	r := Run(context.Background(), cfg)
+	requirePass(t, r, CheckPortDeny)
+	if got, _ := r.Get(CheckPortDeny); runtime.GOOS == "darwin" && !strings.Contains(got.Detail, "连接被拒绝") {
+		t.Errorf("the port was not tried: %+v", got)
 	}
 }
