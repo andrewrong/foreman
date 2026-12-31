@@ -153,6 +153,9 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	var out []privguard.Finding
 	seen := map[string]bool{}
 	add := func(f leak, commit string) {
+		if s.grandfathered(trusted, commit, f) {
+			return
+		}
 		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: f.File + "@" + commit[:min(8, len(commit))], Line: f.StartLine})
 		seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] = true
 	}
@@ -175,6 +178,15 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		l.Clean.Store(key, true)
 	}
 	return out, nil
+}
+
+// grandfathered reports whether the finding's line carries a mark and is, as it
+// stands, in the default branch's file: that mark keeps working (D-709).
+func (s leakScan) grandfathered(trusted, at string, f leak) bool {
+	now, err := s.git(s.gitDir, "show", at+":"+f.File)
+	lines := strings.Split(now, "\n")
+	return err == nil && f.StartLine >= 1 && f.StartLine <= len(lines) &&
+		strings.Contains(lines[f.StartLine-1], gitleaksMark) && s.known(trusted, at, f)
 }
 
 // known reports whether the line found in the file at at is already in it at rev.
@@ -225,7 +237,7 @@ func (s leakScan) messages(commits []string) ([]privguard.Finding, error) {
 	found, err := s.texts(texts)
 	var out []privguard.Finding
 	for _, f := range found {
-		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: "commit message@" + filepath.Base(f.File), Line: f.StartLine})
+		out = append(out, privguard.Finding{Rule: "gitleaks", Kind: f.RuleID, File: message + filepath.Base(f.File), Line: f.StartLine})
 	}
 	return out, err
 }
@@ -330,7 +342,8 @@ func (s leakScan) run(mode []string, source string) ([]leak, error) {
 	report := filepath.Join(s.scratch, "report.json")
 	_ = os.Remove(report)
 	args := append(slices.Clone(s.argv[1:]), mode...)
-	args = append(args, "--no-banner", "--no-color", "--redact", "--log-level", "error",
+	// No mark is honoured here: which ones count is decided above (D-709).
+	args = append(args, "--ignore-gitleaks-allow", "--no-banner", "--no-color", "--redact", "--log-level", "error",
 		"--exit-code", fmt.Sprint(gitleaksFound), "--report-format", "json", "--report-path", report,
 		"--config", filepath.Join(s.scratch, ".gitleaks.toml"),
 		"--gitleaks-ignore-path", filepath.Join(s.scratch, ".gitleaksignore"), source)
