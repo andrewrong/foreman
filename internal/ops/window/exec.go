@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/andrewrong/foreman/prompts"
+	"github.com/andrewrong/foreman/internal/ops/wincap"
 )
 
 // The generic role text of every window; role.md adds what is specific to one.
@@ -148,7 +148,9 @@ func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, er
 	return string(b), err
 }
 
-func rolePrompt(e Env, m machine, w Window) (string, error) {
+// rolePrompt is the standing text of a window: the generic rules with its
+// ability list, its own role.md, and nothing that changes while it runs.
+func rolePrompt(e Env, m machine, w Window, abilities string) (string, error) {
 	dir := windowDir(e.Home, w.ID)
 	own, err := os.ReadFile(filepath.Join(dir, roleFile))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -164,15 +166,32 @@ func rolePrompt(e Env, m machine, w Window) (string, error) {
 		"{id}", w.ID, "{kind}", map[string]string{kindDev: "development", kindReq: "requirement"}[w.Kind],
 		"{project}", w.Project, "{cwd}", w.Cwd, "{state}", filepath.Join(dir, stateFile),
 		"{archive}", filepath.Join(dir, archiveDir),
-		"{prod}", prompts.ProdHelp(shellQuote(m.Foreman), e.Prod), "{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
+		"{abilities}", abilities, "{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
 	).Replace(genericRole)
 	if s := strings.TrimSpace(string(own)); s != "" {
 		text += "\n## This project\n\n" + s + "\n"
 	}
-	if w.Kind == kindDev && e.Notes != nil {
-		text += openNotesSection(e.Notes, m)
-	}
 	return text, nil
+}
+
+// abilitySet is the window's part of the one ability list (D-706).
+func abilitySet(e Env, m machine, w Window) wincap.Set {
+	kind := wincap.KindReq
+	if w.Kind == kindDev {
+		kind = wincap.KindMain
+	}
+	return wincap.Open(e.Home, w.Project, wincap.Facts{Kind: kind, Lean: w.Profile == "lean", Foreman: shellQuote(m.Foreman), Prod: e.Prod})
+}
+
+// instructions are the standing text and the generated skill; mark is both
+// with the binary's path, which every release moves, taken out.
+func instructions(e Env, m machine, w Window) (prompt, skill, mark string, err error) {
+	set := abilitySet(e, m, w)
+	if prompt, err = rolePrompt(e, m, w, set.ShortList()); err != nil {
+		return "", "", "", err
+	}
+	skill = set.Skill()
+	return prompt, skill, strings.ReplaceAll(prompt+skill, shellQuote(m.Foreman), "foreman"), nil
 }
 
 // withEnv returns environ with the given variables set; drop removes others.
@@ -241,10 +260,15 @@ func execWindow(id string, cont bool, e Env) error {
 	}
 	vars := map[string]string{"FOREMAN_ROLE": id, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
 	maps.Copy(vars, e.ModelEnv) // D-582: the alias mapping; safehouse gets the names through --env-pass
-	prompt, err := rolePrompt(e, m, w)
+	prompt, skill, mark, err := instructions(e, m, w)
 	if err != nil {
 		return err
 	}
+	if w.Kind == kindDev && e.Notes != nil {
+		prompt += openNotesSection(e.Notes, m)
+	}
+	// D-706: the built-in advisor is off everywhere; a registered ability stands for it.
+	vars["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] = "1"
 	sweep(e.Home, id) // the hooks showed these already (D-434)
 	mail, err := pending(e.Home, id)
 	if err != nil {
@@ -270,7 +294,9 @@ func execWindow(id string, cont bool, e Env) error {
 	}
 
 	argv := []string{claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
-		"--append-system-prompt", prompt, "--autocompact", autoCompactWindow}
+		"--append-system-prompt", prompt}
+	argv = append(argv, wincap.Start(windowDir(e.Home, id), skill, mark, e.Stderr)...)
+	argv = append(argv, "--autocompact", autoCompactWindow)
 	// D-376: the development window always starts on Opus with medium effort,
 	// fresh or resumed. Requirement windows keep claude's own defaults.
 	if w.Kind == kindDev {

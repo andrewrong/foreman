@@ -65,14 +65,10 @@ func TestProdUsageInWindowRules(t *testing.T) {
 	r := newRig(t)
 	r.prod = append(prompts.DefaultProdCommands(), prompts.ProdCommand{Usage: "frobnicate <thing>", Help: "does a new read"})
 	r.ok("add", "p0-req")
-	r.ok("_exec", "p0-req")
-	prompt := r.flag("--append-system-prompt")
+	_, skill := r.launch("p0-req")
 	for _, want := range []string{"frobnicate <thing>", "http <service> [<path>]", `sql <db> "<SELECT>"`, "log <service>"} {
-		if !strings.Contains(prompt, want) {
-			t.Errorf("the window rules do not show %q:\n%s", want, prompt)
+		if !strings.Contains(skill, want) {
+			t.Errorf("the window skill does not show %q:\n%s", want, skill)
 		}
-	}
-	if strings.Contains(prompt, "{prod}") {
-		t.Error("the placeholder was not rendered")
 	}
 }

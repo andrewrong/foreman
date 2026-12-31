@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/ops/wincap"
 )
 
 type herdrTab struct {
@@ -164,7 +166,7 @@ func (h herdr) focus(workspace, tab string) error {
 	return h.call(nil, "tab", "focus", tab)
 }
 
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+func shellQuote(s string) string { return wincap.ShellQuote(s) }
 
 // selfLine is how a shell or a hook runs `foreman window <args>` for this home.
 func selfLine(e Env, m machine, args string) string {

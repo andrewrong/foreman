@@ -3,6 +3,8 @@ package notice
 import (
 	"context"
 	"database/sql"
+	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -62,5 +64,52 @@ func TestOwnerOutcomeLivePushed(t *testing.T) {
 	}
 	if got != 1 {
 		t.Fatalf("%d messages equal %q, want 1: %s", got, want, brief(tg.Sent()))
+	}
+}
+
+// test:requirement-live-reaches-window (D-706): a window does not poll for its
+// requirement; when it goes live the running daemon leaves a note in the
+// mailbox of the project's requirement window, and nothing anywhere when the
+// project has none.
+func TestRequirementLiveReachesWindow(t *testing.T) {
+	t.Parallel()
+	w := NewCIWorldTuned(t, NoSeed, func(*app.Config) {})
+	ctx := context.Background()
+	mailbox := addReqWindow(t, w.Cfg.Home, "demo-req", "demo")
+	SeedReq(t, w.App, w.Clk, "R-demo-1")
+	SeedReq(t, w.App, w.Clk, "R-bare-2")
+	err := w.App.Stores.Work.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO req_live (req_id, project, merged_at, merge_sha, files) VALUES
+			('R-demo-1', 'demo', '2026-01-01T00:00:00.000000000Z', 'sha-1', '["src/a.go"]'),
+			('R-bare-2', 'bare', '2026-01-01T00:00:00.000000000Z', 'sha-2', '["src/a.go"]')`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := &livetrack.Tracker{DB: w.App.Stores.Work, Clock: w.Clk}
+	for project, sha := range map[string]string{"demo": "sha-1", "bare": "sha-2"} {
+		if _, err := tr.MarkLive(ctx, project, "d1d1d1d9999", []string{"d1d1d1d9999", sha}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sv := Serve(t, w.App, w.Cfg, w.Clk, app.DefaultTick, nil)
+	t.Cleanup(sv.Stop)
+	<-sv.Ticks
+	notes, _ := filepath.Glob(filepath.Join(mailbox, "*.note"))
+	if len(notes) != 1 {
+		t.Fatalf("%d notes in the project's window, want 1", len(notes))
+	}
+	raw, _ := os.ReadFile(notes[0])
+	for _, want := range []string{"R-demo-1", "已", "上线"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("window note lacks %q:\n%s", want, raw)
+		}
+	}
+	var unsent, main int
+	Query(t, w.App, `SELECT COUNT(*) FROM notify_queue WHERE kind = 'window_live' AND sent_at IS NULL`, &unsent)
+	Query(t, w.App, `SELECT COUNT(*) FROM main_notes WHERE text LIKE '%R-bare-2%' OR text LIKE '%R-demo-1%'`, &main)
+	if unsent != 0 || main != 0 {
+		t.Errorf("unsent = %d, main notes = %d, want 0 and 0", unsent, main)
 	}
 }
