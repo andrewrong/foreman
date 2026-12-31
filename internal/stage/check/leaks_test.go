@@ -2,14 +2,13 @@ package check
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
@@ -17,16 +16,15 @@ import (
 // test:check-gitleaks-refuses-and-rewrite-passes (D-704): what CI's gitleaks
 // would reject, or a credential in a commit message, fails the check unquoted,
 // unless a written reason (not a blank one) waives gitleaks; after a rewrite the
-// check passes and the dirty commit is not in the head to be squashed.
+// gate passes and the dirty commit is no longer part of the branch.
 func TestCheckGitleaksRefusesAndRewritePasses(t *testing.T) {
 	t.Parallel()
 	ctx, w := context.Background(), newWorld(t)
 	w.env.Proof.Leaks = leaks.Scanner{}
 	req := w.req()
 	req.Commands = nil
-	sum := sha256.Sum256([]byte("foreman fake credential"))
-	value := base64.RawURLEncoding.EncodeToString(sum[:])
-	w.commit(map[string]string{"cfg.txt": "api_" + `key = "` + value + `"` + "\n"})
+	value, secret := testkit.FakeSecret()
+	w.commit(map[string]string{"cfg.txt": secret})
 	ev := checkWant(t, w.env, req, model.EventCheckFail)
 	dirty := ev.Head
 	for _, want := range []string{"cfg.txt@" + dirty[:8] + ":1", "generic-api-key [gitleaks]", "git reset --soft ", "Do not add a commit that removes"} {
@@ -47,14 +45,19 @@ func TestCheckGitleaksRefusesAndRewritePasses(t *testing.T) {
 	if _, err := w.git.Run(ctx, w.sess.Dir, "reset", "-q", "--soft", "HEAD~1"); err != nil {
 		t.Fatal(err)
 	}
+	// TestBlueprintPrivacyGateRunsRecorded takes a rewritten step through to
+	// the squash; here its range only has to pass the gate.
+	scan := func() error { return w.env.Proof.Scan(ctx, w.env.Gate, "r1", "r1/S1", w.sess.Dir, "HEAD~1", "HEAD") }
 	w.commit(map[string]string{"cfg.txt": "none\n"})
-	ev = checkWant(t, w.env, req, model.EventCheckPass)
-	if _, err := w.git.Run(ctx, w.integ.Path, "merge-base", "--is-ancestor", dirty, ev.Head); err == nil {
-		t.Errorf("the dirty commit %s is still in the head to be merged", dirty[:8])
+	if err := scan(); err != nil {
+		t.Errorf("the rewritten commit: %v", err)
 	}
-	token := "ghp_" + hex.EncodeToString(sum[:])[:36]
+	if _, err := w.git.Run(ctx, w.sess.Dir, "merge-base", "--is-ancestor", dirty, "HEAD"); err == nil {
+		t.Errorf("the dirty commit %s is still in the branch", dirty[:8])
+	}
+	token := "ghp_" + hex.EncodeToString([]byte(value))[:36]
 	w.commitMsg("rotate "+token, map[string]string{"cfg.txt": "kept\n"})
-	err := w.env.Proof.Scan(ctx, w.env.Gate, "r1", "r1/S1", w.sess.Dir, "HEAD~1", "HEAD")
+	err := scan()
 	var said *privguard.Refusal
 	if !errors.As(err, &said) || !strings.Contains(said.Report("step"), "commit:") || strings.Contains(said.Report("step"), token) {
 		t.Errorf("want the message refused, named and not quoted: %v", err)

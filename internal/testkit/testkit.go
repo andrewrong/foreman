@@ -1,6 +1,8 @@
 package testkit
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"math/rand/v2"
 	"os"
 	"os/exec"
@@ -27,6 +29,15 @@ func WriteFileMode(t testing.TB, path, body string, mode os.FileMode) {
 	if err := os.WriteFile(path, []byte(body), mode); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// FakeSecret is a made-up credential and the source line that assigns it, which
+// gitleaks' generic-api-key rule rejects. Built at run time, so no scan of this
+// repository flags the source.
+func FakeSecret() (value, line string) {
+	sum := sha256.Sum256([]byte("foreman fake credential"))
+	value = base64.RawURLEncoding.EncodeToString(sum[:])
+	return value, "api_" + `key = "` + value + `"` + "\n"
 }
 
 // WriteFiles writes every name (slash-separated, relative to dir) with its body.

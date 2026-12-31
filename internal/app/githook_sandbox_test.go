@@ -2,8 +2,6 @@ package app
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -87,9 +85,8 @@ func TestSessionHooksRunInTheSandbox(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sum := sha256.Sum256([]byte("foreman fake credential"))
-	value := base64.RawURLEncoding.EncodeToString(sum[:])
-	testkit.WriteFiles(t, repo, map[string]string{"cfg.txt": "api_" + `key = "` + value + `"` + "\n"})
+	value, secret := testkit.FakeSecret()
+	testkit.WriteFiles(t, repo, map[string]string{"cfg.txt": secret})
 	script := `cd "$0" && git add -A && { git commit -qm add; echo commit=$?; }
 for f in config/terms.txt config/projects/p.terms.txt; do cat "$1/$f"; done; echo named=$(env | grep -ci terms)`
 	cmdCtx, cancel := context.WithTimeout(ctx, 2*time.Minute) // hang-guard

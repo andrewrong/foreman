@@ -2,8 +2,6 @@ package e2e
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -30,11 +28,10 @@ func TestBlueprintPrivacyGateRunsRecorded(t *testing.T) {
 	t.Parallel()
 	q := NewScriptQueue(t)
 	// Built at run time: only gitleaks' generic rule rejects it.
-	sum := sha256.Sum256([]byte("foreman fake credential"))
-	value := base64.RawURLEncoding.EncodeToString(sum[:])
+	value, secret := testkit.FakeSecret()
 	dirty := CoderCommits("implement Sum", OkFiles())
 	dirty.Actions = slices.Insert(dirty.Actions, len(dirty.Actions)-2,
-		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: "api_" + `key = "` + value + `"` + "\n"}},
+		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: secret}},
 		scripted.Action{Git: []string{"add", "-A"}},
 		scripted.Action{Git: []string{"commit", "-q", "--no-verify", "-m", "add config"}})
 	fixed := CoderCommits("drop the config", map[string]string{"cfg.txt": "none\n"})
@@ -99,11 +96,10 @@ func TestBlueprintPrivacyGateRunsRecorded(t *testing.T) {
 func TestPushRefusesAGitleaksFinding(t *testing.T) {
 	t.Parallel()
 	f, a, _, _ := WorldTuned(t, NewScriptQueue(t), func(*app.Config) {})
-	sum := sha256.Sum256([]byte("foreman fake credential"))
-	value := base64.RawURLEncoding.EncodeToString(sum[:])
+	_, secret := testkit.FakeSecret()
 	integ := a.Projects[0].Integ.Path
 	testkit.Git(t, integ, "checkout", "-q", "-b", "foreman/R-x", "refs/remotes/mirror/main")
-	testkit.WriteFiles(t, integ, map[string]string{"cfg.txt": "api_" + `key = "` + value + `"` + "\n"})
+	testkit.WriteFiles(t, integ, map[string]string{"cfg.txt": secret})
 	testkit.Git(t, integ, "add", "-A")
 	testkit.Git(t, integ, "commit", "-q", "-m", "add config")
 

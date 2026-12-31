@@ -164,6 +164,8 @@ func TestCheckStageRunsL0OnFetchedHead(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
+	// A clean step passes with a terms list in force (D-131).
+	testkit.WriteFile(t, filepath.Join(w.root, "sensitive-terms.txt"), localTerm()+"\n")
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	good, _ := w.git.Line(ctx, w.sess.Dir, "rev-parse", "HEAD")
 	ev, err := Run(ctx, w.env, w.req())

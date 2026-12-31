@@ -2,22 +2,20 @@ package leaks
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/testkit"
 )
 
-// genericLine is what gitleaks' generic-api-key rule rejects, built at run
-// time so that no scan of this repository flags the source.
+// genericLine is what gitleaks' generic-api-key rule rejects.
 func genericLine() string {
-	sum := sha256.Sum256([]byte("foreman fake credential"))
-	return "api_" + `key = "` + base64.RawURLEncoding.EncodeToString(sum[:]) + `"` + "\n"
+	_, line := testkit.FakeSecret()
+	return line
 }
 
 type repo struct {
@@ -126,6 +124,42 @@ func TestLeaksUnavailableIsAnError(t *testing.T) {
 	for _, argv := range []string{filepath.Join(r.dir, "no-gitleaks"), "false", "true", broken} {
 		if got, err := (Scanner{Argv: []string{argv}}).Scan(context.Background(), r.dir, base, head, ""); err == nil {
 			t.Errorf("scanner %s: %v and no error", argv, got)
+		}
+	}
+}
+
+// test:leaks-clean-range-scanned-once (D-704): the same commits under the same
+// default branch are scanned once by a gate; new commits, and a finding, are
+// scanned every time. The pipeline asks again for one range many times.
+func TestLeaksCleanRangeScannedOnce(t *testing.T) {
+	t.Parallel()
+	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
+	real, err := Binary(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tally, counting := filepath.Join(r.dir, ".git", "tally"), filepath.Join(r.dir, ".git", "counting.sh")
+	testkit.WriteFileMode(t, counting, "#!/bin/sh\nprintf . >>'"+tally+"'\nexec '"+real+"' \"$@\"\n", os.FileMode(0o700))
+	scanner := Scanner{Argv: []string{counting}, Clean: &sync.Map{}}
+	scan := func(head string) (findings, runs int) {
+		_ = os.Remove(tally)
+		got, err := scanner.Scan(context.Background(), r.dir, base, head, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(tally)
+		return len(got), len(b)
+	}
+	clean := r.commit(map[string]string{"new.txt": "n\n"})
+	for i, want := range []int{2, 0} {
+		if n, runs := scan(clean); n != 0 || runs != want {
+			t.Errorf("clean, call %d: %d findings, %d gitleaks runs, want %d", i+1, n, runs, want)
+		}
+	}
+	dirty := r.commit(map[string]string{"cfg.txt": genericLine()})
+	for i := range 2 {
+		if n, runs := scan(dirty); n != 1 || runs != 2 {
+			t.Errorf("dirty, call %d: %d findings, %d gitleaks runs", i+1, n, runs)
 		}
 	}
 }

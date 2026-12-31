@@ -2,8 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -89,10 +87,7 @@ func TestSessionHooksStopADirtyCommit(t *testing.T) {
 	}
 	full := bin + ":" + os.Getenv("PATH")
 
-	// Built at run time, so no scan of this repository flags the source.
-	sum := sha256.Sum256([]byte("foreman fake credential"))
-	value := base64.RawURLEncoding.EncodeToString(sum[:])
-	generic := "api_" + `key = "` + value + `"` + "\n"
+	value, generic := testkit.FakeSecret()
 	token := "ghp_" + strings.ReplaceAll(strings.ReplaceAll(value, "-", "a"), "_", "b")[:36]
 
 	for _, c := range []struct {

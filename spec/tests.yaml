@@ -1120,6 +1120,7 @@ tests:
 - {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
 - {"name":"test:launcher-denies-configured-live-ports","covers":["D-650","D-652"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
+- {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
 - {"name":"test:leaks-scans-only-what-is-added","covers":["D-704"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}

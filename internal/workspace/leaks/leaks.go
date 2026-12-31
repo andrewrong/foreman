@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/andrewrong/privguard"
@@ -27,7 +28,13 @@ const gitleaksFound = 77
 
 // Scanner runs gitleaks the way a project's CI does (D-704). The zero value is
 // the pinned scanner; Argv replaces the program in tests.
-type Scanner struct{ Argv []string }
+type Scanner struct {
+	Argv []string
+	// Clean, when set, holds the ranges already scanned without a finding. The
+	// pipeline asks again for one range many times (a wait for CI repeats it),
+	// and the answer is fixed by the commits, the default branch and the scanner.
+	Clean *sync.Map
+}
 
 func (l Scanner) argv(ctx context.Context) []string {
 	if len(l.Argv) > 0 {
@@ -87,7 +94,7 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
-	s := leakScan{ctx: ctx, argv: l.argv(ctx), scratch: scratch, env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
+	s := leakScan{ctx: ctx, scratch: scratch, env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
 	if s.gitDir, err = s.git(dir, "rev-parse", "--absolute-git-dir"); err != nil {
 		return nil, err
 	}
@@ -101,6 +108,17 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 			return nil, err
 		}
 	}
+	ids, err := s.git(s.gitDir, "rev-parse", base, head, trusted)
+	if err != nil {
+		return nil, err
+	}
+	key := strings.Join(l.Argv, " ") + "\n" + ids
+	if l.Clean != nil {
+		if _, ok := l.Clean.Load(key); ok {
+			return nil, nil
+		}
+	}
+	s.argv = l.argv(ctx)
 	s.env = append(s.env, "GIT_ATTR_SOURCE="+trusted, "GIT_AUTHOR_NAME=gate", "GIT_AUTHOR_EMAIL=gate@invalid",
 		"GIT_COMMITTER_NAME=gate", "GIT_COMMITTER_EMAIL=gate@invalid")
 	if err := s.config(trusted); err != nil {
@@ -131,6 +149,9 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		if !seen[fmt.Sprint(f.RuleID, f.File, f.StartLine)] && !s.known(trusted, head, f) {
 			add(f, head)
 		}
+	}
+	if len(out) == 0 && l.Clean != nil {
+		l.Clean.Store(key, true)
 	}
 	return out, nil
 }
