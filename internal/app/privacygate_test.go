@@ -73,6 +73,55 @@ func TestGatePrTextIsScanned(t *testing.T) {
 	}
 }
 
+// test:gate-pr-text-needs-required-terms (D-718): a project that declares its
+// own word list sends no pull request or merge text while the list has no word.
+func TestGatePrTextNeedsRequiredTerms(t *testing.T) {
+	t.Parallel()
+	cfg := Config{Home: testkit.ShortDir(t, "rt"), Project: "p", RequireTerms: true, SecretScanWaive: "not under test"}
+	testkit.WriteFile(t, TermsPath(cfg.Home), "fixtureownerword\n")
+	own := ProjectTermsPath(cfg.Home, "p")
+	for _, list := range []string{"missing", "", "# only a comment\n"} {
+		if list != "missing" {
+			testkit.WriteFile(t, own, list)
+		}
+		got, _, err := (&App{}).textChecker(cfg).Check("a plain body")
+		var refused *privguard.Refusal
+		if err == nil || errors.As(err, &refused) || got.String() != "" || !strings.Contains(err.Error(), "require_terms") {
+			t.Errorf("list %q: sent %q, err %v", list, got.String(), err)
+		}
+	}
+	testkit.WriteFile(t, own, "fixtureprojectword\n")
+	if got, _, err := (&App{}).textChecker(cfg).Check("a plain body"); err != nil || got.String() != "a plain body" {
+		t.Errorf("with the list: sent %q, err %v", got.String(), err)
+	}
+}
+
+// test:gate-status-names-suspicious-lines (D-718): a gate run with a word line
+// that probably matches nothing passes, and `foreman status` says so.
+func TestGateStatusNamesSuspiciousLines(t *testing.T) {
+	t.Parallel()
+	cfg := scriptedConfig(shortHome(t), seedRemote(t, shortHome(t)), newWorkflowHub(t).srv.URL)
+	a := composeApp(t, cfg)
+	project := a.Projects[0].ProjectID
+	cfg.Project, cfg.Leaks = project, reportsClean{}
+	dir := testkit.NewRepo(t, map[string]string{"a.txt": "a\n"})
+	status := func(list string) string {
+		testkit.WriteFile(t, TermsPath(cfg.Home), list)
+		gate := privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, project)}
+		if err := a.gateProof(cfg).Scan(context.Background(), gate, "r1", "", dir, "HEAD", "HEAD"); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(a.GateLines(), "\n")
+	}
+	const says = "敏感词表有 1 行可能匹配不到"
+	if got := status("other\nfixtureword#note\n"); !strings.Contains(got, says) || strings.Contains(got, "fixtureword") {
+		t.Errorf("status %q", got)
+	}
+	if got := status("other\n"); !strings.Contains(got, "结果通过") || strings.Contains(got, says) {
+		t.Errorf("status with a good list %q", got)
+	}
+}
+
 // A project whose gitleaks is waived says so in `foreman status` (D-708).
 func TestGateWaiverShowsInStatus(t *testing.T) {
 	t.Parallel()

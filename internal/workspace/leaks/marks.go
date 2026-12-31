@@ -36,11 +36,17 @@ func Line(ctx context.Context, dir string, f privguard.Finding) (path, lines str
 		return "", "", false
 	}
 	path = f.File[:at]
-	commit, last, _ := strings.Cut(f.File[at+1:], "+")
-	end, _ := strconv.Atoi(last) // none means one line
+	commit, _, _ := strings.Cut(f.File[at+1:], "+")
 	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+path)
-	lines = block(string(body), f.Line, end)
+	lines = block(string(body), f.Line, lastLine(f))
 	return path, lines, err == nil && lines != ""
+}
+
+// lastLine is where a finding of several lines ends, 0 for one of one line.
+func lastLine(f privguard.Finding) int {
+	_, last, _ := strings.Cut(f.File[strings.LastIndex(f.File, "@")+1:], "+")
+	end, _ := strconv.Atoi(last)
+	return end
 }
 
 // GitleaksMarked returns the lines of a gitleaks finding that only a mark on
@@ -51,7 +57,7 @@ func GitleaksMarked(ctx context.Context, dir string, f privguard.Finding) (path,
 }
 
 // Marked returns what gate's rules find on the marked lines base..head adds,
-// honouring no mark, and how to show a file name without a word it refuses.
+// honouring no mark, and how to show a file name without what it refuses.
 // trusted is the default branch, as in Scan; "" means base.
 func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) ([]privguard.Finding, func(string) string, error) {
 	strict, err := strictScanner(gate)
@@ -92,7 +98,7 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 			}
 		}
 	}
-	return out, strict.Redact, nil
+	return out, func(name string) string { return maskName(strict, name) }, nil
 }
 
 func hasMark(line string) bool {

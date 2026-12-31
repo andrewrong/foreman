@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -97,28 +98,28 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	}
 	defer os.RemoveAll(scratch)
 	s := leakScan{ctx: ctx, scratch: scratch, env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
-	if s.gitDir, err = s.git(dir, "rev-parse", "--absolute-git-dir"); err != nil {
+	tip := trusted
+	if trusted == "" {
+		trusted, tip = base, base
+	} else if trusted, err = s.git(dir, "merge-base", head, tip); err != nil {
+		// The default branch as of the change, not as it has moved since.
 		return nil, err
 	}
-	exclude := "^" + base
-	if trusted == "" {
-		trusted = base
-	} else {
-		exclude += " ^" + trusted
-		// The default branch as of the change, not as it has moved since.
-		if trusted, err = s.git(s.gitDir, "merge-base", head, trusted); err != nil {
-			return nil, err
-		}
-	}
-	ids, err := s.git(s.gitDir, "rev-parse", base, head, trusted)
+	ids, err := s.git(dir, "rev-parse", base+"^{commit}", head+"^{commit}", trusted+"^{commit}", tip+"^{commit}")
 	if err != nil {
 		return nil, err
 	}
+	id := strings.Fields(ids)
+	base, head, trusted = id[0], id[1], id[2]
+	exclude := "^" + base + " ^" + id[3]
 	key := strings.Join(l.Argv, " ") + "\n" + ids
 	if l.Clean != nil {
 		if _, ok := l.Clean.Load(key); ok {
 			return nil, nil
 		}
+	}
+	if err := s.borrow(dir); err != nil {
+		return nil, err
 	}
 	s.argv = l.argv(ctx)
 	// Listed before the environment below, which changes how git reads files.
@@ -186,6 +187,40 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		l.Clean.Store(key, true)
 	}
 	return out, nil
+}
+
+// borrow makes s.gitDir: a repository with the objects of dir's and none of its
+// settings, attributes or replacements, so that nothing set on this machine
+// changes what git shows gitleaks (D-718).
+func (s *leakScan) borrow(dir string) error {
+	at, err := s.git(dir, "rev-parse", "--path-format=absolute", "--git-path", "objects", "--git-path", "shallow")
+	if err != nil {
+		return err
+	}
+	objects, shallow, _ := strings.Cut(at, "\n")
+	files := map[string]string{
+		"HEAD":                    "ref: refs/heads/none\n",
+		"config":                  "[core]\n\trepositoryformatversion = 0\n\tbare = true\n\tattributesFile = /dev/null\n",
+		"objects/info/alternates": objects + "\n",
+		"refs/keep":               "",
+	}
+	if body, err := os.ReadFile(shallow); err == nil {
+		files["shallow"] = string(body)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	s.gitDir = filepath.Join(s.scratch, "borrowed.git")
+	for name, body := range files {
+		path := filepath.Join(s.gitDir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+			return err
+		}
+	}
+	s.env = append(s.env, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1", "GIT_ATTR_NOSYSTEM=1")
+	return nil
 }
 
 // blockAt is every line of the finding in the file at at, their exact bytes;

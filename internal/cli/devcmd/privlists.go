@@ -14,7 +14,8 @@ import (
 
 // checkLists is "foreman privguard lists": every word list judged as the
 // privacy gate judges it (D-714). It prints the file, the line and the kind of
-// each problem and nothing of a list's text. Exit 1: there are problems.
+// each problem and nothing of a list's text. Exit 1: there are problems; a warning (a line that may be
+// a word but probably matches nothing, D-718) is none.
 func checkLists(stdout, stderr io.Writer) int {
 	home, err := clicore.ForemanHome()
 	if err != nil {
@@ -44,6 +45,10 @@ func checkLists(stdout, stderr io.Writer) int {
 		}
 		for _, p := range problems {
 			say(p.Line, p.Kind)
+		}
+		warnings, _ := leaks.ListWarnings(path) // read just above
+		for _, w := range warnings {
+			fmt.Fprintf(stdout, "%s:%d: warning: %s\n", filepath.ToSlash(name), w.Line, w.Kind)
 		}
 		if path == global && len(problems) == 0 && privguard.StateOfTerms(path) != privguard.TermsFilled {
 			say(0, "no word")

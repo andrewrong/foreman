@@ -224,6 +224,13 @@ func TestShipOwnGate(t *testing.T) {
 
 	t.Run("findings", e.findings)
 
+	t.Run("local attributes", func(t *testing.T) {
+		e.t = t
+		e.write(e.repo, ".git/info/attributes", "* -diff\n")
+		defer e.write(e.repo, ".git/info/attributes", "")
+		e.refuses("task/generic-key", "conf.txt@", "generic-api-key")
+	})
+
 	e.t = t
 	clean := e.branch("clean", func() { e.commit("ok.txt", "clean\n", "ok") })
 

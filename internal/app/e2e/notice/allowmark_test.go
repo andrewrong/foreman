@@ -25,15 +25,19 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	q := NewScriptQueue(t)
 	value, secret := testkit.FakeSecret()
 	marked := strings.TrimSuffix(secret, "\n") + " # gitleaks:allow\n"
+	// Another value on the same line of an earlier commit: the question must show
+	// both, since one tap lets both through (D-718).
+	other := value[9:] + value[:9]
+	earlier := strings.ReplaceAll(marked, value, other)
 	first := CoderCommits("implement Sum", OkFiles())
 	first.Actions = slices.Insert(first.Actions, len(first.Actions)-2,
-		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: marked}},
+		scripted.Action{Write: &scripted.Write{Path: "cfg.txt", Content: earlier}},
 		scripted.Action{Git: []string{"add", "-A"}},
 		scripted.Action{Git: []string{"commit", "-q", "--no-verify", "-m", "add config"}})
 	q.Push(api.RoleCoder, first)
-	// The one rework round leaves the mark: the path ends at the owner.
+	// The one rework round leaves the mark and the earlier commit: the path ends
+	// at the owner.
 	again := CoderCommits("keep the config", map[string]string{"cfg.txt": marked})
-	again.Actions = slices.Insert(again.Actions, 0, scripted.Action{Git: []string{"reset", "-q", "--soft", "HEAD~1"}})
 	q.Push(api.RoleCoder, again)
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
 	var tg *FakeTelegram
@@ -53,7 +57,7 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(what, "cfg.txt 第 1 行") || strings.Contains(what, value) {
+	if strings.Count(what, "- cfg.txt 第 1 行，同一位置有 2 种不同的内容") != 2 || strings.Contains(what, value) || strings.Contains(what, other) {
 		t.Errorf("question: %q", what)
 	}
 	if _, err := a.Answer(ctx, id, "mark_ok", "", ""); err == nil || !strings.Contains(err.Error(), "owner") {
@@ -73,7 +77,7 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	if out := testkit.Git(t, f.Remote, "log", "-p", "--all"); !strings.Contains(out, value) {
 		t.Error("the approved line did not reach the remote")
 	}
-	if got := strings.Join(a.GateLines(), "\n"); !strings.Contains(got, "cfg.txt 第 1 行") || strings.Contains(got, value) {
+	if got := strings.Join(a.GateLines(), "\n"); strings.Count(got, "已放行：cfg.txt 第 1 行") != 2 || strings.Contains(got, value) {
 		t.Errorf("status: %q", got)
 	}
 }

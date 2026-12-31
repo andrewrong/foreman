@@ -51,9 +51,15 @@ func TestShipSuccessFlow(t *testing.T) {
 	r.dep.sha = func() string { return must(t, r.remote, "rev-parse", "dev/v1") }
 	stop := drive(r.clk, 20*time.Second)
 	defer stop()
+	// The operator's settings must not add refs the gate did not scan (D-718).
+	must(t, r.work, "config", "push.followTags", "true")
+	must(t, r.work, "tag", "-a", "-m", "local note", "local", b)
 
 	if code := r.run(t, b, "task/keep"); code != 0 {
 		t.Fatalf("exit %d:\n%s", code, r.out)
+	}
+	if refs := must(t, r.remote, "for-each-ref", "--format=%(refname)"); refs != "refs/heads/ci/dev\nrefs/heads/dev/v1" {
+		t.Errorf("the remote has refs beyond the two intended ones:\n%s", refs)
 	}
 	tested := must(t, r.remote, "rev-parse", "ci/dev")
 	if got := must(t, r.remote, "rev-parse", "dev/v1"); got != tested {
