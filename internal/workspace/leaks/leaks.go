@@ -84,6 +84,7 @@ type leakScan struct {
 	argv, env       []string
 	gitDir, scratch string
 	stdin           string
+	unread          *error          // see fileAt
 	project         map[string]bool // the project's own rules that can match over several lines
 	old             map[string]bool // the blocks over several lines that the default branch has
 }
@@ -100,7 +101,7 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 		return nil, err
 	}
 	defer os.RemoveAll(scratch)
-	s := leakScan{ctx: ctx, scratch: scratch, env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
+	s := leakScan{ctx: ctx, scratch: scratch, unread: new(error), env: slices.DeleteFunc(privguard.ScrubbedGitEnv(), func(kv string) bool { return strings.HasPrefix(kv, "GITLEAKS_") })}
 	tip := trusted
 	if trusted == "" {
 		trusted, tip = base, base
@@ -189,6 +190,9 @@ func (l Scanner) Scan(ctx context.Context, dir, base, head, trusted string) ([]p
 	if err != nil {
 		return nil, err
 	}
+	if *s.unread != nil {
+		return nil, *s.unread
+	}
 	out = append(append(out, said...), assets...)
 	if len(out) == 0 && l.Clean != nil {
 		l.Clean.Store(key, true)
@@ -237,9 +241,16 @@ func (s leakScan) blockAt(at string, f leak) string {
 }
 
 // fileAt is the file at rev, its exact bytes: a trimmed blank first line would
-// shift every line number. "" when it is not there.
+// shift every line number. "" when rev has no such file; any other failure is
+// kept in s.unread and fails the scan, or two unread files would be the same.
 func (s leakScan) fileAt(rev, file string) string {
-	body, _ := s.output(s.gitDir, "show", rev+":"+file)
+	body, err := s.output(s.gitDir, "show", rev+":"+file)
+	if err != nil {
+		// A submodule's id is no file.
+		if at, lsErr := s.output(s.gitDir, "ls-tree", rev, "--", file); lsErr != nil || at != "" && !strings.HasPrefix(at, "160000 ") {
+			*s.unread = errors.Join(*s.unread, err, lsErr)
+		}
+	}
 	return body
 }
 

@@ -7,12 +7,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/privguard"
+
+	"github.com/andrewrong/foreman/internal/testkit"
 )
 
 // refusedMarks is the refusal of base..HEAD, which must hold marks only.
@@ -202,5 +205,22 @@ git -C "$p" log -p --format= $o | grep "^+[^+]" >>"$0"; exec "$BIN" "$@"`
 	got := scan(r, base)
 	if n := strings.Count(got, fakeValue("old")); n != 2 || strings.Contains(got, fakeValue("same")) {
 		t.Errorf("the changed file was read %d times, want at the head and the default branch:\n%s", n, got)
+	}
+}
+
+// test:leaks-unread-file-is-an-error (D-721): a file git cannot show is never
+// taken for one without the block, at the head or at the default branch.
+func TestLeaksUnreadFileIsAnError(t *testing.T) { // not parallel: replaces git
+	r, base := newRepo(t, map[string]string{"s.yaml": secretYaml(inlineMark, "old")})
+	r.commit(map[string]string{"s.yaml": secretYaml(inlineMark, "new")})
+	real, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := t.TempDir()
+	testkit.WriteFileMode(t, filepath.Join(fake, "git"), "#!/bin/sh\ncase \"$*\" in *show*:s.yaml) exit 128;; esac\nexec '"+real+"' \"$@\"\n", os.FileMode(0o700))
+	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+	if got, err := (Scanner{}).Scan(t.Context(), r.dir, base, "HEAD", "main"); err == nil {
+		t.Errorf("%v and no error", got)
 	}
 }

@@ -1195,6 +1195,7 @@ tests:
 - {"name":"test:leaks-submodule-replaced-by-file","covers":["D-708"]}
 - {"name":"test:leaks-suspicious-word-lines-warn","covers":["D-718"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
+- {"name":"test:leaks-unread-file-is-an-error","covers":["D-721"]}
 - {"name":"test:leaks-unusable-word-lists","covers":["D-714","D-718"]}
 - {"name":"test:leaks-withdraw-takes-back-one-question","covers":["D-720"]}
 - {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
