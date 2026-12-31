@@ -1,6 +1,8 @@
 package window
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -63,12 +65,65 @@ func TestWindowAbilityShortList(t *testing.T) {
 	}
 	prompt, _ := r.launch("p0-req")
 	line(t, prompt, "draft (投需求)")
-	contains(t, "lean plugin skills", line(t, prompt, "plugin skills"), "NOT AVAILABLE")
 	for _, p := range []string{filepath.Join(r.cwd, ".claude", "skills", "window-abilities"), filepath.Join(r.user, ".claude")} {
 		if _, err := os.Lstat(p); err == nil {
 			t.Errorf("the generated skill was written into %s", p)
 		}
 	}
+}
+
+// A lean requirement window gets the pipeline's diagnosing skill, from the one
+// text foreman carries, and no other plugin skill; windows with the plugin on
+// get no second copy.
+// test:window-diagnosing-skill (D-710)
+func TestWindowDiagnosingSkill(t *testing.T) {
+	r := newRig(t)
+	r.ok("add", "main")
+	r.ok("add", "p0-req")
+	prompt, abilities := r.launch("p0-req")
+
+	l := line(t, prompt, "diagnosing-bugs")
+	contains(t, "registry line", l, "cause is not obvious", "before writing the requirement",
+		"copy under $TMPDIR", "foreman prod", "never edit the project", "into the requirement")
+	if strings.Contains(l, "NOT AVAILABLE") {
+		t.Errorf("still unavailable: %s", l)
+	}
+	contains(t, "other plugin skills", line(t, prompt, "plugin skills (tdd"), "NOT AVAILABLE", "plugins off")
+	contains(t, "abilities skill", abilities, "## diagnosing-bugs", "/diagnosing-bugs")
+
+	root := filepath.Join(r.flag("--add-dir"), ".claude", "skills")
+	file := filepath.Join(root, "diagnosing-bugs", "SKILL.md")
+	skill := r.read(file)
+	if !strings.HasPrefix(skill, "---\nname: diagnosing-bugs\ndescription: ") {
+		t.Errorf("frontmatter:\n%s", skill)
+	}
+	contains(t, "the one source", skill, r.read(filepath.Join("..", "..", "..", "prompts", "skills", "diagnosing-bugs.md")))
+	contains(t, "adapter", skill, "these rules win", "Never edit the project", "never commit", "$TMPDIR", "foreman' prod", "ask the owner", "into the requirement")
+	// What `window list` compares covers the new skill too.
+	mark := strings.ReplaceAll(prompt+abilities+skill, shellQuote(r.exe), "foreman")
+	if got := strings.TrimSpace(r.read(r.win("p0-req", "instructions.sha256"))); got != fmt.Sprintf("%x", sha256.Sum256([]byte(mark))) {
+		t.Errorf("the recorded digest does not cover the diagnosing skill")
+	}
+	if !strings.Contains(r.flag("--settings"), "enabledPlugins") {
+		t.Error("the window is no longer lean")
+	}
+
+	mainPrompt, _ := r.launch("main")
+	if strings.Contains(mainPrompt, "diagnosing-bugs") {
+		t.Errorf("main has the plugin:\n%s", mainPrompt)
+	}
+	noSkill := func(what string) {
+		t.Helper()
+		if _, err := os.Stat(filepath.Join(r.flag("--add-dir"), ".claude", "skills", "diagnosing-bugs")); err == nil {
+			t.Errorf("%s was given a second copy", what)
+		}
+	}
+	noSkill("main")
+	// A window that turns its plugins on again loses the copy of an earlier start.
+	toml := r.win("p0-req", "window.toml")
+	r.write(toml, strings.Replace(r.read(toml), "lean", "full", 1))
+	r.launch("p0-req")
+	noSkill("a full requirement window")
 }
 
 // A script of this machine registered in abilities.toml reaches the windows it

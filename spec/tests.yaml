@@ -2272,6 +2272,7 @@ tests:
 - {"name":"test:window-cap-route-carries-large-prompt","covers":["D-426"]}
 - {"name":"test:window-cap-timeout-kills-capability","covers":["D-426"]}
 - {"name":"test:window-cap-unknown-window-and-capability","covers":["D-426"]}
+- {"name":"test:window-diagnosing-skill","covers":["D-710"]}
 - {"name":"test:window-drain-hook","covers":["D-428"]}
 - {"name":"test:window-drain-sandbox-shows-once","covers":["D-434"]}
 - {"name":"test:window-drain-seen-unwritable-says-so","covers":["D-455"]}
