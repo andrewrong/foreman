@@ -122,3 +122,22 @@ func TestPushAssertsDefaultUnchanged(t *testing.T) {
 		t.Fatalf("halted Push still ran git: %d commands", len(w.rec.cmds))
 	}
 }
+
+// test:push-scan-base-ignores-replace-refs (D-721): a replace ref that gives the
+// default branch the pushed commits as its past does not take them out of what
+// the privacy gate is asked about.
+func TestPushScanBaseIgnoresReplaceRefs(t *testing.T) {
+	w := newWorld(t, "main")
+	base := w.integLine("rev-parse", w.integ.mirrorBase())
+	readyToPush(t, w)
+	tip := w.integLine("rev-parse", "refs/heads/foreman/r1")
+	w.integLine("replace", base, w.integLine("commit-tree", base+"^{tree}", "-p", tip, "-m", "seed"))
+	var asked []string
+	w.integ.UsePushGuard(func(_ context.Context, _, from, to string) error { asked = append(asked, from, to); return nil })
+	if err := w.integ.Push(context.Background(), "r1"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{base, tip}; !slices.Equal(asked, want) {
+		t.Errorf("the gate was asked about %v, want %v", asked, want)
+	}
+}

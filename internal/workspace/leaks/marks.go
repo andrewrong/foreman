@@ -21,25 +21,34 @@ const (
 // message is how a finding in a commit message is named.
 const message = "commit message@"
 
-// hasLine reports whether the file at rev has exactly this line.
-func hasLine(ctx context.Context, dir, rev, path, line string) bool {
-	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", rev+":"+path)
-	return err == nil && slices.Contains(strings.Split(string(body), "\n"), line)
+// Content is what a finding in a file is about.
+type Content struct {
+	Path  string
+	Found string // the lines the scanner names
+	Whole string // the lines an approval covers (extent)
+	Last  int    // the last line of Whole
+	Open  bool   // Whole is a private key whose end cannot be told
 }
 
-// Line is the lines a finding in a file is about; false for any other finding
-// (a commit message, a whole file). File is "path@commit", with "+last" for a
+// Line is the content of a finding in a file; false for any other finding (a
+// commit message, a whole file). File is "path@commit", with "+last" for a
 // finding of several lines.
-func Line(ctx context.Context, dir string, f privguard.Finding) (path, lines string, ok bool) {
+func Line(ctx context.Context, dir string, f privguard.Finding) (c Content, ok bool) {
 	at := strings.LastIndex(f.File, "@")
 	if at < 0 || f.Line < 1 || strings.HasPrefix(f.File, message) {
-		return "", "", false
+		return Content{}, false
 	}
-	path = f.File[:at]
+	c.Path = f.File[:at]
 	commit, _, _ := strings.Cut(f.File[at+1:], "+")
-	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+path)
-	lines = block(string(body), f.Line, lastLine(f))
-	return path, lines, err == nil && lines != ""
+	raw, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+c.Path)
+	if err != nil {
+		return c, false
+	}
+	body := string(raw)
+	c.Found = block(body, f.Line, lastLine(f))
+	last, known := extent(strings.Split(body, "\n"), f.Kind, f.Line, lastLine(f))
+	c.Whole, c.Last, c.Open = block(body, f.Line, last), last, !known
+	return c, c.Found != ""
 }
 
 // lastLine is where a finding of several lines ends, 0 for one of one line.
@@ -47,13 +56,6 @@ func lastLine(f privguard.Finding) int {
 	_, last, _ := strings.Cut(f.File[strings.LastIndex(f.File, "@")+1:], "+")
 	end, _ := strconv.Atoi(last)
 	return end
-}
-
-// GitleaksMarked returns the lines of a gitleaks finding that only a mark on
-// them keeps from the projects' CI, which honours the mark.
-func GitleaksMarked(ctx context.Context, dir string, f privguard.Finding) (path, lines string, ok bool) {
-	path, lines, ok = Line(ctx, dir, f)
-	return path, lines, ok && strings.Contains(lines, gitleaksMark)
 }
 
 // Marked returns what gate's rules find on the marked lines base..head adds,
@@ -83,22 +85,38 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 		if t.Path != "" {
 			name = t.Path + "@" + t.Commit[:8]
 		}
-		for _, l := range t.Lines {
-			if !hasMark(l.Text) {
-				continue
+		lines := t.Lines
+		if t.Path != "" && slices.ContainsFunc(lines, func(l privguard.CommittedLine) bool { return l.InKey }) {
+			body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", t.Commit+":"+t.Path)
+			if err != nil {
+				return nil, nil, err
 			}
-			if t.Path != "" && hasLine(ctx, dir, trusted, t.Path, l.Text) {
+			lines = append(slices.Clone(lines), changedKeys(strings.Split(string(body), "\n"), lines)...)
+		}
+		for _, l := range lines {
+			if !hasMark(l.Text) {
 				continue
 			}
 			for _, f := range strict.ScanText(filepath.ToSlash(t.Path), l.Text) {
 				f.File, f.Line = name, l.Number
-				if !slices.Contains(out, f) {
+				if !slices.Contains(out, f) && !trustedMark(ctx, dir, trusted, f) {
 					out = append(out, f)
 				}
 			}
 		}
 	}
 	return out, func(name string) string { return maskName(strict, name) }, nil
+}
+
+// trustedMark reports whether the default branch's file, at rev, has the whole
+// content of a marked finding as it stands: that mark keeps working (D-709).
+func trustedMark(ctx context.Context, dir, rev string, f privguard.Finding) bool {
+	c, ok := Line(ctx, dir, f)
+	if !ok {
+		return false
+	}
+	before, err := gitBytes(ctx, dir, nil, "cat-file", "blob", rev+":"+c.Path)
+	return err == nil && holds(string(before), c.Whole)
 }
 
 func hasMark(line string) bool {

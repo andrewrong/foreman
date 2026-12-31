@@ -168,3 +168,34 @@ func TestAllowMarkTakenBackBeforeTheMerge(t *testing.T) {
 		t.Error("the line is on the default branch")
 	}
 }
+
+// test:allow-mark-on-an-endless-key-cannot-be-approved (D-721): the coder marks
+// a private key without an END line and swaps its body; the owner gets the
+// reason and no way to let it through.
+func TestAllowMarkOnAnEndlessKeyCannotBeApproved(t *testing.T) {
+	t.Parallel()
+	q := NewScriptQueue(t)
+	value, _ := testkit.FakeSecret()
+	key := func(body string) string {
+		return "-----BEGIN PRIVATE " + "KEY----- # gitleaks:allow\n" + body + "\n"
+	}
+	files := OkFiles()
+	files["cfg.txt"] = key("harmless")
+	q.Push(api.RoleCoder, CoderCommits("implement Sum", files))
+	q.Push(api.RoleCoder, CoderCommits("keep the config", map[string]string{"cfg.txt": key(value)}))
+	_, a, clk, _ := WorldTuned(t, q, func(c *app.Config) { c.SessionMaxTurns, c.Leaks = 50, nil })
+	InsertBlueprintReq(t, a)
+	DriveBlueprint(t, a, clk, 120, "hold_privacy")
+	var what, options string
+	if err := a.Stores.Work.Read(context.Background(), func(tx *sql.Tx) error {
+		return tx.QueryRow(`SELECT what, options FROM asks WHERE req_id = ? AND status = 'open'`, ReqID).Scan(&what, &options)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(what, "- cfg.txt 第 1 行（类型：private-key）") || !strings.Contains(what, "找不到私钥的结尾") || strings.Contains(what, value) {
+		t.Errorf("question: %q", what)
+	}
+	if strings.Contains(options, "mark_ok") || !strings.Contains(options, "mark_real") {
+		t.Errorf("options: %s", options)
+	}
+}

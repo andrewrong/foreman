@@ -218,33 +218,20 @@ func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, bas
 // again, in the same file and in another one.
 func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
-	gate := privguard.PushGate{BuiltinOnly: true}
 	first := fakeKey("one", inlineMark)
+	store := &MarkStore{DB: openMeta(t)}
+	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
+	settled := r.commit(map[string]string{"k.txt": first})
+	approve(t, r, store, base)
 	for name, next := range map[string]map[string]string{
 		"the same file, replaced": {"k.txt": fakeKey("two", inlineMark)},
 		"the same file, added":    {"k.txt": first + fakeKey("two", inlineMark)},
 		"another file":            {"l.txt": fakeKey("two", inlineMark)},
 	} {
-		store := &MarkStore{DB: openMeta(t)}
-		r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
-		r.commit(map[string]string{"k.txt": first})
-		var m *MarkedRefusal
-		if err := sorted(t, r, store, gate, base, "demo"); !errors.As(err, &m) || !m.Only {
-			t.Fatalf("%s: a marked block: %v", name, err)
-		}
-		if _, _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.Approve(ctx, "R-demo-1", "Q-1"); err != nil {
-			t.Fatal(err)
-		}
-		if err := sorted(t, r, store, gate, base, "demo"); err != nil {
-			t.Fatalf("%s: the approved block: %v", name, err)
-		}
+		r.git("reset", "-q", "--hard", settled)
 		r.commit(next)
-		if err := sorted(t, r, store, gate, base, "demo"); !errors.As(err, &m) {
-			t.Errorf("%s: another body passed: %v", name, err)
+		if m := refusedMarks(t, r, store, base); len(m.Marks) == 0 {
+			t.Errorf("%s: another body is not asked about", name)
 		}
 	}
 }

@@ -268,3 +268,14 @@ func TestShipGateSrt(t *testing.T) {
 		t.Error("a missing test must fail")
 	}
 }
+
+// test:ship-gate-ignores-replace-refs (D-721): what the gates read from git
+// is not what a replace ref puts in its place.
+func TestShipGateIgnoresReplaceRefs(t *testing.T) {
+	r := newRepo(t)
+	head := r.git("rev-parse", "HEAD")
+	r.git("replace", head, r.git("commit-tree", head+"^{tree}", "-m", "stand-in"))
+	if out, err := r.g.git(context.Background(), "log", "-1", "--format=%s", head); err != nil || strings.TrimSpace(out) != "base" {
+		t.Errorf("subject %q, err %v", out, err)
+	}
+}

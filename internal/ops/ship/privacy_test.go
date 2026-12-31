@@ -19,3 +19,18 @@ func TestShipOwnGate(t *testing.T) {
 		t.Errorf("remote %q -> %q:\n%s", before, after, r.out.String())
 	}
 }
+
+// test:ship-git-ignores-replace-refs (D-721): both ways a ship runs git see the
+// commits as they are, not what a replace ref puts in their place.
+func TestShipGitIgnoresReplaceRefs(t *testing.T) {
+	r := newRig(t)
+	git := Git{Dir: r.Git.Dir}
+	head := strings.TrimSpace(must(t, git, "rev-parse", "HEAD"))
+	must(t, git, "replace", head, strings.TrimSpace(must(t, git, "commit-tree", head+"^{tree}", "-m", "stand-in")))
+	for _, operator := range []bool{false, true} {
+		out, err := Git{Dir: git.Dir, Operator: operator}.Run(context.Background(), "log", "-1", "--format=%s", head)
+		if err != nil || strings.TrimSpace(out) == "" || strings.Contains(out, "stand-in") {
+			t.Errorf("operator %v: subject %q, err %v", operator, out, err)
+		}
+	}
+}

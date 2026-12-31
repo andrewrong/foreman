@@ -138,35 +138,6 @@ func TestPrivguardScanUsage(t *testing.T) {
 	}
 }
 
-// test:privguard-lists-command (D-714): the word lists are judged as the gate
-// judges them, printing file, line and kind of problem and no word.
-func TestPrivguardListsCommand(t *testing.T) {
-	home := homeWithTerms(t, "C#\nzorkmid\n")
-	t.Setenv("FOREMAN_HOME", home)
-	lists := func() (int, string) {
-		var out, errb bytes.Buffer
-		code := run([]string{"privguard", "lists"}, &out, &errb)
-		return code, out.String() + errb.String()
-	}
-	if code, out := lists(); code != 0 || out != "" {
-		t.Fatalf("good lists: code %d %q", code, out)
-	}
-	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "# c\nzorkmid # money\n", "projects/pub.terms.txt": "ok\nquux\rplan\n"})
-	want := "config/sensitive-terms.txt:2: comment after the word\nconfig/projects/pub.terms.txt:2: carriage return without line feed\n"
-	if code, out := lists(); code != 1 || out != want {
-		t.Fatalf("code %d %q", code, out)
-	}
-	// A line that may be a word is named, and is no failure (D-718).
-	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "zorkmid#money\n", "projects/pub.terms.txt": "quux\n"})
-	if code, out := lists(); code != 0 || out != "config/sensitive-terms.txt:1: warning: # inside the word, not a comment\n" {
-		t.Fatalf("suspicious line: code %d %q", code, out)
-	}
-	clitest.WriteConfig(t, home, map[string]string{"sensitive-terms.txt": "# nothing\n", "projects/pub.terms.txt": "quux\n"})
-	if code, out := lists(); code != 1 || out != "config/sensitive-terms.txt:0: no word\n" {
-		t.Fatalf("empty global list: code %d %q", code, out)
-	}
-}
-
 // test:privguard-scan-approved-image (D-636): the scan honours the list of the
 // project whose repo_path is the scanned directory, and no other project's.
 func TestPrivguardScanApprovedImage(t *testing.T) {

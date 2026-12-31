@@ -223,15 +223,21 @@ func (s *leakScan) borrow(dir string) error {
 	return nil
 }
 
-// blockAt is every line of the finding in the file at at, their exact bytes;
-// "" if there are none.
+// blockAt is every line the finding is about (extent) in the file at at, their
+// exact bytes; "" if there are none.
 func (s leakScan) blockAt(at string, f leak) string {
 	// exact bytes: a trimmed blank first line would shift every line number
 	now, err := s.output(s.gitDir, "show", at+":"+f.File)
 	if err != nil {
 		return ""
 	}
-	return block(now, f.StartLine, f.EndLine)
+	last, _ := extent(strings.Split(now, "\n"), f.RuleID, f.StartLine, f.EndLine)
+	return block(now, f.StartLine, last)
+}
+
+// holds reports whether body has all of lines, together and in that order.
+func holds(body, lines string) bool {
+	return lines != "" && strings.Contains("\n"+body+"\n", "\n"+lines+"\n")
 }
 
 // block is lines start..end of body, "" when body has no such lines.
@@ -255,7 +261,7 @@ func (s leakScan) grandfathered(trusted, at string, f leak) bool {
 func (s leakScan) known(rev, at string, f leak) bool {
 	found := s.blockAt(at, f)
 	before, err := s.output(s.gitDir, "show", rev+":"+f.File)
-	return found != "" && err == nil && strings.Contains("\n"+before+"\n", "\n"+found+"\n")
+	return err == nil && holds(before, found)
 }
 
 // merges returns what only the merge commits selected by revs add. git shows a

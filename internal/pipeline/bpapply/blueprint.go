@@ -310,7 +310,7 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 	case "privacy": // D-709: two answers, no drop button
 		real := opt(OptionMarkReal, "是真的，删掉", "coder 改写提交去掉")
 		if what, ok := strings.CutPrefix(detail, model.MarkTooManyPrefix); ok {
-			return holdAsk{h: "H6", what: what, changes: "标记处太多，不提供放行。选删掉：coder 改写提交减少标记处", options: []map[string]string{real, drop}, recommended: OptionMarkReal}
+			return holdAsk{h: "H6", what: what, changes: "这次不提供放行，原因见上。选删掉：coder 改写提交，去掉或减少标记处", options: []map[string]string{real, drop}, recommended: OptionMarkReal}
 		}
 		fake := opt(OptionMarkOK, "是假的，放行", "这几行按现在的内容放行")
 		fake["undo"] = OptionMarkReal // D-720

@@ -1941,3 +1941,9 @@ decisions:
     enforced_by: "test:leaks-withdraw-takes-back-one-question；test:leaks-old-question-approves-nothing；test:blueprint-allow-mark-late-real；test:blueprint-allow-mark-late-real-limits；test:blueprint-allow-mark-asked-again；test:merge-asks-before-the-merge-request；test:merge-claim-only-while-merging；test:killed-stage-gives-its-lease-back；test:killed-run-verdict-is-dropped；test:allow-mark-late-real-revokes；test:allow-mark-old-question-is-asked-again；test:allow-mark-taken-back-before-the-merge"
     status: active
     # end D-720
+  - id: D-721
+    date: 2027-01-01
+    statement: "（任务 734；补充 D-709、D-714、D-718，只在文本里引用，F8。事因：最终攻击测试 J 段。）D-721：① 放行的是命中的全部内容，不是起始行：私钥从 BEGIN 行算到与之匹配的 END 行；END 缺失、被截断、格式不对或对不上（含提前出现的 KEY-----）时说不清结尾，整条询问不提供“放行”，按真的处理，用中文写明原因，coder 必须删掉；两个不同的内容是两条。其余规则里命中可能不含全部内容的（kubernetes-secret-yaml、curl-auth*）同样算到该 YAML 文档或该命令的结尾；其他规则（含项目自己的多行规则）按 gitleaks 命中的起止行。带放行标记的 BEGIN 行没改、下面的内容改了，也重新询问。同一私钥的首行命中与整块命中合成一条，写起止行。② 询问里的文件名：已知格式的密钥、独立的高熵值、密钥类名称后面的值，从那一段起隐去并编号；普通仓库路径照常可读。③ foremand（internal/workspace/git 的 Runner）与 foreman ship（推送用的 git、门禁读的 git）执行 git 都带 GIT_NO_REPLACE_OBJECTS=1，replace 引用不能让要扫描、要推送的提交看起来不同。④ foreman privguard lists 对每份读到的词表给一行词数，并列出没有自己词表的项目；不打印词，退出码不变。已知边界：没有密钥类名称的短高熵文件名（约 16 位）可能不隐去；此前只按首行放行的私钥、kubernetes、curl 内容会再问一次。"
+    enforced_by: "test:leaks-key-without-an-end-is-never-approved；test:leaks-key-approval-is-tied-to-the-body；test:leaks-old-key-mark-covers-only-its-body；test:leaks-open-matches-are-approved-to-their-end；test:leaks-key-shaped-names-are-hidden；test:leaks-ordinary-names-stay-readable；test:leaks-question-tells-a-block-from-its-first-line；test:allow-mark-on-an-endless-key-cannot-be-approved；test:push-scan-base-ignores-replace-refs；test:ship-git-ignores-replace-refs；test:ship-gate-ignores-replace-refs；test:privguard-lists-command"
+    status: active
+    # end D-721

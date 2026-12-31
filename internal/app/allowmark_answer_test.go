@@ -189,6 +189,8 @@ func TestAllowMarkButtonOnlyForWhatIsShown(t *testing.T) {
 		"ten places":     {places(10, "cfg.txt"), true},
 		"eleven places":  {places(11, "cfg.txt"), false},
 		"ten long names": {places(10, strings.Repeat("deep/", 60)+"cfg.txt"), false},
+		// D-721: a private key whose end cannot be told.
+		"key without an end": {[]leaks.Mark{{Rule: "P1/private-key", Hash: "h-1", File: "cfg.txt", Kind: "private-key", Line: 1, Open: true}}, false},
 	} {
 		r := newHealthRig(t)
 		askID := heldOnMarks(t, r, c.marks)
@@ -205,7 +207,11 @@ func TestAllowMarkButtonOnlyForWhatIsShown(t *testing.T) {
 			}
 			continue
 		}
-		if !strings.Contains(what, "标记处太多") || !strings.Contains(what, "减少") {
+		why := "coder 必须减少标记处"
+		if c.marks[0].Open {
+			why = "找不到私钥的结尾"
+		}
+		if !strings.Contains(what, why) || !strings.Contains(what, "不能放行") {
 			t.Errorf("%s: %s", name, what)
 		}
 		if err := ownerTap(r)(context.Background(), markReq, askID, "mark_ok"); err == nil || len(r.app.marks().Listing("a")) != 0 {

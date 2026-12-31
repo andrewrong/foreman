@@ -191,6 +191,7 @@ func (r *Runner) Env() []string {
 		"PATH=" + r.cfg.Path,
 		"LANG=C",
 		"GIT_TERMINAL_PROMPT=0",
+		"GIT_NO_REPLACE_OBJECTS=1", // a commit is what its hash says, never its refs/replace stand-in (D-721)
 	}
 	if r.cfg.Clock != nil {
 		d := "@" + strconv.FormatInt(r.cfg.Clock.Now().Unix(), 10) + " +0000"
