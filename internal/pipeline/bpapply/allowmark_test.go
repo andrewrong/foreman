@@ -20,17 +20,13 @@ func (e *bpEnv) recheck(id string) {
 	e.t.Helper()
 	m := e.machine(id)
 	for _, ev := range []blueprint.Event{{Name: "dispatch", DepsDone: true, LeaseOK: true, SessionID: m.SessionIDs[0]}, {Name: "coder_ok"}} {
-		if _, err := e.bp.Apply(context.Background(), id, ev); err != nil {
-			e.t.Fatalf("%s: %v", ev.Name, err)
-		}
+		e.apply(id, ev)
 	}
 }
 
 func (e *bpEnv) step(id string, ev blueprint.Event) blueprint.Machine {
 	e.t.Helper()
-	if _, err := e.bp.Apply(context.Background(), id, ev); err != nil {
-		e.t.Fatalf("%s: %v", ev.Name, err)
-	}
+	e.apply(id, ev)
 	return e.machine(id)
 }
 

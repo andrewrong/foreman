@@ -1,8 +1,6 @@
 package app
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/testkit"
@@ -17,9 +15,8 @@ func TestAllowMarkInTextNeverCounts(t *testing.T) {
 	testkit.WriteFile(t, TermsPath(home), "fixtureownerword\n")
 	a := &App{}
 	_, key := testkit.FakeSecret()
-	token := "gh" + "p_" + fmt.Sprintf("%x", sha256.Sum256([]byte("not a token")))[:36]
 	mail := "someone" + "@" + "corp-internal.io"
-	lines := map[string]string{"a generic key": key[:len(key)-1], "a token format": "token " + token, "an address": "from " + mail, "a listed word": "fixtureownerword"}
+	lines := map[string]string{"a generic key": key[:len(key)-1], "a token format": "token " + testkit.FakeToken(), "an address": "from " + mail, "a listed word": "fixtureownerword"}
 	for _, waive := range []string{"", "no gitleaks here"} {
 		checker := a.textChecker(Config{Home: home, Project: "p", SecretScanWaive: waive})
 		for name, line := range lines {

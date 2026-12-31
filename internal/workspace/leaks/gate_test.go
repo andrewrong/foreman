@@ -2,8 +2,6 @@ package leaks
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"math/rand/v2"
 	"os"
@@ -18,10 +16,7 @@ import (
 )
 
 // The fake values are built here, so the repository holds none.
-func fakeToken() string {
-	sum := sha256.Sum256([]byte("foreman fake token"))
-	return "gh" + "p_" + strings.NewReplacer("-", "a", "_", "b").Replace(base64.RawURLEncoding.EncodeToString(sum[:])[:36])
-}
+func fakeToken() string { return testkit.FakeToken() }
 
 const fakeKeyHeader = "-----BEG" + "IN RSA PRIV" + "ATE KEY-----"
 

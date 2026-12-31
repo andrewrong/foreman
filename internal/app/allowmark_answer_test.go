@@ -83,6 +83,34 @@ func released(t *testing.T, r *healthRig, askID string) {
 	}
 }
 
+// askingBot starts the bot with chat as the owner's and returns it once the
+// question is out, with what its approve button carries.
+func askingBot(t *testing.T, r *healthRig, chat int64) (api *chattest.Bot, data string, stop func()) {
+	t.Helper()
+	api = chattest.NewBot(t)
+	secrets := t.TempDir()
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+notifywire.TokenName), chattest.Token)
+	run, _, err := r.app.SetupNotify(Config{Home: shortHome(t), SecretsDir: secrets, Clock: r.clk, Logf: t.Logf,
+		Notify: schema.Notify{ChatID: chat}, TelegramURL: api.URL(), TelegramMinInterval: -1})
+	if err != nil || run == nil {
+		t.Fatalf("notify is off: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	wait := run.Start(ctx)
+	stop = func() { cancel(); wait() }
+	api.Await(t, "the question", func() bool { return len(api.Sent()) > 0 })
+	for _, b := range api.Buttons(0) {
+		if label, d, _ := strings.Cut(b, "="); strings.Contains(label, "放行") {
+			data = d
+		}
+	}
+	if data == "" {
+		stop()
+		t.Fatalf("buttons %v", api.Buttons(0))
+	}
+	return api, data, stop
+}
+
 // test:allow-mark-owner-telegram-tap (D-709): the owner's button tap, as the
 // bot client receives it, records the lines and resumes the requirement; the
 // same tap from another chat does nothing.
@@ -90,27 +118,8 @@ func TestAllowMarkOwnerTelegramTap(t *testing.T) {
 	t.Parallel()
 	r := newHealthRig(t)
 	askID := heldOnMark(t, r)
-	api := chattest.NewBot(t)
-	secrets := t.TempDir()
-	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+notifywire.TokenName), chattest.Token)
-	run, _, err := r.app.SetupNotify(Config{Home: shortHome(t), SecretsDir: secrets, Clock: r.clk, Logf: t.Logf,
-		Notify: schema.Notify{ChatID: chattest.Chat}, TelegramURL: api.URL(), TelegramMinInterval: -1})
-	if err != nil || run == nil {
-		t.Fatalf("notify is off: %v", err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	wait := run.Start(ctx)
-	t.Cleanup(func() { cancel(); wait() })
-	api.Await(t, "the question", func() bool { return len(api.Sent()) > 0 })
-	var data string
-	for _, b := range api.Buttons(0) {
-		if label, d, _ := strings.Cut(b, "="); strings.Contains(label, "放行") {
-			data = d
-		}
-	}
-	if data == "" {
-		t.Fatalf("buttons %v", api.Buttons(0))
-	}
+	api, data, stop := askingBot(t, r, chattest.Chat)
+	t.Cleanup(stop)
 
 	api.Tap(1, chattest.Chat+1, data)
 	api.Await(t, "the foreign tap to be read", func() bool {
@@ -211,6 +220,9 @@ func TestAllowMarkRealRevokes(t *testing.T) {
 	if err := r.app.OwnerTap(ctx, markReq, "Q-gone-9", "mark_ok"); err == nil {
 		t.Fatal("the transition of an unknown ask worked")
 	}
+	if got := r.app.marks().Listing("a"); len(got) != 1 {
+		t.Fatalf("the failed tap left no approval to revoke: %v", got)
+	}
 	if err := r.app.OwnerTap(ctx, markReq, askID, "mark_real"); err != nil {
 		t.Fatal(err)
 	}
@@ -229,24 +241,8 @@ func TestAllowMarkGroupChatCannotApprove(t *testing.T) {
 	} {
 		r := newHealthRig(t)
 		askID := heldOnMark(t, r)
-		api := chattest.NewBot(t)
-		secrets := t.TempDir()
-		testkit.WriteFile(t, filepath.Join(secrets, "foreman."+notifywire.TokenName), chattest.Token)
-		run, _, err := r.app.SetupNotify(Config{Home: shortHome(t), SecretsDir: secrets, Clock: r.clk, Logf: t.Logf,
-			Notify: schema.Notify{ChatID: c.chat}, TelegramURL: api.URL(), TelegramMinInterval: -1})
-		if err != nil || run == nil {
-			t.Fatalf("notify is off: %v", err)
-		}
-		ctx, cancel := context.WithCancel(context.Background())
-		wait := run.Start(ctx)
-		defer func() { cancel(); wait() }()
-		api.Await(t, "the question", func() bool { return len(api.Sent()) > 0 })
-		var data string
-		for _, b := range api.Buttons(0) {
-			if label, d, _ := strings.Cut(b, "="); strings.Contains(label, "放行") {
-				data = d
-			}
-		}
+		api, data, stop := askingBot(t, r, c.chat)
+		defer stop()
 		api.TapFrom(1, c.chat, c.from, data)
 		api.Await(t, "the tap to be read", func() bool {
 			polls := api.Polls()

@@ -40,6 +40,12 @@ func FakeSecret() (value, line string) {
 	return value, "api_" + `key = "` + value + `"` + "\n"
 }
 
+// FakeToken is a made-up string in GitHub's token format, built at run time.
+func FakeToken() string {
+	sum := sha256.Sum256([]byte("foreman fake token"))
+	return "gh" + "p_" + strings.NewReplacer("-", "a", "_", "b").Replace(base64.RawURLEncoding.EncodeToString(sum[:])[:36])
+}
+
 // WriteFiles writes every name (slash-separated, relative to dir) with its body.
 func WriteFiles(t testing.TB, dir string, files map[string]string) {
 	t.Helper()

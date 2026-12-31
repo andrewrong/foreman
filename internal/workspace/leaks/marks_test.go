@@ -17,6 +17,9 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// fixtureMail is an address privguard refuses, built so the file holds none.
+const fixtureMail = "someone" + "@" + "corp-internal.io"
+
 // marked is a line gitleaks and privguard both refuse, with the mark that used
 // to silence them.
 func marked() string { return strings.TrimSuffix(genericLine(), "\n") + " # gitleaks:allow\n" }
@@ -57,8 +60,7 @@ func TestLeaksNewAllowMarkDoesNotSuppress(t *testing.T) {
 // keeps from privguard is found, registered reason or not.
 func TestLeaksPrivguardAllowDoesNotSuppress(t *testing.T) {
 	t.Parallel()
-	mail := "someone" + "@" + "corp-internal.io"
-	old := "a " + mail + " // privguard:allow fixture\n"
+	old := "a " + fixtureMail + " // privguard:allow fixture\n"
 	r, base := newRepo(t, map[string]string{"old.txt": old, ".privguard/allow.yaml": "reasons:\n  - id: fixture\n"})
 	r.commit(map[string]string{"old.txt": "n\n" + old})
 	gate := privguard.PushGate{BuiltinOnly: true}
@@ -76,11 +78,11 @@ func TestLeaksPrivguardAllowDoesNotSuppress(t *testing.T) {
 	if got := marks(); len(got) != 0 {
 		t.Errorf("a mark of the default branch: %v", got)
 	}
-	added := r.commit(map[string]string{"new.txt": "b " + mail + " // privguard:allow fixture\n"})
+	added := r.commit(map[string]string{"new.txt": "b " + fixtureMail + " // privguard:allow fixture\n"})
 	if got, want := marks(), []string{"new.txt@" + added[:8] + ":1: email [P2]"}; !slices.Equal(got, want) {
 		t.Errorf("a new mark: %v, want %v", got, want)
 	}
-	r.git("commit", "-q", "--allow-empty", "-m", "c "+mail+" // privguard:allow fixture")
+	r.git("commit", "-q", "--allow-empty", "-m", "c "+fixtureMail+" // privguard:allow fixture")
 	if got := marks(); len(got) != 2 || !strings.HasPrefix(got[1], "commit message@") {
 		t.Errorf("a mark in a message: %v", got)
 	}
@@ -124,26 +126,10 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 	store := &MarkStore{DB: openMeta(t)}
 	value, line := testkit.FakeSecret()
 	line = strings.TrimSuffix(line, "\n")
-	mail := "someone" + "@" + "corp-internal.io"
 	r, base := newRepo(t, map[string]string{"a.txt": "a\n", ".privguard/allow.yaml": "reasons:\n  - id: fixture\n"})
 	r.commit(map[string]string{"cfg.txt": marked(), "b.txt": "x\n" + line + " // gitleaks:allow\n"})
 	gate := privguard.PushGate{BuiltinOnly: true}
-	sortIn := func(project string) error {
-		head := r.git("rev-parse", "HEAD")
-		found, err := Scanner{}.Scan(ctx, r.dir, base, head, "main")
-		if err != nil {
-			t.Fatal(err)
-		}
-		strict, mask, err := Marked(ctx, gate, r.dir, base, head, "main")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var refused *privguard.Refusal
-		if errors.As(gate.Check(ctx, r.dir, base, head), &refused) {
-			found = append(found, refused.Findings...)
-		}
-		return store.Sort(ctx, project, r.dir, found, strict, mask)
-	}
+	sortIn := func(project string) error { return sorted(t, r, store, gate, base, project) }
 	settle := func() string {
 		t.Helper()
 		var m *MarkedRefusal
@@ -180,12 +166,12 @@ func TestLeaksMarkedLinesAreApprovedPerContent(t *testing.T) {
 	}
 	// A changed line is new content, a privguard mark counts no more than
 	// gitleaks' one, and a finding without a mark never reaches the owner.
-	r.commit(map[string]string{"cfg.txt": line + " # v2 gitleaks:allow\n", "m.txt": mail + " privguard:allow fixture\n"})
+	r.commit(map[string]string{"cfg.txt": line + " # v2 gitleaks:allow\n", "m.txt": fixtureMail + " privguard:allow fixture\n"})
 	var m *MarkedRefusal
 	if err := sortIn("demo"); !errors.As(err, &m) || !m.Only || len(m.Marks) != 2 {
 		t.Errorf("changed and privguard-marked lines: %v %+v", err, m.Marks)
 	}
-	r.commit(map[string]string{"plain.txt": "c " + mail + "\n"})
+	r.commit(map[string]string{"plain.txt": "c " + fixtureMail + "\n"})
 	if err := sortIn("demo"); !errors.As(err, &m) || m.Only {
 		t.Errorf("a finding without a mark: %v %+v", err, m)
 	}
@@ -207,8 +193,8 @@ func fakeKey(seed, mark string) string {
 
 const inlineMark = " # gitleaks:allow"
 
-// sorted runs both scanners over base..HEAD and sorts them against store.
-func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, base string) error {
+// sorted scans base..HEAD as the gate does and sorts the findings for project.
+func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, base, project string) error {
 	t.Helper()
 	ctx := context.Background()
 	head := r.git("rev-parse", "HEAD")
@@ -220,7 +206,11 @@ func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, bas
 	if err != nil {
 		t.Fatal(err)
 	}
-	return store.Sort(ctx, "demo", r.dir, found, strict, mask)
+	var refused *privguard.Refusal
+	if errors.As(gate.Check(ctx, r.dir, base, head), &refused) {
+		found = append(found, refused.Findings...)
+	}
+	return store.Sort(ctx, project, r.dir, found, strict, mask)
 }
 
 // test:leaks-marked-block-is-approved-as-a-whole (D-709): a finding of several
@@ -232,15 +222,15 @@ func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
 	gate := privguard.PushGate{BuiltinOnly: true}
 	first := fakeKey("one", inlineMark)
 	for name, next := range map[string]map[string]string{
-		"the same file, replaced": {"k.pem": fakeKey("two", inlineMark)},
-		"the same file, added":    {"k.pem": first + fakeKey("two", inlineMark)},
-		"another file":            {"l.pem": fakeKey("two", inlineMark)},
+		"the same file, replaced": {"k.txt": fakeKey("two", inlineMark)},
+		"the same file, added":    {"k.txt": first + fakeKey("two", inlineMark)},
+		"another file":            {"l.txt": fakeKey("two", inlineMark)},
 	} {
 		store := &MarkStore{DB: openMeta(t)}
 		r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
-		r.commit(map[string]string{"k.pem": first})
+		r.commit(map[string]string{"k.txt": first})
 		var m *MarkedRefusal
-		if err := sorted(t, r, store, gate, base); !errors.As(err, &m) || !m.Only {
+		if err := sorted(t, r, store, gate, base, "demo"); !errors.As(err, &m) || !m.Only {
 			t.Fatalf("%s: a marked block: %v", name, err)
 		}
 		if _, _, err := store.Settle(ctx, "demo", "R-demo-1", m); err != nil {
@@ -249,11 +239,11 @@ func TestLeaksMarkedBlockIsApprovedAsAWhole(t *testing.T) {
 		if err := store.Approve(ctx, "R-demo-1"); err != nil {
 			t.Fatal(err)
 		}
-		if err := sorted(t, r, store, gate, base); err != nil {
+		if err := sorted(t, r, store, gate, base, "demo"); err != nil {
 			t.Fatalf("%s: the approved block: %v", name, err)
 		}
 		r.commit(next)
-		if err := sorted(t, r, store, gate, base); !errors.As(err, &m) {
+		if err := sorted(t, r, store, gate, base, "demo"); !errors.As(err, &m) {
 			t.Errorf("%s: another body passed: %v", name, err)
 		}
 	}
@@ -286,11 +276,10 @@ func TestLeaksMarkedFileNameIsMasked(t *testing.T) {
 	const word = "zebrafixtureword"
 	terms := filepath.Join(t.TempDir(), "terms")
 	testkit.WriteFile(t, terms, word+"\n")
-	mail := "someone" + "@" + "corp-internal.io"
 	store := &MarkStore{DB: openMeta(t)}
 	r, base := newRepo(t, map[string]string{"a.txt": "a\n"})
-	r.commit(map[string]string{word + ".txt": marked(), word + ".md": mail + " privguard:allow\n", word + ".ini": genericLine()})
-	err := sorted(t, r, store, privguard.PushGate{TermsPath: terms}, base)
+	r.commit(map[string]string{word + ".txt": marked(), word + ".md": fixtureMail + " privguard:allow\n", word + ".ini": genericLine()})
+	err := sorted(t, r, store, privguard.PushGate{TermsPath: terms}, base, "demo")
 	var m *MarkedRefusal
 	if !errors.As(err, &m) || len(m.Marks) != 2 {
 		t.Fatalf("not refused for the marks: %v", err)

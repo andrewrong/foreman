@@ -2,25 +2,18 @@ package leaks
 
 import (
 	"context"
-	"crypto/sha256"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/privguard"
 )
 
-// realToken is a string in GitHub's token format, made at run time.
-func realToken() string {
-	return "gh" + "p_" + fmt.Sprintf("%x", sha256.Sum256([]byte("not a token")))[:36]
-}
-
 // test:leaks-mark-in-a-commit-message-never-counts (D-709): a message's mark
 // hides nothing, a real token format least of all.
 func TestLeaksMarkInACommitMessageNeverCounts(t *testing.T) {
 	t.Parallel()
 	for name, line := range map[string]string{
-		"a token format": "token " + realToken(),
+		"a token format": "token " + fakeToken(),
 		"a generic key":  strings.TrimSuffix(genericLine(), "\n"),
 	} {
 		for _, mark := range []string{" gitleaks:allow", " # privguard:allow fixture"} {
