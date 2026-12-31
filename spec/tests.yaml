@@ -1920,6 +1920,7 @@ tests:
 - {"name":"test:ship-dry-run-restores","covers":["D-267"]}
 - {"name":"test:ship-dry-run-same-decisions","covers":["D-329"]}
 - {"name":"test:ship-forge-ci","covers":["D-267"]}
+- {"name":"test:ship-forge-ci-says-why-a-test-failed","covers":["D-722"]}
 - {"name":"test:ship-gate-advisor","covers":["D-267","D-334"]}
 - {"name":"test:ship-gate-advisor-per-branch","covers":["D-330","D-334"]}
 - {"name":"test:ship-gate-cpu-budget-switch","covers":["D-604"]}

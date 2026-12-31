@@ -1947,3 +1947,9 @@ decisions:
     enforced_by: "test:leaks-multi-line-kinds-are-never-approved；test:leaks-old-multi-line-mark-needs-its-whole-block；test:leaks-changed-files-are-read-whole；test:leaks-unread-file-is-an-error；test:leaks-marked-block-is-approved-as-a-whole；test:allow-mark-button-only-for-what-is-shown；test:leaks-key-shaped-names-are-hidden；test:leaks-ordinary-names-stay-readable；test:push-scan-base-ignores-replace-refs；test:ship-git-ignores-replace-refs；test:ship-gate-ignores-replace-refs；test:privguard-lists-command"
     status: active
     # end D-721
+  - id: D-722
+    date: 2027-01-01
+    statement: "（任务 734；主会话决定。补充 D-267。事因：CI 只有一个测试失败时，foreman ship 只打印 --- FAIL 一行，不知道原因，白跑了三轮。）D-722：foreman ship 报 CI 失败时，在每个失败测试的 --- FAIL 行下面打印该测试自己输出的行：每个测试最多 10 行，每行最多 400 字，经 privguard 脱敏；go test 带不带 -v 都能对上。通过的测试说的话不打印；每个任务仍最多 40 行。"
+    enforced_by: "test:ship-forge-ci-says-why-a-test-failed"
+    status: active
+    # end D-722

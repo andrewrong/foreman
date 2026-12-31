@@ -19,11 +19,12 @@ import (
 type githubFake struct {
 	srv    *httptest.Server
 	reruns atomic.Int32
+	log    string // of the failed job
 }
 
 func newGithubFake(t *testing.T) *githubFake {
 	t.Helper()
-	f := &githubFake{}
+	f := &githubFake{log: "noise\n--- FAIL: TestBoom (0.00s)\nmore noise\nFAIL\tfoo\t0.1s\n"}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /repos/o/r/actions/runs", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("branch") != "ci/dev" {
@@ -44,7 +45,7 @@ func newGithubFake(t *testing.T) *githubFake {
 		http.Redirect(w, r, f.srv.URL+"/blob/5", http.StatusFound)
 	})
 	mux.HandleFunc("GET /blob/5", func(w http.ResponseWriter, _ *http.Request) {
-		fmt.Fprint(w, "noise\n--- FAIL: TestBoom (0.00s)\nmore noise\nFAIL\tfoo\t0.1s\n")
+		fmt.Fprint(w, f.log)
 	})
 	f.srv = httptest.NewServer(mux)
 	t.Cleanup(f.srv.Close)
