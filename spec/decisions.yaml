@@ -1874,3 +1874,9 @@ decisions:
     enforced_by: "test:window-diagnosing-skill"
     status: active
     # end D-710
+  - id: D-712
+    date: 2026-12-31
+    statement: "（任务 725；补充 D-524、D-706、D-313，只在文本里引用。事因：沙箱内的会话启动 owner 的系统 Chrome，Chrome 在沙箱里崩溃，macOS 向 owner 弹窗。）D-712：① 需求窗口 profile 拒绝 exec /Applications 下的 Google Chrome（含 Canary）、Chromium、Microsoft Edge、Brave Browser；被拒是普通的 Operation not permitted，不产生崩溃报告。② 流水线会话用的 srt 没有拒绝 exec 的设置：tools/srt-browser-patch.sh 在副本上加同一条规则，srt_path 与 srt_sysv_path 的副本都要打；不并入 sysv 补丁，免得未声明 access.sysv_ipc 的项目得到 SysV IPC。启用新路径由主会话手动做。③ 任何权限都不放宽。④ 能力清单与 window-abilities skill 写明 headless shell、窗口内的参数（--no-sandbox，可开多个 context）和绝不用系统 Chrome。⑤ 流水线的 coder 与 reviewer 会话只要配置了 sandbox.headless_shell 就得到说明，不再只限带设计稿的需求：--no-sandbox --single-process，每次启动只开一个 context，绝不用系统 Chrome。⑥ 不覆盖：经 LaunchServices 的 open、/Applications 以外的浏览器、主窗口与开发窗口（它们没有沙箱 profile）。"
+    enforced_by: "test:window-refuses-system-browsers；test:window-browser-text；test:srt-browser-patch；test:context-headless-shell-rules；test:headless-shell-without-design"
+    status: active
+    # end D-712

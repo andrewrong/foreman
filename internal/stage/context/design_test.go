@@ -95,3 +95,29 @@ func TestPrepareWritesDesignAttachments(t *testing.T) {
 		t.Error("a missing attachment left a file")
 	}
 }
+
+// test:context-headless-shell-rules (D-712): a session that may render is told
+// the flags that work in its sandbox, one context per launch and never the
+// system Chrome, with or without an attached design.
+func TestContextHeadlessShellRules(t *testing.T) {
+	const shell = "/opt/shell/chrome-headless-shell"
+	for _, role := range []string{"coder", "reviewer"} {
+		plain := sample()
+		plain.Role, plain.Shell = role, shell
+		for heading, in := range map[string]Input{"## Design attachments": withDesign(role, shell), "## Headless browser": plain} {
+			got := Render(in)
+			at := idx(got, heading)
+			if at < 0 {
+				t.Fatalf("%s: no %s:\n%s", role, heading, got)
+			}
+			for _, want := range []string{shell + " --no-sandbox --single-process", "executablePath: '" + shell + "', args: ['--no-sandbox', '--single-process']", "one context per launch", "Never start the system Chrome"} {
+				if !strings.Contains(got[at:], want) {
+					t.Errorf("%s %s lacks %q:\n%s", role, heading, want, got[at:])
+				}
+			}
+		}
+	}
+	if got := Render(sample()); strings.Contains(got, "Headless browser") {
+		t.Error("no shell configured, yet the section is there")
+	}
+}

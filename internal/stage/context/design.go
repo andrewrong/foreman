@@ -49,6 +49,9 @@ func writeDesign(in []DesignRef) error {
 // and both are told so instead of claiming a visual match.
 func designSection(section func(string, ...string), in Input, reviewer bool) {
 	if len(in.Design) == 0 {
+		if in.Shell != "" {
+			section("Headless browser", shellLines(in.Shell)...)
+		}
 		return
 	}
 	var lines []string
@@ -71,9 +74,20 @@ func designSection(section func(string, ...string), in Input, reviewer bool) {
 	}
 	if in.Shell != "" {
 		lines = append(lines, renderRoute(in.RenderScripts)...)
-		lines = append(lines, fmt.Sprintf("Render with the headless shell, for a page served on 127.0.0.1 or a local file only (external URLs do not load):\n`%s --no-sandbox --single-process --disable-gpu --window-size=<W>,<H> --screenshot=\"$TMPDIR/page.png\" <url>`\nUse the width and height of the attached screenshot, then open $TMPDIR/page.png and compare it with the attachment.", in.Shell))
+		lines = append(lines, shellLines(in.Shell)...)
+		lines = append(lines, "Use the width and height of the attached screenshot, then open $TMPDIR/page.png and compare it with the attachment.")
 	}
 	section("Design attachments", lines...)
+}
+
+// shellLines says how the headless shell runs in a session's sandbox (D-712):
+// only single-process works there, and that dies on a second browser context.
+func shellLines(shell string) []string {
+	return []string{
+		fmt.Sprintf("Render with the headless shell, for a page served on 127.0.0.1 or a local file only (external URLs do not load):\n`%s --no-sandbox --single-process --disable-gpu --window-size=<W>,<H> --screenshot=\"$TMPDIR/page.png\" <url>`", shell),
+		fmt.Sprintf("Playwright: `chromium.launch({executablePath: '%s', args: ['--no-sandbox', '--single-process']})`, one context per launch (a second context kills it): close the browser and launch again.", shell),
+		"Never start the system Chrome or another browser of /Applications (no `channel: 'chrome'`, no `open -a`): it crashes in the sandbox and pops up on the owner's screen.",
+	}
 }
 
 // renderRoute tells a session that can render how to get a page on screen

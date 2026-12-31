@@ -488,6 +488,7 @@ tests:
 - {"name":"test:config-role-model-defaults","covers":["D-040","D-044"]}
 - {"name":"test:context-carries-bug-observed","covers":["D-358","protocol-run:PF-CTX"]}
 - {"name":"test:context-carries-change-and-verify-detail","covers":["D-182","protocol-run:PF-CTX"]}
+- {"name":"test:context-headless-shell-rules","covers":["D-712"]}
 - {"name":"test:context-hides-superseded-discoveries","covers":["entities:E-DISC"]}
 - {"name":"test:context-marks-faked-samples","covers":["D-666"]}
 - {"name":"test:context-names-design-attachments","covers":["D-524"]}
@@ -863,6 +864,7 @@ tests:
 - {"name":"test:harness-reports-skill-calls","covers":["D-059"]}
 - {"name":"test:harness-subagent-default-off","covers":["D-041"]}
 - {"name":"test:headless-shell-config","covers":["D-524"]}
+- {"name":"test:headless-shell-without-design","covers":["D-712"]}
 - {"name":"test:health-cause-structured","covers":["D-694"]}
 - {"name":"test:health-check-dir-marked-in-use","covers":["D-629"]}
 - {"name":"test:health-check-log-appends-every-check","covers":["D-501"]}
@@ -1929,6 +1931,7 @@ tests:
 - {"name":"test:squash-merge-back-empty-step-without-trailer-stays-empty","covers":["D-605"]}
 - {"name":"test:squash-merge-back-keeps-trailer-only-step","covers":["D-605"]}
 - {"name":"test:squash-merge-back-repair-head","covers":["D-293"]}
+- {"name":"test:srt-browser-patch","covers":["D-712"]}
 - {"name":"test:srt-patch-refuses-unknown-format","covers":["D-650"]}
 - {"name":"test:stage-insert-keeps-row-ids","covers":["D-246"]}
 - {"name":"test:stage-reject-edge-routes-to-target-session","covers":["D-246"]}
@@ -2283,6 +2286,7 @@ tests:
 - {"name":"test:window-add-dev-cwd-is-current-dir","covers":["D-482"]}
 - {"name":"test:window-address-from-id","covers":["D-375"]}
 - {"name":"test:window-agy-end-to-end","covers":["D-426","D-430"]}
+- {"name":"test:window-browser-text","covers":["D-712"]}
 - {"name":"test:window-cap-audit-has-no-prompt-text","covers":["D-426"]}
 - {"name":"test:window-cap-rate-limits-per-project","covers":["D-426"]}
 - {"name":"test:window-cap-refuses-oversize-prompt","covers":["D-426"]}
@@ -2344,6 +2348,7 @@ tests:
 - {"name":"test:window-read-guard-wired","covers":["D-583"]}
 - {"name":"test:window-refuses-duplicate","covers":["D-373"]}
 - {"name":"test:window-refuses-hold","covers":["D-373"]}
+- {"name":"test:window-refuses-system-browsers","covers":["D-712"]}
 - {"name":"test:window-report-accepts-unreadable-pane","covers":["D-688"]}
 - {"name":"test:window-report-ends-with-window","covers":["D-517"]}
 - {"name":"test:window-report-failure-is-warning","covers":["D-419","D-688"]}

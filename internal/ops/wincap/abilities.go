@@ -90,7 +90,12 @@ func Builtin(f Facts) []Ability {
 	if f.Lean {
 		lean = req
 	}
-	browser := "Render and check pages with the headless shell `" + f.Browser + "` (headless only). For a page of a live service use `prod <project> shot`."
+	q := ShellQuote(f.Browser)
+	browser := "Render and check pages with the headless shell, always with `--no-sandbox` (without it, it crashes):\n`" + q +
+		" --no-sandbox --disable-gpu --window-size=<W>,<H> --screenshot=\"$TMPDIR/page.png\" <url>`\n" +
+		"Playwright: `chromium.launch({executablePath: " + q + ", args: ['--no-sandbox']})`; several contexts work (no --single-process).\n" +
+		"Never start the system Chrome or another browser of /Applications (no `channel: 'chrome'`, no `open -a`): it is refused here, " +
+		"and a crashing one pops up on the owner's screen. For a page of a live service use `prod <project> shot`."
 	return []Ability{
 		{Name: "prod", Alias: "诊断器", Commands: []string{"prod"},
 			When: "live evidence: service logs, database rows, local endpoints, page screenshots",
@@ -100,7 +105,7 @@ func Builtin(f Facts) []Ability {
 			Off: f.off(!f.Databases, "no database is registered for this project")},
 		{Name: "web", When: "public web: WebFetch and WebSearch work directly; live data of the project still goes through foreman prod",
 			How: "Use the WebFetch and WebSearch tools for public pages; if your tool list has no WebFetch, a subagent (Agent tool) has it. Never fetch the live services that way: their logs, rows and endpoints are read with " + run("prod") + "."},
-		{Name: "headless browser", probed: true, Windows: req, When: "render your own pages or screenshots", How: browser,
+		{Name: "headless browser", probed: true, Windows: req, When: "render your own pages or screenshots with the headless shell, never the system Chrome", How: browser,
 			Off: f.off(f.Browser == "", "sandbox.headless_shell is not configured")},
 		{Name: "draft", Alias: "投需求", Commands: []string{"draft"}, When: "file a requirement: load the foreman-submit skill first",
 			How: "Load /foreman-submit, then run " + run("draft check <file>") + " and " + run("draft submit <file>") + ". Faked samples: " + run("draft fake ... -") + "."},

@@ -53,10 +53,11 @@ Owner 窗口是 owner 为某个需求打开的终端会话。它在 `safehouse` 
 会话在 `srt`（`@anthropic-ai/sandbox-runtime`，macOS 上用 seatbelt）下运行。配置按每次运行生成：允许的域名、默认关闭的本地端口绑定、文件系统的允许与拒绝列表。
 
 - 配置缺少 `sandbox.srt_path` 或 `sandbox.deny_roots` 时，foremand 拒绝启动；`srt` 二进制无法解析时，启动会话会失败。`srt_path` 为空是一种直通模式，只用于脚本化的测试会话；claude 适配器会拒绝它。
-- foreman 携带两个对 `srt` 的本地补丁，以脚本形式放在 `tools/`。两者都复制 srt 的 `node_modules` 目录树并修改其中一个文件；找不到预期代码时都会失败；都是针对 srt 0.78 编写的。
+- foreman 携带三个对 `srt` 的本地补丁，以脚本形式放在 `tools/`。每个都复制 srt 的 `node_modules` 目录树并修改其中一个文件；找不到预期代码时都会失败；都是针对 srt 0.78 编写的。
   - `srt-sysv-patch.sh` 增加 System V 共享内存与信号量的 seatbelt 规则，内嵌 Postgres 需要它。srt 没有对应的配置项。只对设置了 `access.sysv_ipc` 的项目使用。
   - `srt-depdirs-patch.sh` 让依赖安装可以在 `node_modules` 下写入 srt 始终拒绝的目录名（例如 `.vscode`、`.idea`）。`.git/hooks` 与 `.git/config` 仍然被拒绝。
-  如果你不运行需要它们的项目，就不需要这些补丁。
+  - `srt-browser-patch.sh` 禁止会话启动 `/Applications` 里的浏览器（Chrome、Chromium、Edge、Brave）。
+  如果你不运行需要前两个补丁的项目，就不需要它们。
 
 ## 自主程度：没有人参与时会发生什么
 
