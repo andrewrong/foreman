@@ -101,14 +101,31 @@ func (s Set) abilities() string {
 	return b.String()
 }
 
-// writeSkills writes the skills under the window's directory, outside every
-// repository and ~/.claude, and returns the directory to hand to claude's
-// --add-dir, whose .claude/skills claude loads.
+// LoadFlag is how claude is handed the skills, as a plugin of the one session
+// (D-717): for a directory given by --add-dir it asks whether to trust it, and
+// starts without it by default. `window list` compares it too.
+const LoadFlag = "--plugin-dir"
+
+// pluginManifest names the plugin the skills are part of.
+const pluginManifest = `{"name":"foreman","version":"1.0.0","description":"Abilities of this foreman window"}`
+
+// writeSkills writes the skills as a plugin under the window's directory,
+// outside every repository and ~/.claude, and returns the plugin's directory.
 func writeSkills(windowDir string, skills Skills) (string, error) {
 	root := filepath.Join(windowDir, "abilities")
-	all := filepath.Join(root, ".claude", "skills")
-	// A skill of an earlier start that this one does not have must go.
-	if err := os.RemoveAll(all); err != nil {
+	all := filepath.Join(root, "skills")
+	// A skill of an earlier start that this one does not have must go, and so
+	// must the layout of a start before D-717.
+	for _, old := range []string{all, filepath.Join(root, ".claude")} {
+		if err := os.RemoveAll(old); err != nil {
+			return "", err
+		}
+	}
+	manifest := filepath.Join(root, ".claude-plugin")
+	if err := os.MkdirAll(manifest, 0o700); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(manifest, "plugin.json"), []byte(pluginManifest), 0o600); err != nil {
 		return "", err
 	}
 	for _, k := range skills {
@@ -160,16 +177,18 @@ func (s Set) Missing() string {
 
 // Start writes what a starting window needs and returns claude's arguments for
 // it. Neither write may keep the window from opening: trouble goes to stderr.
+// A window without its skills keeps no record, so `window list` marks it.
 func Start(windowDir string, skills Skills, instructions string, stderr io.Writer) (args []string) {
-	if dir, err := writeSkills(windowDir, skills); err != nil {
+	dir, err := writeSkills(windowDir, skills)
+	if err != nil {
 		fmt.Fprintf(stderr, "foreman window: 能力说明 skill 未生成：%v\n", err)
-	} else {
-		args = []string{"--add-dir", dir}
+		_ = os.Remove(filepath.Join(windowDir, digestFile))
+		return nil
 	}
 	if err := record(windowDir, instructions); err != nil {
 		fmt.Fprintf(stderr, "foreman window: 未记录启动说明：%v\n", err)
 	}
-	return args
+	return []string{LoadFlag, dir}
 }
 
 // ProblemLines says every registry problem of the sets once, for the owner.

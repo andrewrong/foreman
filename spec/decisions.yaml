@@ -1917,3 +1917,9 @@ decisions:
     enforced_by: "test:sandbox-probe-reports-open-port；test:sandbox-probe-port-deny；test:launcher-denies-configured-live-ports"
     status: active
     # end D-716
+  - id: D-717
+    date: 2026-12-31
+    statement: "（任务 730；补充 D-706，并修订其 ② 的加载方式，只在文本里引用，F8。事因：开需求窗口时 claude 问是否信任新增目录 <home>/windows/<id>/abilities，默认是“不带它启动”，选默认项窗口就没有能力 skill。）D-717：① abilities 目录改为本次会话的插件（.claude-plugin/plugin.json 名为 foreman，skills/<name>/SKILL.md），用 claude --plugin-dir 加载，不再用 --add-dir；只给这一个 foreman 生成的目录，不改 ~/.claude 与 ~/.claude.json，不放宽权限与沙箱。② window list 里可能没带能力说明的在跑窗口标“要重开”：此前用 --add-dir 打开的（启动记录现含加载方式），以及 skill 没生成成功的（不留启动记录）。③ 实测（2026-12-31，claude 2.1.358，临时 CLAUDE_CONFIG_DIR，接口指向本机空端口）：--add-dir 出现该询问；--plugin-dir 不出现，输入框能列出该 skill。没有在 owner 的真实配置与 safehouse 里的需求窗口上开过。claude 以后版本对 --plugin-dir 加询问不在覆盖内。"
+    enforced_by: "test:window-abilities-load-as-plugin；test:window-list-marks-missing-abilities"
+    status: active
+    # end D-717

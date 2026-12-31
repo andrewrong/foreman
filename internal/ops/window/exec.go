@@ -191,7 +191,7 @@ func instructions(e Env, m machine, w Window) (prompt string, skills wincap.Skil
 		return "", nil, "", err
 	}
 	skills = set.Skills()
-	return prompt, skills, strings.ReplaceAll(prompt+skills.Text(), shellQuote(m.Foreman), "foreman"), nil
+	return prompt, skills, strings.ReplaceAll(prompt+skills.Text(), shellQuote(m.Foreman), "foreman") + wincap.LoadFlag, nil
 }
 
 // withEnv returns environ with the given variables set; drop removes others.
