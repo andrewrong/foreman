@@ -4,7 +4,6 @@ import (
 	"context"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/andrewrong/privguard"
@@ -104,12 +103,3 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 // Name is a finding's rule as an approval records it, e.g.
 // "gitleaks/generic-api-key".
 func Name(f privguard.Finding) string { return f.Rule + "/" + f.Kind }
-
-// At is "file line n" of a finding, for the owner.
-func At(f privguard.Finding) string {
-	path := f.File
-	if at := strings.LastIndex(path, "@"); at >= 0 {
-		path = path[:at]
-	}
-	return privguard.Redact(path) + " 第 " + strconv.Itoa(f.Line) + " 行"
-}
