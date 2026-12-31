@@ -73,6 +73,7 @@ type ProjectConfig struct {
 	Guardrails              []model.Guardrail // H6 list of this project (D-063, D-311)
 	CoderContextFiles       []string          // coder.context_files (D-224)
 	RequireTerms            bool              // require_terms (D-692)
+	SecretScanWaive         string            // secret_scan_waive (D-704)
 }
 
 // Project is the wired side of one project: its mirror, integration
@@ -109,7 +110,7 @@ type Project struct {
 // fields.
 func (c Config) projectConfigs() []ProjectConfig {
 	first := ProjectConfig{Name: c.Project, Remote: c.Remote, Repo: c.Repo, RepoPath: c.RepoPath, DefaultBranch: c.DefaultBranch, TargetBranch: c.TargetBranch, Share: c.Share,
-		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, RequireTerms: c.RequireTerms, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
+		L0: c.L0, L0FullOn: c.L0FullOn, Profile: c.Profile, PRBodyMustMatch: c.PRBodyMustMatch, PRBodyAppend: c.PRBodyAppend, CoderContextFiles: c.CoderContextFiles, Guardrails: c.Guardrails, LocalBind: c.LocalBind, SysvIPC: c.SysvIPC, RectifyUntil: c.RectifyUntil, RequireTerms: c.RequireTerms, SecretScanWaive: c.SecretScanWaive, L0MaxProcs: c.L0MaxProcs, L0Timeout: c.L0Timeout}
 	return append([]ProjectConfig{first}, c.More...)
 }
 
@@ -135,7 +136,7 @@ func (c Config) forProject(pc ProjectConfig) Config {
 	c.TargetBranch, c.Share = pc.TargetBranch, pc.Share
 	c.L0, c.L0FullOn, c.PRBodyMustMatch, c.PRBodyAppend, c.PRBodyCheck, c.LocalBind, c.SysvIPC, c.R1Declared = pc.L0, pc.L0FullOn, pc.PRBodyMustMatch, pc.PRBodyAppend, pc.PRBodyCheck, pc.LocalBind, pc.SysvIPC, pc.R1Declared
 	c.Profile = pc.Profile
-	c.RectifyUntil, c.RequireTerms = pc.RectifyUntil, pc.RequireTerms
+	c.RectifyUntil, c.RequireTerms, c.SecretScanWaive = pc.RectifyUntil, pc.RequireTerms, pc.SecretScanWaive
 	c.L0MaxProcs, c.L0Timeout = pc.L0MaxProcs, pc.L0Timeout
 	c.CoderContextFiles = pc.CoderContextFiles
 	c.Guardrails = pc.Guardrails
@@ -340,7 +341,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	p.rectifyUntil = cfg.RectifyUntil
 	onLaunch := a.lifecycleOf(cfg.Clock).Launched
 	roleStage := stages.Session{Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
-		RunExtra: sh.runExtra, OnLaunch: onLaunch, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
+		RunExtra: sh.runExtra, OnLaunch: onLaunch, SecretScanWaived: strings.TrimSpace(cfg.SecretScanWaive) != "", Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules}
 	baseToolchain := func(ctx context.Context, scratch string) (launch.Toolchain, error) {
 		tip, err := stagecheck.DefaultTip(ctx, p.Integ)
 		if err != nil {
@@ -353,7 +354,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 	}
 	stage := func(prompt string, finish func(context.Context, ctxmd.Env, sched.SessionJob, ctxmd.Request, ctxmd.Result) (model.Event, error)) stages.Session {
 		return stages.Session{Prompt: prompt, Launcher: sh.launcher, Toolchain: cfg.Toolchain, BaseToolchain: baseToolchain, Policy: sessionIn, NewAdapter: sh.newAdapter,
-			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles, AttachRoot: draft.AttachRoot(cfg.Home), Shell: cfg.HeadlessShell,
+			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SecretScanWaived: roleStage.SecretScanWaived, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles, AttachRoot: draft.AttachRoot(cfg.Home), Shell: cfg.HeadlessShell,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true, Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}}
 	}
 	check := stages.Check{Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,

@@ -516,6 +516,7 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	if err != nil {
 		return model.Event{}, false, fmt.Errorf("check: privacy scan base: %w", err)
 	}
+	env.Proof.DefaultRef = "refs/remotes/mirror/" + env.Integ.Default
 	err = env.Proof.Scan(ctx, env.Gate, reqID, r.StepID, env.Integ.Path, base, head)
 	var refused *privguard.Refusal
 	switch {
@@ -523,9 +524,17 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 		return model.Event{}, false, nil
 	case errors.As(err, &refused):
 		return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: []string{"privguard"},
-			LogTail: refused.Report("step")}, true, nil
+			LogTail: refused.Report("step") + rewriteAdvice(base)}, true, nil
 	}
 	return model.Event{}, false, fmt.Errorf("check: privacy scan: %w", err)
+}
+
+// rewriteAdvice tells the coder how to get a finding out of the step: the
+// scan reads every commit, so a later commit that removes the line does not. It
+// closes the report, because a cut failure text keeps its end.
+func rewriteAdvice(base string) string {
+	return "\nThe privacy gate (privguard and gitleaks) refused this step. Rewrite your own unmerged commits of it: git reset --soft " + base +
+		", fix the files or the message, commit again. Do not add a commit that removes the line, and do not push."
 }
 
 // forbidden is check:forbidden-paths: a head whose real diff against the

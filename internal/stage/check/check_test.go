@@ -53,6 +53,13 @@ func newWorld(t *testing.T) *world { return newWorldExec(t, nil) }
 
 func newWorldExec(t *testing.T, ex wsgit.ExecFunc) *world { return newWorldSeeded(t, ex, nil) }
 
+// noLeaks stands in for gitleaks in the tests that are not about it.
+type noLeaks struct{}
+
+func (noLeaks) Scan(context.Context, string, string, string, string) ([]privguard.Finding, error) {
+	return nil, nil
+}
+
 // newWorldSeeded is newWorldExec whose default branch already has the files.
 func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *world {
 	t.Helper()
@@ -78,7 +85,7 @@ func newWorldSeeded(t *testing.T, ex wsgit.ExecFunc, seed map[string]string) *wo
 			}
 		}
 	})
-	w := &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
+	w := &world{t: t, root: root, git: gr, sess: sess, integ: integ, env: Env{Integ: integ, Proof: GateProof{Leaks: noLeaks{}}, Gate: privguard.PushGate{TermsPath: filepath.Join(root, "sensitive-terms.txt")},
 		Launcher: launch.Launcher{PassThrough: true},
 		// integrate/ stays denyWrite, as in the deployed policy.
 		Policy: policy.Inputs{DenyWrite: []string{filepath.Join(root, "db"), integ.Path},
@@ -157,6 +164,8 @@ func TestCheckStageRunsL0OnFetchedHead(t *testing.T) {
 	t.Parallel()
 	w := newWorld(t)
 	ctx := context.Background()
+	// A clean step passes with a terms list in force (D-131).
+	testkit.WriteFile(t, filepath.Join(w.root, "sensitive-terms.txt"), localTerm()+"\n")
 	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
 	good, _ := w.git.Line(ctx, w.sess.Dir, "rev-parse", "HEAD")
 	ev, err := Run(ctx, w.env, w.req())

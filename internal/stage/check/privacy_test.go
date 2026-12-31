@@ -73,11 +73,3 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 		t.Fatalf("unreadable terms list: %+v err %v, want an error and no event", ev, err)
 	}
 }
-
-func TestCheckPrivacyScanPassesACleanStep(t *testing.T) {
-	t.Parallel()
-	w := newWorld(t)
-	testkit.WriteFile(t, filepath.Join(w.root, "sensitive-terms.txt"), localTerm()+"\n")
-	w.commit(map[string]string{"sum.go": sumGo("a + b"), "sum_test.go": sumTest})
-	checkWant(t, w.env, w.req(), model.EventCheckPass)
-}

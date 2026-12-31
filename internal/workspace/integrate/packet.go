@@ -2,6 +2,8 @@ package integrate
 
 import (
 	"context"
+	"fmt"
+	"github.com/andrewrong/privguard"
 	"strconv"
 	"strings"
 )
@@ -73,6 +75,7 @@ func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int)
 	if out, err := git("--stat=100"); err == nil {
 		p.Stat = clipTo(strings.TrimRight(out, "\n"), statBytes)
 	}
+	p.Stat += d.newAllowMarkers(ctx, base, head)
 	if out, err := git("--name-only", "-z"); err == nil {
 		p.Files = strings.Split(strings.TrimRight(out, "\x00"), "\x00")
 	}
@@ -90,6 +93,27 @@ func (d *Dir) ReviewPacket(ctx context.Context, base, head string, maxBytes int)
 	p.Diff, p.Omitted = cutFiles(full, numstat(nums), maxBytes)
 	p.Truncated = true
 	return p
+}
+
+// newAllowMarkers is what the stat says of the gitleaks:allow lines base..head
+// adds (D-704): the secret scan skips them, and the diff may be cut.
+func (d *Dir) newAllowMarkers(ctx context.Context, base, head string) string {
+	texts, err := privguard.AddedTexts(ctx, d.Path, base, head)
+	if err != nil {
+		return "\nThe added gitleaks:allow lines could not be listed; look for them in the diff."
+	}
+	var at []string
+	for _, t := range texts {
+		for _, l := range t.Lines {
+			if t.Path != "" && strings.Contains(l.Text, "gitleaks:allow") {
+				at = append(at, fmt.Sprintf("%s:%d", t.Path, l.Number))
+			}
+		}
+	}
+	if len(at) == 0 {
+		return ""
+	}
+	return clipTo("\nNew gitleaks:allow lines, which the secret scan skips (check each is justified): "+strings.Join(at, ", "), statBytes)
 }
 
 // NameBinaries follows each binary file of a diff, whose content is not shown,

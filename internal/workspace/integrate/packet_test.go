@@ -121,3 +121,23 @@ func TestStepDiffStartsAtRequirementBranch(t *testing.T) {
 		t.Errorf("without a requirement branch the default branch is the base, got %s", b)
 	}
 }
+
+// test:review-packet-names-new-gitleaks-allow (D-704): a line the step adds
+// with gitleaks:allow is skipped by the secret scan, so the reviewer is told
+// where it is, also when the diff is cut.
+func TestReviewPacketNamesNewGitleaksAllow(t *testing.T) {
+	ctx := context.Background()
+	w := newWorld(t, "main")
+	w.commitOnBranch("foreman/r1", "main", map[string]string{"old.go": "// gitleaks:allow already there\n"}, "before")
+	first := w.fetchStep("foreman/r1", "S1")
+	w.commitOnBranch("foreman/r1", "foreman/r1", map[string]string{"z_new.go": "package x\n\nvar k = 1 // gitleaks:allow\n"}, "allow")
+	head := w.fetchStep("foreman/r1", "S1")
+
+	p := w.integ.ReviewPacket(ctx, first, head, 40)
+	if !p.Truncated {
+		t.Fatal("want a cut diff")
+	}
+	if !strings.Contains(p.Stat, "gitleaks:allow") || !strings.Contains(p.Stat, "z_new.go:3") || strings.Contains(p.Stat, "old.go:1") {
+		t.Errorf("the reviewer is not told of the new marker:\n%s", p.Stat)
+	}
+}

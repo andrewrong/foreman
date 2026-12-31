@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/workspace/git"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 )
 
 // ErrIdentityNotNoreply is returned when the session identity email is not a
@@ -115,6 +116,13 @@ func build(ctx context.Context, r *git.Runner, m *Mirror, dir, branch, sha strin
 		}
 	}
 	if _, err := r.Run(ctx, "", "--git-dir", gd, "symbolic-ref", "HEAD", "refs/heads/"+branch); err != nil {
+		return nil, err
+	}
+	trusted := spec.DefaultBranch
+	if trusted == "" {
+		trusted = spec.BaseBranch
+	}
+	if err := leaks.InstallHooks(gd, trusted); err != nil {
 		return nil, err
 	}
 	return &Repo{Dir: dir, Branch: branch}, nil

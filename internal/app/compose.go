@@ -42,6 +42,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -239,7 +240,10 @@ type Config struct {
 
 	OnTransition func(stepID string, ev state.Event, out state.Outcome)
 	// RequireTerms is require_terms of the project (D-692).
-	RequireTerms bool
+	RequireTerms    bool
+	SecretScanWaive string // secret_scan_waive (D-704)
+	// Leaks replaces the pinned gitleaks in tests; no configuration sets it.
+	Leaks stagecheck.LeakScanner
 	// Logf, if set, receives failures that do not stop a requirement.
 	Logf func(format string, args ...any)
 	// SpawnCheck, if set, starts the background L0 run (D-202) in place of a goroutine.
@@ -427,6 +431,7 @@ func Compose(ctx context.Context, cfg Config) (*App, error) {
 		return nil, err
 	}
 	app.Startup = append(app.Startup, failure.GitVersions{Work: stores.Work, Clock: cfg.Clock, Logf: cfg.Logf}.Check(ctx, app.Git.Bin(), cfg.Path)...)
+	app.Startup = append(app.Startup, failure.Gitleaks{Work: stores.Work, Clock: cfg.Clock, Logf: cfg.Logf}.Check(ctx))
 	app.Sched.AdoptLeases(rep.Leases)
 	// D-127: a project is served only after its privacy items passed; GitHub
 	// being unreachable counts as failing (rechecked every few minutes). D-364:
