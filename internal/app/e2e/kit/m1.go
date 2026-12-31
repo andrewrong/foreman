@@ -125,6 +125,14 @@ func (f *Fixture) RemoteSHA(ref string) string {
 }
 
 func (f *Fixture) Config(clk clock.Clock, ghURL string, on func(string, state.Event, state.Outcome)) app.Config {
+	// The privacy gate passes nothing without a word in the global list (D-708).
+	list := app.TermsPath(f.Home)
+	if err := os.MkdirAll(filepath.Dir(list), 0o700); err != nil {
+		f.T.Fatal(err)
+	}
+	if err := os.WriteFile(list, []byte("# fixture\nfixtureownerword\n"), 0o600); err != nil {
+		f.T.Fatal(err)
+	}
 	SeedWarmCache(f.T, f.Home, "p", f.RemoteSHA("refs/heads/"+f.TargetName()))
 	// The daemon gets a tmp root of its own: never the shared one a ship gate
 	// exports as FOREMAN_TMP_ROOT, whose Go cache and Run TMPDIRs its sweeps trim (D-599).

@@ -113,8 +113,10 @@ func hookFindings(ctx context.Context, hook, arg string, stderr io.Writer) ([]pr
 		message = []string{"-m", "pending"}
 	}
 	commit := append([]string{"commit-tree", tree, "-p", "HEAD"}, message...)
+	// The pending commit alone: what it merges in was committed already.
+	exclude := []string{"^HEAD"}
 	if merged, err := git("rev-parse", "-q", "--verify", "MERGE_HEAD"); err == nil {
-		commit = append(commit, "-p", merged)
+		commit, exclude = append(commit, "-p", merged), append(exclude, "^"+merged)
 	}
 	head, err := git(commit...)
 	if err != nil {
@@ -133,6 +135,11 @@ func hookFindings(ctx context.Context, hook, arg string, stderr io.Writer) ([]pr
 			}
 		}
 	}
+	if err != nil {
+		return found, err
+	}
+	raw, err := Commits(ctx, privguard.PushGate{BuiltinOnly: true}, nil, ".", append([]string{head}, exclude...)...)
+	found = append(found, raw...)
 	if hook != "pre-commit" || err != nil {
 		return found, err
 	}

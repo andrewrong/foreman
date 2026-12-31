@@ -45,7 +45,6 @@ import (
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
-	"github.com/andrewrong/privguard"
 )
 
 // ProjectConfig is one project of a daemon that serves several (D-100 ①).
@@ -189,7 +188,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	if err := a.Ops.EnsureFresh(ctx); err != nil {
 		return fmt.Errorf("compose: GitHub rate limit probe: %w", err)
 	}
-	sh := shared{foreman: wsgit.Identity{Name: "foreman", Email: "foreman@users.noreply.example"}, session: cfg.SessionGit}
+	sh := shared{foreman: foremanGit(), session: cfg.SessionGit}
 	if a.Git, err = wsgit.New(wsgit.Config{Home: filepath.Join(cfg.Home, "githome"), Clock: cfg.Clock, Ident: &sh.foreman, Logf: cfg.Logf}); err != nil {
 		return err
 	}
@@ -405,11 +404,11 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Intake:       failure.AuthWatch{SessionStage: stages.NewIntake(roleStage, localEnv), Project: cfg.Project, B: a.breaker},
 		Check:        check,
 		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
-			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},
+			Check: a.textChecker(cfg)},
 		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
 		Cleanup: stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions"), CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project), Integ: p.Integ, Mirror: p.Mirror},
 		Merge: stages.Merge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
-			Check: privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}},
+			Check: a.textChecker(cfg)},
 	}, nil
 }
 

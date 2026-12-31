@@ -799,6 +799,9 @@ tests:
 - {"name":"test:forge-updates-meter-from-headers","covers":["forge:FG-2"]}
 - {"name":"test:forge-workflows-read","covers":["D-633"]}
 - {"name":"test:forge-workflows-read-unreadable-repo","covers":["D-633"]}
+- {"name":"test:gate-accepts-only-own-commits","covers":["D-708"]}
+- {"name":"test:gate-hidden-secrets-never-pushed","covers":["D-708"]}
+- {"name":"test:gate-pr-text-is-scanned","covers":["D-708"]}
 - {"name":"test:gate-proof-uses-pinned-scanner","covers":["D-704"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:git-checkout-held","covers":["D-629"]}
@@ -1122,9 +1125,16 @@ tests:
 - {"name":"test:launcher-denies-configured-live-ports","covers":["D-650","D-652"]}
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
+- {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
+- {"name":"test:leaks-merge-only-content","covers":["D-708"]}
+- {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
+- {"name":"test:leaks-pr-text-is-scanned","covers":["D-708"]}
+- {"name":"test:leaks-raw-bytes-of-every-blob","covers":["D-708"]}
+- {"name":"test:leaks-refuses-hidden-text","covers":["D-708"]}
 - {"name":"test:leaks-scans-only-what-is-added","covers":["D-704"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
+- {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
 - {"name":"test:lease-without-warm-cache-is-nil","covers":["D-178"]}
 - {"name":"test:legacy-foreman-hold-loads","covers":["D-676"]}

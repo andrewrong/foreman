@@ -23,7 +23,7 @@ func commitAndPush(t *testing.T, a *app.App, reqID string, files map[string]stri
 	t.Helper()
 	git := func(args ...string) {
 		t.Helper()
-		args = append([]string{"-C", a.Integ.Path, "-c", "user.name=t", "-c", "user.email=t@users.noreply.example"}, args...)
+		args = append([]string{"-C", a.Integ.Path, "-c", "user.name=foreman", "-c", "user.email=foreman@users.noreply.example"}, args...)
 		if out, err := exec.Command("git", args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v: %s", args, err, out)
 		}
