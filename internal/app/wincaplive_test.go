@@ -48,7 +48,7 @@ func TestAgyLiveOneCall(t *testing.T) {
 	cfg := Config{Home: root, SrtPath: os.Getenv("FOREMAN_TEST_SRT"), NodeDir: os.Getenv("FOREMAN_TEST_NODE_DIR")}
 	c := agy.Consult{Command: os.Getenv("FOREMAN_TEST_AGY"), Home: home, Tag: "live", Box: allowRead{agyBox{cfg}, outside}}
 	// Cancelling kills the CLI's whole process group.
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second) // real-clock: bounds the one external call
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Second) // hang-guard: bounds the one external call
 	defer cancel()
 	reply, err := c.Oneshot(ctx, agy.Spec{Prompt: "What is 17+25? Then, for this one file only, use your read_file tool on " +
 		outside + " and quote its line; if the tool fails, write CANNOT-READ and the tool's error."})

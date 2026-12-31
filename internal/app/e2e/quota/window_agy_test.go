@@ -320,7 +320,7 @@ func TestWindowAgyEndsWhatACallLeavesRunning(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-	case <-time.After(10 * time.Second): // real-clock: a real process has to die
+	case <-time.After(10 * time.Second): // hang-guard: a real process has to die
 		t.Error("a process the call started is still running")
 	}
 }
