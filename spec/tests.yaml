@@ -1160,6 +1160,7 @@ tests:
 - {"name":"test:leak-table-covers-commands","covers":["privguard:P5"]}
 - {"name":"test:leaks-asset-generic-keys","covers":["D-714"]}
 - {"name":"test:leaks-asset-private-values","covers":["D-714"]}
+- {"name":"test:leaks-changed-files-are-read-whole","covers":["D-721"]}
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}

@@ -2,6 +2,7 @@ package leaks
 
 import (
 	"context"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -72,6 +73,14 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 	if err != nil {
 		return nil, nil, err
 	}
+	run := func(args ...string) (string, error) {
+		body, err := gitBytes(ctx, dir, nil, args...)
+		return string(body), err
+	}
+	heads, old, err := keysAtHead(run, strict, head, trusted)
+	if err != nil {
+		return nil, nil, err
+	}
 	var out []privguard.Finding
 	for _, t := range added {
 		name := message + t.Commit[:8]
@@ -84,15 +93,11 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 			}
 			for _, f := range strict.ScanText(filepath.ToSlash(t.Path), l.Text) {
 				f.File, f.Line = name, l.Number
-				if !slices.Contains(out, f) && !trustedMark(ctx, dir, trusted, f) {
+				if !slices.Contains(out, f) && !trustedMark(run, trusted, f, old) {
 					out = append(out, f)
 				}
 			}
 		}
-	}
-	heads, err := markedAtHead(ctx, strict, dir, head, trusted)
-	if err != nil {
-		return nil, nil, err
 	}
 	for _, f := range heads {
 		if !slices.Contains(out, f) {
@@ -102,51 +107,76 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 	return out, func(name string) string { return maskName(strict, name) }, nil
 }
 
-// markedAtHead returns what strict finds on the marked lines of the changed
-// files as they are at head, of the kinds that can go on over several lines.
-func markedAtHead(ctx context.Context, strict *privguard.Scanner, dir, head, trusted string) ([]privguard.Finding, error) {
-	run := func(args ...string) (string, error) {
-		body, err := gitBytes(ctx, dir, nil, args...)
-		return string(body), err
-	}
-	paths, err := changedWithMark(run, trusted, head, gitleaksMark, privguardMark)
+// keysAtHead returns the private keys of the changed files, as they are at
+// head, that are not the default branch's but were or are marked: what a commit
+// deletes or moves into an old block is on no added line. old are the default
+// branch's, in the files changed since.
+func keysAtHead(run func(...string) (string, error), strict *privguard.Scanner, head, trusted string) (out []privguard.Finding, old map[string]bool, err error) {
+	was, now, err := changedFiles(run, trusted, head)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var out []privguard.Finding
-	for _, path := range paths {
-		body, err := run("cat-file", "blob", head+":"+path)
-		if err != nil {
-			return nil, err
-		}
-		for i, text := range strings.Split(body, "\n") {
-			if !hasMark(text) {
-				continue
-			}
-			for _, f := range strict.ScanText(filepath.ToSlash(path), text) {
-				f.File, f.Line = path+"@"+head[:8], i+1
-				if severalLines(f.Kind) && !trustedMark(ctx, dir, trusted, f) {
-					out = append(out, f)
-				}
-			}
-		}
+	old = map[string]bool{}
+	marked := map[string]bool{} // first lines of the old keys with a mark
+	err = eachKey(run, trusted, was, func(_ string, _ int, first, key string) {
+		old[key] = true
+		marked[first] = marked[first] || hasMark(key)
+	})
+	if err != nil {
+		return nil, nil, err
 	}
-	return out, nil
+	err = eachKey(run, head, now, func(path string, line int, first, key string) {
+		if old[key] || !hasMark(first) && !marked[first] {
+			return
+		}
+		for _, f := range strict.ScanText(filepath.ToSlash(path), first) {
+			if f.File, f.Line = path+"@"+head[:8], line; f.Kind == privateKey {
+				out = append(out, f)
+			}
+		}
+	})
+	return out, old, err
 }
 
-// trustedMark reports whether the default branch's file, at rev, has the content
-// of a marked finding as it stands: that mark keeps working (D-709).
-func trustedMark(ctx context.Context, dir, rev string, f privguard.Finding) bool {
-	c, ok := Line(ctx, dir, f)
-	if !ok {
+// eachKey calls f with every private key in files, as rev has them.
+func eachKey(run func(...string) (string, error), rev string, files map[string]string, f func(path string, line int, first, key string)) error {
+	files, err := holding(run, rev, files, begin)
+	if err != nil {
+		return err
+	}
+	for _, path := range slices.Sorted(maps.Keys(files)) {
+		body, err := run("cat-file", "blob", files[path])
+		if err != nil {
+			return err
+		}
+		keys := keyBlocks(body)
+		for _, line := range slices.Sorted(maps.Keys(keys)) {
+			key := keys[line]
+			first, _, _ := strings.Cut(key, "\n")
+			f(path, line, first, key)
+		}
+	}
+	return nil
+}
+
+// trustedMark reports whether the default branch has the content of a marked
+// finding as it stands: that mark keeps working (D-709). A private key is one
+// of oldKeys, anything else is in the same file at rev.
+func trustedMark(run func(...string) (string, error), rev string, f privguard.Finding, oldKeys map[string]bool) bool {
+	i := strings.LastIndex(f.File, "@")
+	if i < 0 || strings.HasPrefix(f.File, message) {
 		return false
 	}
-	before, err := gitBytes(ctx, dir, nil, "cat-file", "blob", rev+":"+c.Path)
-	if err != nil || !c.Spans {
-		return err == nil && holds(string(before), c.Text)
+	path, commit := f.File[:i], f.File[i+1:]
+	now, err := run("cat-file", "blob", commit+":"+path)
+	if err != nil {
+		return false
 	}
-	now, err := gitBytes(ctx, dir, nil, "cat-file", "blob", f.File[len(c.Path)+1:]+":"+c.Path)
-	return err == nil && sameBlock(f.Kind, string(now), string(before), f.Line, c.Last)
+	if f.Kind == privateKey {
+		return oldKeys[keyBlocks(now)[f.Line]]
+	}
+	before, err := run("cat-file", "blob", rev+":"+path)
+	return err == nil && holds(before, block(now, f.Line, f.Line))
 }
 
 func hasMark(line string) bool {

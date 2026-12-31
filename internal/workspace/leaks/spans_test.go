@@ -2,8 +2,12 @@ package leaks
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -86,33 +90,117 @@ func TestLeaksMultiLineKindsAreNeverApproved(t *testing.T) {
 	}
 }
 
+// fakeValue is a value with the look of a credential.
+func fakeValue(seed string) string {
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(seed)))[:40]
+}
+
+// secretYaml and curlLines are marked blocks of two values, which only gitleaks
+// finds, and by their first value alone.
+func secretYaml(mark, second string) string {
+	return "kind: Secret" + mark + "\ndata:\n  first: " + fakeValue("a") + "\n  second: " + fakeValue(second) + "\n"
+}
+
+func curlLines(mark, second string) string {
+	return "a=(curl \\\n -H \"Authorization: Bearer " + fakeValue("b") + "\" #" + mark + "\n -H \"Authorization: Bearer " + fakeValue(second) + "\")\n"
+}
+
+// endMarked is fakeKey with the mark on the END line.
+func endMarked(seed, mark string) string {
+	return strings.TrimSuffix(fakeKey(seed, ""), "\n") + mark + "\n"
+}
+
 // test:leaks-old-multi-line-mark-needs-its-whole-block (D-721): a mark of the
 // default branch keeps working for the block it is on while that is unchanged
-// at the head, which is also read where a commit only deletes lines.
+// at the head, wherever it is then; a changed block is refused, whichever
+// scanner finds it and whether or not the mark stays.
 func TestLeaksOldMultiLineMarkNeedsItsWholeBlock(t *testing.T) {
 	t.Parallel()
 	const code = "one line of code\n\nanother paragraph\n"
 	key, body := fakeKey("one", inlineMark), strings.SplitAfter(fakeKey("two", ""), "\n")[1]
 	end := key[strings.Index(key, "-----END"):]
-	r, base := newRepo(t, map[string]string{"k.txt": key + code, "call.sh": "true\n" + curlCall("harmless")})
+	atEnd := endMarked("one", inlineMark)
+	r, base := newRepo(t, map[string]string{"k.txt": key + code, "e.txt": code + atEnd + code, "call.sh": "true\n" + curlCall("harmless"),
+		"c.sh": curlLines(inlineMark, "old"), "s.yaml": secretYaml(inlineMark, "old")})
 	store := &MarkStore{DB: openMeta(t)}
-	r.commit(map[string]string{"k.txt": "above\n" + key + "changed\n" + code, "call.sh": "false\n" + curlCall("harmless")})
-	if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); err != nil {
-		t.Errorf("an edit beside the old contents: %v", err)
-	}
-	clean := r.git("rev-parse", "HEAD")
-	for name, steps := range map[string][]map[string]string{
-		"END deleted":                     {{"k.txt": strings.Replace(key, end, "", 1) + code}},
-		"a line moved in":                 {{"k.txt": strings.Replace(key, end, "note\n"+end, 1) + code}},
-		"a body added, then END deleted":  {{"k.txt": key + body + code}, {"k.txt": strings.Replace(key, end, "", 1) + body + code}},
-		"another header of the same curl": {{"call.sh": curlCall("other")}},
+	for name, files := range map[string]map[string]string{
+		"edits beside": {"k.txt": "above\n" + key + "changed\n" + code, "e.txt": atEnd + code, "call.sh": "false\n" + curlCall("harmless"),
+			"c.sh": "true\n" + curlLines(inlineMark, "old"), "s.yaml": "# note\n" + secretYaml(inlineMark, "old")},
+		"renamed, with other line ends": {"k.txt": "", "moved/k.txt": strings.ReplaceAll(key+code, "\n", "\r\n"),
+			"c.sh": "", "d.sh": curlLines(inlineMark, "old"), "s.yaml": "", "t.yaml": strings.ReplaceAll(secretYaml(inlineMark, "old"), "\n", "\r\n")},
 	} {
-		r.git("reset", "-q", "--hard", clean)
-		for _, files := range steps {
+		r.git("reset", "-q", "--hard", base)
+		r.commit(files)
+		if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	const all = "curl-auth-header kubernetes-secret-yaml private-key"
+	for name, c := range map[string]struct {
+		kinds string
+		steps []map[string]string
+	}{
+		"END deleted":                   {"private-key", []map[string]string{{"k.txt": strings.Replace(key, end, "", 1) + code}}},
+		"a line moved in":               {"private-key", []map[string]string{{"k.txt": strings.Replace(key, end, "note\n"+end, 1) + code}}},
+		"a body added, then no END":     {"private-key", []map[string]string{{"k.txt": key + body + code}, {"k.txt": strings.Replace(key, end, "", 1) + body + code}}},
+		"the same with the mark at END": {"private-key", []map[string]string{{"e.txt": atEnd + body}, {"e.txt": strings.Split(atEnd, "-----END")[0] + body}}},
+		"another header":                {"curl-auth-header", []map[string]string{{"call.sh": "true\n" + curlCall("other")}}},
+		"a value added below":           {"kubernetes-secret-yaml", []map[string]string{{"s.yaml": secretYaml(inlineMark, "old") + "  third: " + fakeValue("new") + "\n"}}},
+		"swapped":                       {all, []map[string]string{{"e.txt": code + endMarked("two", inlineMark) + code, "c.sh": curlLines(inlineMark, "new"), "s.yaml": secretYaml(inlineMark, "new")}}},
+		"swapped, mark deleted":         {all, []map[string]string{{"e.txt": code + endMarked("two", "") + code, "c.sh": curlLines("", "new"), "s.yaml": secretYaml("", "new")}}},
+		"swapped and renamed":           {all, []map[string]string{{"f.txt": code + endMarked("two", inlineMark) + code, "d.sh": curlLines(inlineMark, "new"), "t.yaml": secretYaml(inlineMark, "new")}}},
+	} {
+		r.git("reset", "-q", "--hard", base)
+		for _, files := range c.steps {
 			r.commit(files)
 		}
-		if m := refusedMarks(t, r, store, base); len(m.Marks) == 0 || !strings.Contains("private-key curl-auth-header", m.Marks[0].Kind) {
-			t.Errorf("%s: %+v", name, m.Marks)
+		var refused *privguard.Refusal
+		if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); !errors.As(err, &refused) {
+			t.Errorf("%s: %v", name, err)
+			continue
 		}
+		var kinds []string
+		for _, f := range refused.Findings {
+			kinds = append(kinds, f.Kind)
+		}
+		slices.Sort(kinds)
+		if got := strings.Join(slices.Compact(kinds), " "); got != c.kinds {
+			t.Errorf("%s: refused for %q, want %q", name, got, c.kinds)
+		}
+	}
+}
+
+// test:leaks-changed-files-are-read-whole (D-721): the changed files that could
+// hold a block of several lines are given to gitleaks whole, as they are at the
+// head and at the default branch, and no other file is.
+func TestLeaksChangedFilesAreReadWhole(t *testing.T) {
+	t.Parallel()
+	bin, err := Binary(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := filepath.Join(t.TempDir(), "seen")
+	const record = `for a; do [ "$p" = --log-opts ] && o=$a; p=$a; done
+git -C "$p" log -p --format= $o | grep "^+[^+]" >>"$0"; exec "$BIN" "$@"`
+	scan := func(r repo, base string) string {
+		_ = os.Remove(seen)
+		if _, err := (Scanner{Argv: []string{"env", "BIN=" + bin, "sh", "-c", record, seen}}).Scan(t.Context(), r.dir, base, "HEAD", "main"); err != nil {
+			t.Fatal(err)
+		}
+		out, err := os.ReadFile(seen)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	r, base := newRepo(t, map[string]string{"dir a/s.yaml": secretYaml(inlineMark, "old"), "same.yaml": secretYaml(inlineMark, "same"), "a.txt": "a\nplain\n"})
+	r.commit(map[string]string{"a.txt": "b\nplain\n"})
+	if got := scan(r, base); strings.Contains(got, "+plain") {
+		t.Errorf("read whole for nothing:\n%s", got)
+	}
+	r.commit(map[string]string{"dir a/s.yaml": "# note\n" + secretYaml(inlineMark, "old")})
+	got := scan(r, base)
+	if n := strings.Count(got, fakeValue("old")); n != 2 || strings.Contains(got, fakeValue("same")) {
+		t.Errorf("the changed file was read %d times, want at the head and the default branch:\n%s", n, got)
 	}
 }

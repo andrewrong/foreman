@@ -14,7 +14,7 @@ import (
 // A match that can go on over several lines need not hold all of the content:
 // where a key, a command or a document ends cannot be told for certain. No new
 // mark on such a finding is ever approved, and an old one holds only for the
-// block as the default branch has it (D-721).
+// block as the default branch has it, in whichever file (D-721).
 
 // privateKey is the kind of a private key in both scanners.
 const privateKey = "private-key"
@@ -68,86 +68,138 @@ func takesLineBreak(re *syntax.Regexp) bool {
 	return slices.ContainsFunc(re.Sub, takesLineBreak)
 }
 
-// sameBlock reports whether old has the block that a finding of kind at
-// start..end of now is on, as it stands: a private key to its first END line,
-// anything else, and a key without one, to the end of the file.
-func sameBlock(kind, now, old string, start, end int) bool {
-	lines := strings.Split(now, "\n")
-	if start < 1 || max(start, end) > len(lines) {
-		return false
-	}
-	if kind == privateKey {
-		if n := slices.IndexFunc(lines[start-1:], func(l string) bool { return strings.Contains(l, "-----END") }); n >= 0 {
-			return holds(old, block(now, start, max(start+n, end)))
-		}
-	}
-	return strings.HasSuffix("\n"+old, "\n"+block(now, start, len(lines)))
-}
-
 // holds reports whether body has all of lines, together and in that order.
 func holds(body, lines string) bool {
 	return lines != "" && strings.Contains("\n"+body+"\n", "\n"+lines+"\n")
 }
 
-// changedWithMark are the files that differ between trusted and head and hold
-// one of marks at head; a new file is all added lines, which are read anyway. What a commit deletes or moves into an old block is on
-// no added line, so these are read whole.
-func changedWithMark(git func(args ...string) (string, error), trusted, head string, marks ...string) ([]string, error) {
-	args := []string{"grep", "-lzaF"}
-	for _, m := range marks {
-		args = append(args, "-e", m)
+// unixLines is body with LF line ends: other line ends are no other content.
+func unixLines(body string) string { return strings.ReplaceAll(body, "\r\n", "\n") }
+
+// changedFiles are the files that differ between trusted and head, as each of
+// the two has them: path to blob.
+func changedFiles(git func(args ...string) (string, error), trusted, head string) (old, now map[string]string, err error) {
+	raw, err := git("diff-tree", "-r", "-z", "--no-renames", trusted, head, "--")
+	if err != nil {
+		return nil, nil, err
 	}
-	have, err := git(append(args, head)...)
+	old, now = map[string]string{}, map[string]string{}
+	fields := strings.Split(raw, "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		f := strings.Fields(strings.TrimPrefix(fields[i], ":")) // oldmode newmode oldid newid status
+		for side, files := range []map[string]string{old, now} {
+			if mode := f[side]; mode != "000000" && mode != "160000" { // a submodule's id is no blob
+				files[fields[i+1]] = f[2+side]
+			}
+		}
+	}
+	return old, now, nil
+}
+
+// holding keeps those of files, as rev has them, that match pattern.
+func holding(git func(args ...string) (string, error), rev string, files map[string]string, pattern string) (map[string]string, error) {
+	if len(files) == 0 {
+		return nil, nil
+	}
+	have, err := git("grep", "-lzaiE", "-e", pattern, rev)
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 { // no file has one
 		return nil, nil
 	}
-	if err != nil {
-		return nil, err
-	}
-	changed, err := git("diff", "--name-only", "-z", "--no-renames", "--diff-filter=a", "--ignore-submodules=none", trusted, head)
-	if err != nil {
-		return nil, err
-	}
-	names := strings.Split(changed, "\x00")
-	var out []string
+	out := map[string]string{}
 	for _, f := range strings.Split(have, "\x00") {
-		if name := strings.TrimPrefix(f, head+":"); name != "" && slices.Contains(names, name) {
-			out = append(out, name)
+		if name := strings.TrimPrefix(f, rev+":"); files[name] != "" {
+			out[name] = files[name]
 		}
 	}
-	return out, nil
+	return out, err
 }
 
-// atHead scans the files of changedWithMark whole: they are all that the last of
-// two commits made for it adds, so that the config's paths apply.
-func (s leakScan) atHead(trusted, head string) ([]leak, error) {
-	paths, err := changedWithMark(func(args ...string) (string, error) { return s.output(s.gitDir, args...) }, trusted, head, gitleaksMark)
-	if err != nil || len(paths) == 0 {
+// canSpan is in every file in which a rule of severalLines finds something.
+const canSpan = `-----BEGIN|curl|kind:[[:blank:]]*["']?secret|ZXlK|<add key=|secret_key`
+
+// wholeFiles returns what the rules that can go on over several lines find in
+// files, read whole as rev has them: a commit that adds them and nothing else
+// is made for it, so that the config's paths apply.
+func (s leakScan) wholeFiles(rev string, files map[string]string) ([]leak, error) {
+	var err error
+	if len(s.project) == 0 {
+		files, err = holding(func(args ...string) (string, error) { return s.output(s.gitDir, args...) }, rev, files, canSpan)
+	}
+	if err != nil || len(files) == 0 {
 		return nil, err
 	}
-	s.env = append(slices.Clip(s.env), "GIT_INDEX_FILE="+s.scratch+"/index", "GIT_DIR="+s.gitDir, "GIT_WORK_TREE="+s.scratch) // update-index asks for one
-	if _, err := s.git(s.gitDir, "read-tree", head); err != nil {
+	var index strings.Builder
+	for path, blob := range files {
+		fmt.Fprintf(&index, "100644 %s\t%s\x00", blob, path)
+	}
+	in := s
+	in.env, in.stdin = append(slices.Clip(s.env), "GIT_INDEX_FILE="+s.scratch+"/index-"+rev), index.String()
+	if _, err := in.git(s.gitDir, "update-index", "-z", "--index-info"); err != nil {
 		return nil, err
 	}
-	if _, err := s.git(s.gitDir, append([]string{"update-index", "--force-remove", "--"}, paths...)...); err != nil {
-		return nil, err
-	}
-	rest, err := s.git(s.gitDir, "write-tree")
+	tree, err := in.git(s.gitDir, "write-tree")
 	if err != nil {
 		return nil, err
 	}
-	if rest, err = s.git(s.gitDir, "commit-tree", rest, "-m", "gate"); err != nil {
-		return nil, err
-	}
-	all, err := s.git(s.gitDir, "commit-tree", head+"^{tree}", "-p", rest, "-m", "gate")
+	all, err := s.git(s.gitDir, "commit-tree", tree, "-m", "gate")
 	if err != nil {
 		return nil, err
 	}
-	found, err := s.log(fmt.Sprintf("-1 %s", all))
-	return slices.DeleteFunc(found, func(f leak) bool {
-		return !s.spans(f) || !strings.Contains(s.blockAt(head, f), gitleaksMark)
-	}), err
+	found, err := s.log("-1 " + all)
+	return slices.DeleteFunc(found, func(f leak) bool { return !s.spans(f) }), err
+}
+
+// oldAndNew returns the blocks the default branch has in the files changed
+// since, and the finds in those files at head that are none of them. more says
+// that the scans of the commits have such a find already.
+func (s leakScan) oldAndNew(trusted, head string, more bool) (old map[string]bool, fresh []leak, err error) {
+	was, now, err := changedFiles(func(args ...string) (string, error) { return s.output(s.gitDir, args...) }, trusted, head)
+	if err != nil {
+		return nil, nil, err
+	}
+	fresh, err = s.wholeFiles(head, now)
+	if err != nil || len(fresh) == 0 && !more {
+		return nil, nil, err
+	}
+	have, err := s.wholeFiles(trusted, was)
+	old = map[string]bool{}
+	for _, f := range have {
+		old[s.whole(trusted, f)] = true
+	}
+	return old, slices.DeleteFunc(fresh, func(f leak) bool { return old[s.whole(head, f)] }), err
+}
+
+// whole is the block of f, a find of a rule of s.spans, whatever its file. A
+// private key is found with its END line. Anything else is found by its first
+// value only, so that a marked one is all lines to the end of the file: the
+// mark is for values the scanner does not show.
+func (s leakScan) whole(rev string, f leak) string {
+	body := unixLines(s.fileAt(rev, f.File))
+	text := block(body, f.StartLine, f.EndLine)
+	if f.RuleID != privateKey && strings.Contains(text, gitleaksMark) {
+		text = block(body, f.StartLine, strings.Count(body, "\n")+1)
+	}
+	return f.RuleID + "\n" + text
 }
 
 func (s leakScan) spans(f leak) bool { return severalLines(f.RuleID) || s.project[f.RuleID] }
+
+// begin is in the first line of every private key.
+const begin = "-----BEGIN"
+
+// keyBlocks are the private keys of body by the number of their first line,
+// each to its first END line or, without one, to the end of the file.
+func keyBlocks(body string) map[int]string {
+	lines, out := strings.Split(unixLines(body), "\n"), map[int]string{}
+	for i, l := range lines {
+		if strings.Contains(l, begin) {
+			n := slices.IndexFunc(lines[i:], func(l string) bool { return strings.Contains(l, "-----END") })
+			if n < 0 {
+				n = len(lines) - i - 1
+			}
+			out[i+1] = strings.Join(lines[i:i+n+1], "\n")
+		}
+	}
+	return out
+}
