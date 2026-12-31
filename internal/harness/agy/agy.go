@@ -41,8 +41,9 @@ type Spec struct {
 }
 
 // Consult runs one-shot consults. Command overrides the CLI path (foremand has
-// no mise-activated PATH); Home is the HOME of the CLI, where the owner's
-// dedicated agy login lives; Box runs it. Without a Home or a Box nothing runs.
+// no mise-activated PATH); Home is the HOME of a consult, where the owner's
+// dedicated agy login lives, and Box runs it: without either no consult runs.
+// Usage keeps foremand's own HOME.
 type Consult struct {
 	Command, Home string
 	Box           Box

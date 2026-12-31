@@ -62,6 +62,7 @@ tests:
 - {"name":"test:agy-oneshot-failure-is-error","covers":["D-426"]}
 - {"name":"test:agy-oneshot-prompt-goes-on-stdin-not-argv","covers":["D-711"]}
 - {"name":"test:agy-oneshot-refuses-without-box-or-home","covers":["D-711"]}
+- {"name":"test:agy-usage-keeps-own-home","covers":["D-711"]}
 - {"name":"test:agy-usage-parse","covers":["D-521"]}
 - {"name":"test:agy-usage-run","covers":["D-521"]}
 - {"name":"test:all-projects-wire-failure-stops-daemon","covers":["D-306"]}

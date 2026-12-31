@@ -77,9 +77,8 @@ func (c Consult) run(ctx context.Context, bin string, args []string) ([]byte, er
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Dir = dir
 	cmd.WaitDelay = 2 * time.Second
-	if c.Home != "" {
-		cmd.Env = append(os.Environ(), "HOME="+c.Home)
-	}
+	// Never c.Home: that is the sandboxed consult's, and outside the sandbox a
+	// CLI started there asks for a keychain it does not have (D-711).
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
