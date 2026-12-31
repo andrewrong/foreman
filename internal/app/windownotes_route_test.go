@@ -18,6 +18,7 @@ import (
 // project, signed by the sender, and nowhere else.
 // test:window-note-route-writes-mailboxes (D-421)
 func TestWindowNoteRouteWritesMailboxes(t *testing.T) {
+	t.Parallel()
 	home := shortDir(t)
 	for id, project := range map[string]string{"pair-req": "pairfob", "pair-req2": "pairfob", "other-req": "other"} {
 		dir := filepath.Join(home, "windows", id)

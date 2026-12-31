@@ -7,16 +7,16 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/note"
-	"github.com/andrewrong/privguard"
 )
 
 // NoteHooks is what windows use to leave notes for the main window while it is
 // closed (D-378). n is nil when notify is off: the note is saved all the same,
 // and the answer says the owner was not told.
-func (a *App) NoteHooks(n *notifyRun, clk clock.Clock) *server.NoteHooks {
+func (a *App) NoteHooks(n *notifywire.Channel, clk clock.Clock) *server.NoteHooks {
 	store := func() note.Store { return note.Store{DB: a.Stores.Work, Clock: clk} }
 	return &server.NoteHooks{
 		Add: func(ctx context.Context, from, text, askID string) (string, error) {
@@ -41,7 +41,7 @@ func (a *App) NoteHooks(n *notifyRun, clk clock.Clock) *server.NoteHooks {
 			if closed {
 				row = ask.Row{}
 			}
-			if err := n.sendNote(ctx, notice, row.Ask); err != nil {
+			if err := n.SendNote(ctx, notice, row.Ask); err != nil {
 				return fmt.Sprintf("已留言 #%d（通知 owner 失败，未通知：%v）", id, err), nil
 			}
 			if closed {
@@ -74,25 +74,4 @@ func (a *App) NoteHooks(n *notifyRun, clk clock.Clock) *server.NoteHooks {
 			return fmt.Sprintf("留言 #%d 已标记为处理完成", id), nil
 		},
 	}
-}
-
-// sendNote sends a note's notice. With an open ask (a.ID set) the message
-// carries that ask's buttons; without one it is plain text (D-516).
-func (n *notifyRun) sendNote(ctx context.Context, notice string, a ask.Ask) error {
-	if a.ID == "" {
-		return n.sendText(ctx, notice)
-	}
-	text, _, err := privguard.CheckText(n.check, notice)
-	if err != nil {
-		return err
-	}
-	labels := make([]privguard.Checked, 0, len(a.Options))
-	for _, o := range a.Options {
-		l, _, err := privguard.CheckText(n.check, a.ButtonLabel(o))
-		if err != nil {
-			return err
-		}
-		labels = append(labels, l)
-	}
-	return delivered(n.tg.SendNote(ctx, a, text, labels))
 }

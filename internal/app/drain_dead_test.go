@@ -66,6 +66,7 @@ func liveSession(t *testing.T, dir string) (pid int, start string, gone <-chan s
 // but whose process is gone does not hold the drain: the daemon is ready at
 // once. Its row is left for the crash path of the session driver.
 func TestDrainIgnoresRunWithoutProcess(t *testing.T) {
+	t.Parallel()
 	r, hooks := drainedRig(t)
 	r.putRun("r9", "coder", "running", t.TempDir(), 4242, "never-started")
 	st := hooks.State()
@@ -79,6 +80,7 @@ func TestDrainIgnoresRunWithoutProcess(t *testing.T) {
 // finishing); once the grace has passed the drain stops waiting and the row
 // goes back to pending, so the blueprint executor starts it afresh after resume.
 func TestDrainRevertsStuckInprocessRun(t *testing.T) {
+	t.Parallel()
 	r, hooks := drainedRig(t)
 	r.putRun("c1", "check", "running", t.TempDir(), 0, "")
 	if st := hooks.State(); st.Ready || len(st.WaitingOn) != 1 {
@@ -123,6 +125,7 @@ func TestDrainLeavesLiveSession(t *testing.T) {
 // start of the drain in force; a repeated drain request does not extend it,
 // a resumed and re-drained daemon gets a fresh one.
 func TestDrainGraceRestartsWithDrain(t *testing.T) {
+	t.Parallel()
 	r, hooks := drainedRig(t)
 	r.putRun("c1", "check", "running", t.TempDir(), 0, "")
 	r.clk.Advance(DrainGrace - 1)

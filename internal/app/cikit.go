@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/pipeline/cikit"
 	"github.com/andrewrong/foreman/internal/resource/gate"
@@ -26,11 +27,11 @@ func (a *App) buildCIKit(cfg Config) {
 }
 
 // AttachCIKit connects the kit to the owner's chat (nil n: notification off).
-func (a *App) AttachCIKit(n *notifyRun) {
+func (a *App) AttachCIKit(n *notifywire.Channel) {
 	if n == nil {
 		return
 	}
-	a.SetCIKitNotify(n.sendText, func() bool { return n.pump.Quiet.Active(a.CIKit.Clock.Now()) })
+	a.SetCIKitNotify(n.SendText, func() bool { return n.Quiet(a.CIKit.Clock.Now()) })
 }
 
 // SetCIKitNotify sets where the kit's messages go and when it must stay quiet

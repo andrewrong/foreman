@@ -13,6 +13,7 @@ import (
 // the reviews into work step, integrate and fix step reviews, each with its
 // count and mean cache-write tokens.
 func TestDigestReviewCountsByType(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	yesterday := r.clk.Now().AddDate(0, 0, -1)
 	r.req("R-demo-1")

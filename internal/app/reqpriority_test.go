@@ -17,6 +17,7 @@ import (
 // reaches the state engine through the socket; bad values, finished and unknown
 // requirements are refused and change nothing.
 func TestReqPriorityCommandChangesStoredPriority(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a, _ := notifyApp(t, time.Unix(1_800_000_000, 0))
 	for _, id := range []string{"R-a-1", "R-a-2"} {

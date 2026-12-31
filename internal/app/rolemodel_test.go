@@ -33,6 +33,7 @@ func modelTestEffective(t *testing.T) (string, *schema.Effective) {
 // mention it; a missing model failed at dispatch with
 // "claude: model required".
 func TestFlowRolesHaveModels(t *testing.T) {
+	t.Parallel()
 	home, eff := modelTestEffective(t)
 	cfg, err := configFromFiles(home, "/srv/home", eff)
 	if err != nil {
@@ -48,6 +49,7 @@ func TestFlowRolesHaveModels(t *testing.T) {
 // test:config-rejects-dispatchable-role-without-model (D-259): a flow role that
 // resolves to an empty model refuses the start instead of failing at dispatch.
 func TestConfigRejectsDispatchableRoleWithoutModel(t *testing.T) {
+	t.Parallel()
 	home, eff := modelTestEffective(t)
 	delete(eff.Roles, "coder")
 	_, err := configFromFiles(home, "/srv/home", eff)

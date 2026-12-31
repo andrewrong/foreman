@@ -45,6 +45,7 @@ func (r *healthRig) pauseA(h1, h2 string) {
 // D-552: a paused project's recheck must not wait for other projects' runs,
 // or a busy neighbour keeps it paused for ever.
 func TestHealthTickRechecksPausedProjectWhileOthersBusy(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	r.pauseA("a1a1a1a1a1a1a1a1", "a2a2a2a2a2a2a2a2")
 	r.busyRun("R-b-1", "coder", "running")
@@ -60,6 +61,7 @@ func TestHealthTickRechecksPausedProjectWhileOthersBusy(t *testing.T) {
 }
 
 func TestHealthTickPausedProjectWaitsForOwnRuns(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	r.pauseA("a1a1a1a1a1a1a1a1", "a2a2a2a2a2a2a2a2")
 	r.busyRun("R-a-1", "ci_watch", "running")
@@ -69,6 +71,7 @@ func TestHealthTickPausedProjectWaitsForOwnRuns(t *testing.T) {
 }
 
 func TestHealthTickRoutineCheckStillWaitsForGlobalIdle(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	ctx := context.Background()
 	if !r.app.HealthTick(ctx, &bytes.Buffer{}) { // first check passes
@@ -92,6 +95,7 @@ func TestHealthTickRoutineCheckStillWaitsForGlobalIdle(t *testing.T) {
 // A routine check blocked by the global idle gate must not hide a paused
 // project after it in the list.
 func TestHealthTickBlockedRoutineDoesNotSkipPausedProject(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	ctx := context.Background()
 	var bRuns []string
@@ -124,6 +128,7 @@ func TestHealthTickBlockedRoutineDoesNotSkipPausedProject(t *testing.T) {
 }
 
 func TestStartHealthDoesNotStartSecondCheck(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	r.app.healthBusy.Store(true)
 	r.app.startHealth(context.Background(), &bytes.Buffer{})

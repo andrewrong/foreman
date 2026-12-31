@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/andrewrong/foreman/internal/api/server"
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/notify/ask"
 	"github.com/andrewrong/foreman/internal/notify/note"
@@ -38,7 +39,7 @@ func (cfg Config) mainWindow() *MainWindow {
 // decisionNote files a decision note and sends it to the owner with one tap
 // button per option (D-528). With notify off nothing is saved: there is nobody
 // to answer, so the main window must ask another way.
-func (a *App) decisionNote(ctx context.Context, n *notifyRun, clk clock.Clock, from, question string, in []server.NoteOption) (string, error) {
+func (a *App) decisionNote(ctx context.Context, n *notifywire.Channel, clk clock.Clock, from, question string, in []server.NoteOption) (string, error) {
 	if n == nil {
 		return "", fmt.Errorf("owner 通知未开启，无法发出决策请求，未保存")
 	}
@@ -53,7 +54,7 @@ func (a *App) decisionNote(ctx context.Context, n *notifyRun, clk clock.Clock, f
 	}
 	nt := note.Note{ID: id, Text: strings.TrimSpace(question), Options: opts}
 	notice := fmt.Sprintf("主窗口决策请求 #%d（来自 %s）：%s\n\n%s点下面的一个按钮回答；答案会直接回到主窗口", id, from, nt.Text, ask.ActionPrefix)
-	if err := n.sendNote(ctx, notice, nt.Ask()); err != nil {
+	if err := n.SendNote(ctx, notice, nt.Ask()); err != nil {
 		return fmt.Sprintf("已留言 #%d，但发给 owner 失败，按钮未送出：%v", id, err), nil
 	}
 	return fmt.Sprintf("已发给 owner #%d，等待点按钮；答案会推给运行中的主窗口，也会出现在 foreman note list", id), nil

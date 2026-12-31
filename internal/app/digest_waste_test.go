@@ -24,6 +24,7 @@ const wasteStream = `{"type":"assistant","message":{"id":"m1","usage":{"cache_cr
 // turns and the per-class totals, read from runs-ok/; a Run from another day
 // or without a kept stream is not counted.
 func TestDigestWasteLine(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	yesterday := r.clk.Now().AddDate(0, 0, -1)
 	streams := filepath.Join(r.home, "runs-ok")

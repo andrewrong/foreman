@@ -56,6 +56,7 @@ func (r *healthRig) issueClasses(class string) (n int) {
 // projects within 30 minutes, and stops dispatch for every project; a restart
 // under another version clears it.
 func TestFailureFallbackMultiProject(t *testing.T) {
+	t.Parallel()
 	t.Run("auth failure trips at once and blocks both projects", ffAuthTrips)
 	t.Run("env failures of two projects within 30 minutes trip it", ffEnvTrips)
 }

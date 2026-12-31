@@ -16,6 +16,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
+	"github.com/andrewrong/foreman/internal/app/notifywire/chattest"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -31,47 +33,9 @@ import (
 // fake Telegram server (the library's server URL points at it), the real
 // scheduler, state machine and database, and the scripted model standing in
 // for claude. Nothing sleeps: the daemon is stepped by Tick on a fake clock and
-// every wait on the fake server is bounded by testWait.
+// every wait on the fake server is bounded by chattest.Wait.
 
 const owner = "R-p-1" // the id the first /new of a fresh daemon gets
-
-// say queues a text message update from chat.
-func (f *fakeAPI) say(updateID, chat int64, text string) {
-	u, _ := json.Marshal(map[string]any{"update_id": updateID, "message": map[string]any{
-		"message_id": updateID, "date": 1, "from": map[string]any{"id": chat, "is_bot": false, "first_name": "o"},
-		"chat": map[string]any{"id": chat, "type": "private"}, "text": text}})
-	f.mu.Lock()
-	f.updates, f.ids = append(f.updates, u), append(f.ids, updateID)
-	f.mu.Unlock()
-	f.wake <- struct{}{}
-}
-
-// texts are the messages the daemon sent to the owner, in order.
-func (f *fakeAPI) texts() []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	var out []string
-	for _, m := range f.sent {
-		s, _ := m["text"].(string)
-		out = append(out, s)
-	}
-	return out
-}
-
-// buttons are the callback data of the keyboard of sent message i.
-func (f *fakeAPI) buttons(i int) []string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	mk, _ := f.sent[i]["reply_markup"].(map[string]any)
-	var out []string
-	rows, _ := mk["inline_keyboard"].([]any)
-	for _, row := range rows {
-		for _, b := range row.([]any) {
-			out = append(out, fmt.Sprintf("%s=%s", b.(map[string]any)["text"], b.(map[string]any)["callback_data"]))
-		}
-	}
-	return out
-}
 
 // scriptQueue hands the n-th intake Run the n-th pushed script (the last one repeats).
 type scriptQueue struct {
@@ -126,7 +90,7 @@ func (l *logBuf) String() string {
 
 type intakeRig struct {
 	t    *testing.T
-	api  *fakeAPI
+	api  *chattest.Bot
 	app  *App
 	clk  *clock.Fake
 	q    *scriptQueue
@@ -151,14 +115,6 @@ func githubStub(t *testing.T) string {
 	}))
 	t.Cleanup(srv.Close)
 	return srv.URL
-}
-
-// editText is the text of edit i of the fake server.
-func (f *fakeAPI) editText(i int) string {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	s, _ := f.edits[i]["text"].(string)
-	return s
 }
 
 // seedRemoteFiles makes a bare repository with one commit on main holding files.
@@ -195,14 +151,14 @@ func newIntakeRig(t *testing.T) *intakeRig {
 	t.Helper()
 	home := shortHome(t)
 	secrets := filepath.Join(home, "secrets")
-	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+telegramTokenName), testToken)
-	r := &intakeRig{t: t, api: newFakeAPI(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0)), logs: &logBuf{}, home: home, next: 1,
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+notifywire.TokenName), chattest.Token)
+	r := &intakeRig{t: t, api: chattest.NewBot(t), clk: clock.NewFake(time.Unix(1_800_000_000, 0)), logs: &logBuf{}, home: home, next: 1,
 		q: &scriptQueue{t: t, dir: t.TempDir()}}
 	cfg := Config{Home: home, Project: "p", Remote: seedRemote(t, shortHome(t)), Repo: ops.Repo{Owner: "acme", Name: "widgets"},
 		GitHubBase: githubStub(t), GitHubToken: "test-token", Clock: r.clk, Harness: "scripted", Models: map[string]string{"intake": "sonnet"},
 		SessionGit: wsgit.Identity{Name: "foreman-session", Email: "foreman-session@users.noreply.example"},
 		ScriptFor:  r.q.pick, Path: wsgit.SystemPath(), Ledger: ledger.New(), SecretsDir: secrets, Logf: r.logs.logf,
-		Notify: schema.Notify{ChatID: ownerChat}, TelegramURL: r.api.srv.URL, TelegramMinInterval: -1}
+		Notify: schema.Notify{ChatID: chattest.Chat}, TelegramURL: r.api.URL(), TelegramMinInterval: -1}
 	app, err := Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -224,7 +180,7 @@ func newIntakeRig(t *testing.T) *intakeRig {
 }
 
 func (r *intakeRig) write(text string) {
-	r.api.say(r.next, ownerChat, text)
+	r.api.Say(r.next, chattest.Chat, text)
 	r.next++
 }
 
@@ -234,10 +190,10 @@ func (r *intakeRig) count(query string, args ...any) (n int) {
 	return n
 }
 
-// waitDB spins (no sleeping) until query counts want rows, within testWait.
+// waitDB spins (no sleeping) until query counts want rows, within chattest.Wait.
 func (r *intakeRig) waitDB(what, query string, want int) {
 	r.t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), testWait) // hang-guard
+	ctx, cancel := context.WithTimeout(context.Background(), chattest.Wait) // hang-guard
 	defer cancel()
 	for r.count(query) != want {
 		select {
@@ -272,13 +228,13 @@ func (r *intakeRig) until(what string, cond func() bool) {
 		}
 		r.tick()
 	}
-	r.t.Fatalf("%s: not reached after 30 ticks; sent %q", what, r.api.texts())
+	r.t.Fatalf("%s: not reached after 30 ticks; sent %q", what, r.api.Texts())
 }
 
 // replied ticks until the daemon has sent n messages in all.
 func (r *intakeRig) replied(n int) {
 	r.t.Helper()
-	r.until(fmt.Sprintf("message %d", n), func() bool { return r.api.count(func(f *fakeAPI) int { return len(f.sent) }) >= n })
+	r.until(fmt.Sprintf("message %d", n), func() bool { return len(r.api.Sent()) >= n })
 }
 
 // contextOf is the context.md of the intake Run in flight (read before the
@@ -332,17 +288,17 @@ func (r *intakeRig) nextID() int64 { r.next++; return r.next - 1 }
 
 func (r *intakeRig) waitSent(n int) {
 	r.t.Helper()
-	await(r.t, r.api, fmt.Sprintf("%d messages", n), func(f *fakeAPI) bool { return len(f.sent) >= n })
+	r.api.Await(r.t, fmt.Sprintf("%d messages", n), func() bool { return len(r.api.Sent()) >= n })
 }
 
 func (r *intakeRig) waitEdits(n int) {
 	r.t.Helper()
-	await(r.t, r.api, fmt.Sprintf("%d edits", n), func(f *fakeAPI) bool { return len(f.edits) >= n })
+	r.api.Await(r.t, fmt.Sprintf("%d edits", n), func() bool { return len(r.api.Edits()) >= n })
 }
 
 // newDraft opens a draft with /new and waits for the reply.
 func (r *intakeRig) newDraft() {
 	r.t.Helper()
-	r.api.say(r.nextID(), ownerChat, "/new")
+	r.api.Say(r.nextID(), chattest.Chat, "/new")
 	r.waitSent(1)
 }

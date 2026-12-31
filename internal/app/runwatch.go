@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/harness/api"
 	"github.com/andrewrong/foreman/internal/harness/claude"
 	"github.com/andrewrong/foreman/internal/pipeline/sched"
@@ -41,9 +42,9 @@ func (a *App) runWatch(cfg Config) sched.RunWatch {
 
 // attachQuotaNotice sends the notice of the usage limit through the owner
 // notification path; without notify it stays in the log.
-func (a *App) attachQuotaNotice(n *notifyRun) {
+func (a *App) attachQuotaNotice(n *notifywire.Channel) {
 	if n != nil && a.quota != nil {
-		a.quota.Send = func(ctx context.Context, text string) error { return n.sendText(ctx, text) }
+		a.quota.Send = func(ctx context.Context, text string) error { return n.SendText(ctx, text) }
 	}
 }
 

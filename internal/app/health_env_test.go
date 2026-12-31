@@ -16,6 +16,7 @@ import (
 // once the sandbox runtime L0 runs in changed (node_dir, srt paths, base PATH)
 // at the same head and version; an unchanged runtime keeps it.
 func TestHealthDueWhenSandboxRuntimeChanges(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
 	stores, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "db"), clk)

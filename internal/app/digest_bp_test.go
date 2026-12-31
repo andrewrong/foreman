@@ -10,6 +10,7 @@ import (
 // A blueprint requirement has no steps: the digest shows it by bp.state
 // (D-254), not as "planning", and hides done ones.
 func TestDigestShowsBlueprintPhase(t *testing.T) {
+	t.Parallel()
 	r := newDigestRig(t, "")
 	for id, bp := range map[string]string{"R-demo-1": "coding", "R-demo-2": "handed_off", "R-demo-3": "done"} {
 		r.req(id, func(q *model.Requirement) { q.Flow = model.FlowBlueprint })

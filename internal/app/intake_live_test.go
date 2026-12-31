@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/forge/ops"
@@ -73,7 +74,7 @@ func TestIntakeLive(t *testing.T) {
 
 	home := shortHome(t)
 	secrets := filepath.Join(home, "secrets")
-	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+telegramTokenName), tgTok)
+	testkit.WriteFile(t, filepath.Join(secrets, "foreman."+notifywire.TokenName), tgTok)
 	ownerHome, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)

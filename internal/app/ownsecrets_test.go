@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/privguard"
 )
 
@@ -13,6 +14,7 @@ import (
 // outbound message that holds one is masked whatever its shape, and advisory
 // findings reach the app log. The values are fakes of no known format.
 func TestAppOwnSecretsReachPrivacyChecks(t *testing.T) {
+	t.Parallel()
 	gh, model := "fake-pat-9dk2-lm3q-xz81", "fake-model-key-7rt4-bn55"
 	cfg := Config{GitHubToken: gh, ModelToken: model}
 	own := cfg.OwnSecrets()
@@ -23,7 +25,7 @@ func TestAppOwnSecretsReachPrivacyChecks(t *testing.T) {
 		t.Errorf("empty config yields %d own secrets", len(got))
 	}
 
-	checked, n, err := privguard.CheckText(ownerTextChecker(t.TempDir(), own...), "ok line\nleak "+gh+"\nmodel "+model+"\n")
+	checked, n, err := privguard.CheckText(notifywire.TextChecker(own...), "ok line\nleak "+gh+"\nmodel "+model+"\n")
 	if err != nil {
 		t.Fatal(err)
 	}

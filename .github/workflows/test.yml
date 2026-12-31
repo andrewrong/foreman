@@ -131,7 +131,7 @@ jobs:
           # -json keeps per-package timings for the budget step; the text log the other steps read is
           # rebuilt from the same events.
           pkgs=$(tools/ci/shard-packages.sh "${{ matrix.shard }}")
-          go test -v -race -json -timeout 15m $pkgs | tee "$RUNNER_TEMP/go-test.json" \
+          go test -v -race -json -timeout 8m $pkgs | tee "$RUNNER_TEMP/go-test.json" \
             | jq -Rrj 'fromjson? | select(.Action == "output") | .Output' | tee "$RUNNER_TEMP/go-test.log"
       - name: test budget (C-06)
         # Fails when a package takes longer than 180s (C-06, internal/repocheck TestTestBudget).

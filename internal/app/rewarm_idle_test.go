@@ -12,6 +12,7 @@ import (
 // waits for the warm-up of the head, becomes due; a head already failed is not
 // warmed again.
 func TestRewarmWhenMirrorHeadMovesWhileIdle(t *testing.T) {
+	t.Parallel()
 	ctx, r := context.Background(), newRemoteRig(t, nil)
 	m := r.m
 	var warmed []string

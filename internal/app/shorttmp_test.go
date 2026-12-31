@@ -16,6 +16,7 @@ import (
 // recover may not import sandbox, so it spells launch's fm-<run id>-<tag>
 // convention itself (D-102); this pins the two together.
 func TestShortTmpConventionMatchesBetweenLaunchAndRecover(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	home := "/h1"
 	for _, id := range []string{"r1", "run-7"} {
@@ -48,6 +49,7 @@ func (l *lowTmp) VolumeFree() (int, bool)  { return l.free, true }
 // test:tmp-low-holds-new-sessions (D-569): the hold the daemon hands the
 // scheduler is on while the tmp root is short of space, off once it recovers.
 func TestTmpLowHoldsNewSessions(t *testing.T) {
+	t.Parallel()
 	r, g := newHealthRig(t), &lowTmp{}
 	r.app.Watch = &history.Watcher{Hist: history.New(r.stores.Global, r.clk), Meters: meter.NewStore(), Config: meter.DefaultConfig(), Clock: r.clk, Loc: time.UTC, Tmp: g}
 	hold := r.app.holdSessions(Config{Clock: r.clk})

@@ -7,6 +7,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/api/server"
 	"github.com/andrewrong/foreman/internal/app/failure"
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
@@ -20,14 +21,14 @@ import (
 // through forge. n is nil when notify is off: notices and asks are then
 // accepted and dropped, so the keeper does not retry forever; its own log
 // still has them.
-func (a *App) keeperHooks(n *notifyRun, home string, clk clock.Clock) *server.KeeperHooks {
+func (a *App) keeperHooks(n *notifywire.Channel, home string, clk clock.Clock) *server.KeeperHooks {
 	book := ownerask.AskBook{Dir: ownerask.AskBookDir(home)}
 	return &server.KeeperHooks{
 		Notice: func(ctx context.Context, text string) error {
 			if n == nil {
 				return nil
 			}
-			return n.sendText(ctx, text)
+			return n.SendText(ctx, text)
 		},
 		Ask: func(ctx context.Context, k server.KeeperAsk) error {
 			q := ask.Ask{ID: k.ID, HItem: "keeper", Subject: "keeper", What: k.What, Changes: k.Changes, Checked: k.Checked,
@@ -39,11 +40,7 @@ func (a *App) keeperHooks(n *notifyRun, home string, clk clock.Clock) *server.Ke
 			if err != nil || !send || n == nil {
 				return err
 			}
-			text, labels, err := q.CheckedTexts(n.check)
-			if err == nil {
-				err = delivered(n.tg.SendAsk(ctx, q, text, labels))
-			}
-			if err != nil {
+			if err := n.SendAsk(ctx, q); err != nil {
 				return err
 			}
 			return book.MarkSent(q.ID)

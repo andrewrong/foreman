@@ -21,6 +21,7 @@ func (r *healthRig) requirements() []string {
 // tests leaves the gate open, is named in the status and submits nothing
 // (D-676).
 func TestFailureRoutingHealthGate(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := newHealthRig(t)
 	ha := r.app.Projects[0].health
@@ -67,6 +68,7 @@ func TestFailureRoutingHealthGate(t *testing.T) {
 
 // D-105 3: BaseHealthy follows the health record.
 func TestFailureRoutingBaseHealthy(t *testing.T) {
+	t.Parallel()
 	r := newHealthRig(t)
 	rt := failure.Routing{Project: "a", Healthy: r.app.Projects[0].health.PassedAt, Issues: r.issues}
 	if rt.BaseHealthy("a1a1a1a1a1a1a1a1") {

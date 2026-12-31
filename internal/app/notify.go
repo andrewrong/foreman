@@ -2,123 +2,27 @@ package app
 
 import (
 	"context"
-	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
-	"sync"
 
+	"github.com/andrewrong/foreman/internal/app/notifywire"
 	"github.com/andrewrong/foreman/internal/keeper/ownerask"
 	"github.com/andrewrong/foreman/internal/notify/ask"
-	"github.com/andrewrong/foreman/internal/notify/telegram"
 	"github.com/andrewrong/foreman/internal/pipeline/recover"
-	"github.com/andrewrong/foreman/internal/secrets"
-	"github.com/andrewrong/privguard"
 )
 
-// telegramTokenName is the secret file foreman.telegram.token in secrets_dir (D-026).
-const telegramTokenName = "telegram.token"
-
-// notifyRun is the owner notification path: the pump that sends asks and the
-// poller that turns taps into owner_answer events (D-012).
-type notifyRun struct {
-	pump  *ask.Pump
-	tg    *telegram.Notifier
-	check privguard.Checker
-}
-
-// ownerTextChecker is the check for every outbound Telegram message: only
-// the owner reads them, so only secrets are stopped (D-132); paths and account
-// names stay visible.
-func ownerTextChecker(_ string, own ...string) privguard.Checker {
-	return privguard.SecretsChecker{OwnSecrets: own}
-}
-
-// sendText is a plain-string notice (digest, resource alerts) made Checked on
-// the way out.
-func (n *notifyRun) sendText(ctx context.Context, text string) error {
-	c, _, err := privguard.CheckText(n.check, text)
-	if err != nil {
-		return err
-	}
-	return delivered(n.tg.SendText(ctx, c))
-}
-
-// delivered turns a permanent send failure (already logged once by the
-// sender) into success: the caller must not send the same notice again on
-// every tick (D-199).
-func delivered(err error) error {
-	if errors.Is(err, ask.ErrPermanent) {
-		return nil
-	}
-	return err
-}
-
-// TelegramOffsetFile keeps the last handled Telegram update id under home.
-func TelegramOffsetFile(home string) string { return filepath.Join(home, "telegram.offset") }
-
-// SetupNotify reads notify.toml and the Telegram token and wires the ask
-// pump to the state machine. It returns a nil *notifyRun and a check line
-// saying why when notify is off: no chat id, or no token file. A token file
-// that breaks the secret rules, or a bad notify.toml, is an error.
-func (a *App) SetupNotify(cfg Config) (*notifyRun, recover.Check, error) {
-	off := func(why string) (*notifyRun, recover.Check, error) {
-		return nil, recover.Check{Name: "notify", OK: true, Detail: "off: " + why}, nil
-	}
-	nc := cfg.Notify
-	if nc.ChatID == 0 {
-		return off("no chat_id in config/notify.toml")
-	}
-	tok, err := secrets.Read(cfg.SecretsDir, telegramTokenName, secrets.Token)
-	if errors.Is(err, os.ErrNotExist) {
-		return off("no foreman." + telegramTokenName + " in secrets_dir")
-	}
-	if err != nil {
-		return nil, recover.Check{}, err
-	}
-	quiet, err := ask.ParseQuiet(nc.QuietStart, nc.QuietEnd, nc.Timezone)
-	if err != nil {
-		return nil, recover.Check{}, err
-	}
-	store := ask.Store{DB: a.Stores.Work, Clock: cfg.Clock}
-	check := ownerTextChecker(cfg.Home, append(cfg.OwnSecrets(), tok.Reveal())...)
-	tg, err := telegram.New(telegram.Config{
-		Token: tok.Reveal(), ChatID: nc.ChatID, OffsetFile: TelegramOffsetFile(cfg.Home),
-		Answerer: ask.Answerer{Store: store, Deliver: a.ownerAnswer, Fallback: a.tapFallback(cfg, ownerask.AskBook{Dir: ownerask.AskBookDir(cfg.Home)}.Tap)}, Logf: cfg.Logf,
-		ServerURL: cfg.TelegramURL, Intake: intakeBridge{s: a.Sched}, Check: check, Clock: cfg.Clock,
-		MinInterval: cfg.TelegramMinInterval,
+// SetupNotify wires the owner chat to the composed daemon (notifywire.Setup).
+// It returns a nil channel and a check line saying why when notify is off.
+func (a *App) SetupNotify(cfg Config) (*notifywire.Channel, recover.Check, error) {
+	return notifywire.Setup(notifywire.Options{
+		Home: cfg.Home, SecretsDir: cfg.SecretsDir, Notify: cfg.Notify, OwnSecrets: cfg.OwnSecrets(),
+		Store: ask.Store{DB: a.Stores.Work, Clock: cfg.Clock}, Deliver: a.ownerAnswer,
+		Fallback: a.tapFallback(cfg, ownerask.AskBook{Dir: ownerask.AskBookDir(cfg.Home)}.Tap),
+		Sched:    a.Sched, TelegramURL: cfg.TelegramURL, MinInterval: cfg.TelegramMinInterval,
+		Clock: cfg.Clock, Logf: cfg.Logf,
 	})
-	if err != nil {
-		return nil, recover.Check{}, err
-	}
-	a.Sched.Drafts().EnableReplies(intakeReplier{tg: tg, check: check})
-	pump := &ask.Pump{Store: store, Out: tg, Check: check, Quiet: quiet, Clock: cfg.Clock, Logf: cfg.Logf}
-	detail := fmt.Sprintf("on: chat %d", nc.ChatID)
-	if nc.QuietStart != "" {
-		detail += fmt.Sprintf(", quiet %s-%s", nc.QuietStart, nc.QuietEnd)
-	}
-	return &notifyRun{pump: pump, tg: tg, check: check}, recover.Check{Name: "notify", OK: true, Detail: detail}, nil
 }
-
-// Pump is the ask pump, for tests that tick it by hand.
-func (n *notifyRun) Pump() *ask.Pump { return n.pump }
 
 // ownerAnswer is ask.Deliver: the owner's tap becomes an owner_answer event,
 // and Transition is the only writer of the result (C-01).
 func (a *App) ownerAnswer(ctx context.Context, reqID, askID, option string) error {
 	return flowError(reqID, a.Sched.Drafts().Blueprint().OwnerAnswer(ctx, reqID, askID, option))
-}
-
-// Start runs the pump and the poller until ctx is done; the returned function
-// waits for both. On a nil receiver it does nothing.
-func (n *notifyRun) Start(ctx context.Context) (wait func()) {
-	if n == nil {
-		return func() {}
-	}
-	var wg sync.WaitGroup
-	for _, run := range []func(context.Context){n.pump.Run, n.tg.Run} {
-		wg.Add(1)
-		go func() { defer wg.Done(); run(ctx) }()
-	}
-	return wg.Wait
 }
