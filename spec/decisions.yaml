@@ -1911,3 +1911,9 @@ decisions:
     enforced_by: "test:ship-own-gate"
     status: active
     # end D-715
+  - id: D-716
+    date: 2026-12-31
+    statement: "（任务 729；补充 D-650、D-711，只在文本里引用，F8。事因：D-711 把拒绝规则行整条写进 srt 的模块后，macOS 上找端口数组的 e2e 断言失败；CI 在非 darwin 上跳过它。拒绝本身用真实监听核过，仍有效。）D-716：① e2e 按生成模块里的拒绝行逐端口断言。② 沙箱探测（internal/sandbox/probe）增加 live-port-denied：探测自己在回环空闲端口开监听，先确认不带拒绝规则时沙箱能连上它（脚本只连这一个端口），再按正常拒绝表确认连不上；从不连接真实服务端口。没开 local_bind、或 linux 的 srt（自有网络命名空间）记为不适用。失败结果是中文。③ 时机沿用该探测现有的运行处：ship 的 srt 测试（新增 TestSandboxProbePortDeny）与测试；不新增定时或后台进程。未覆盖：internal/sandbox/probe 没有 foremand 内的调用方，所以两次 ship 之间失效不会出现在 foreman status 或 Telegram 告警里。"
+    enforced_by: "test:sandbox-probe-reports-open-port；test:sandbox-probe-port-deny；test:launcher-denies-configured-live-ports"
+    status: active
+    # end D-716
