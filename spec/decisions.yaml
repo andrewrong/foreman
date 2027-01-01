@@ -1983,3 +1983,9 @@ decisions:
     enforced_by: "test:window-config-propose-sandbox；test:window-config-propose-profile；test:window-config-propose-only；test:window-config-propose-daemon-down；test:window-abilities-write-paths"
     status: active
     # end D-727
+  - id: D-728
+    date: 2027-01-01
+    statement: "（任务 740；owner 定：外部脚本请求一个 URL 就能知道 keeper 是否活着并在做轮次，keeper 本身不开监听端口。补充 D-490、D-628，只在文本里引用，F8。）D-728：① foreman-web 增加 GET /healthz/keeper（HEAD 同），访问规则与 /healthz 相同。② keeper 在运行（keeper.lock）且 run/keeper-round.json 的 due 未过：200；keeper 未运行、锁状态读不出、轮次记录缺失或读不出、due 已过：503。任何读取错误都是 503。正文是一行文字，只有原因与时间（UTC），没有路径、pid、主机名。③ /healthz 不变：keeper 停了不让 foreman-web 或 foremand 变为不健康。④ keeper 启动时先把 due 设为当前时间 + 10 分钟，再做排空恢复，上一个 keeper 留下的旧 due 不会在启动期间被读成停滞。"
+    enforced_by: "test:web-keeper-health；test:web-keeper-health-access；test:keeper-health-current-during-resume"
+    status: active
+    # end D-728

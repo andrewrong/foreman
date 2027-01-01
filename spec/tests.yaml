@@ -1025,6 +1025,7 @@ tests:
 - {"name":"test:keeper-fetch-failure-fails-the-deploy","covers":["D-332"]}
 - {"name":"test:keeper-fetch-never-opens-secrets","covers":["D-332"]}
 - {"name":"test:keeper-fetches-through-source-command","covers":["D-332"]}
+- {"name":"test:keeper-health-current-during-resume","covers":["D-728"]}
 - {"name":"test:keeper-health-is-status-code","covers":["D-140"]}
 - {"name":"test:keeper-hold-answer-migrates-then-checks","covers":["D-227"]}
 - {"name":"test:keeper-hold-path-asks-owner","covers":["D-136"]}
@@ -2335,6 +2336,8 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:web-audit-list","covers":["D-507"]}
 - {"name":"test:web-config","covers":["D-490"]}
+- {"name":"test:web-keeper-health","covers":["D-728"]}
+- {"name":"test:web-keeper-health-access","covers":["D-728"]}
 - {"name":"test:web-no-github-import","covers":["D-490"]}
 - {"name":"test:web-op-answer","covers":["D-507"]}
 - {"name":"test:web-op-cancel-resume","covers":["D-507"]}
