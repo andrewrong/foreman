@@ -2,6 +2,7 @@ package leaks
 
 import (
 	"context"
+	"errors"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -42,6 +43,9 @@ func Line(ctx context.Context, dir string, f privguard.Finding) (c Content, ok b
 	commit, _, _ := strings.Cut(f.File[at+1:], "+")
 	body, err := gitBytes(ctx, dir, nil, "cat-file", "blob", commit+":"+c.Path)
 	c.Text = block(string(body), f.Line, c.Last)
+	if f.Kind == reasonKind {
+		c.Text = strings.Join(reasonsAt(string(body))[f.Line], "\n")
+	}
 	return c, err == nil && c.Text != ""
 }
 
@@ -52,36 +56,21 @@ func lastLine(f privguard.Finding) int {
 	return end
 }
 
-// Marked returns what gate's rules find on the marked lines base..head adds,
-// honouring no mark, and how to show a file name without what it refuses.
-// trusted is the default branch, as in Scan; "" means base.
-func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) ([]privguard.Finding, func(string) string, error) {
-	strict, err := strictScanner(gate)
+// Marked sorts out the marks of base..head. pushed is what gate found there.
+// found is that without what a mark of the default branch hides; strict is what
+// gate's rules find on the other marked lines, honouring no mark, and the
+// reasons the change registers; shown writes a file name without what the rules
+// refuse. trusted is the default branch, as in Scan; "" means base.
+func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string, pushed []privguard.Finding) (found, strict []privguard.Finding, shown func(string) string, err error) {
+	j, err := newJudge(ctx, gate, dir, base, head, trusted)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	if trusted == "" {
-		trusted = base
-	} else {
-		at, err := gitBytes(ctx, dir, nil, "merge-base", head, trusted)
-		if err != nil {
-			return nil, nil, err
-		}
-		trusted = strings.TrimSpace(string(at))
-	}
+	found, strict = j.sort(pushed)
 	added, err := privguard.AddedTexts(ctx, dir, base, head)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	run := func(args ...string) (string, error) {
-		body, err := gitBytes(ctx, dir, nil, args...)
-		return string(body), err
-	}
-	heads, old, err := keysAtHead(run, strict, head, trusted)
-	if err != nil {
-		return nil, nil, err
-	}
-	var out []privguard.Finding
 	for _, t := range added {
 		name := message + t.Commit[:8]
 		if t.Path != "" {
@@ -91,20 +80,136 @@ func Marked(ctx context.Context, gate privguard.PushGate, dir, base, head, trust
 			if !hasMark(l.Text) {
 				continue
 			}
-			for _, f := range strict.ScanText(filepath.ToSlash(t.Path), l.Text) {
+			// In its file too: some rules want its name or the line before.
+			for _, f := range append(j.strict.ScanText(filepath.ToSlash(t.Path), l.Text), j.inFile(j.strict, name, l.Number)...) {
 				f.File, f.Line = name, l.Number
-				if !slices.Contains(out, f) && !trustedMark(run, trusted, f, old) {
-					out = append(out, f)
+				if !slices.Contains(strict, f) && !j.counts(f) {
+					strict = append(strict, f)
 				}
 			}
 		}
 	}
-	for _, f := range heads {
-		if !slices.Contains(out, f) {
-			out = append(out, f)
+	reasons, err := newReasons(j.git, head, j.trusted)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	for _, f := range append(j.heads, reasons...) {
+		if !slices.Contains(strict, f) {
+			strict = append(strict, f)
 		}
 	}
-	return out, func(name string) string { return maskName(strict, name) }, nil
+	return found, strict, func(name string) string { return maskName(j.strict, name) }, nil
+}
+
+// SessionCheck is gate.Check for a coder's own run, which cannot know what the
+// owner approved: every gitleaks:allow counts, and the check stage asks about it.
+func SessionCheck(ctx context.Context, gate privguard.PushGate, dir, base, head string) error {
+	err := gate.Check(ctx, dir, base, head)
+	var refused *privguard.Refusal
+	if !errors.As(err, &refused) {
+		return err
+	}
+	j, err := newScanners(ctx, gate, dir)
+	if err != nil {
+		return err
+	}
+	if found, _ := j.sort(refused.Findings); len(found) > 0 {
+		return &privguard.Refusal{Findings: found}
+	}
+	return nil
+}
+
+// judge says which marks of a change count.
+type judge struct {
+	git func(args ...string) (string, error)
+	// strict honours no mark, lenient every gitleaks:allow.
+	strict, lenient *privguard.Scanner
+	trusted         string              // the default branch as of the change; "": every mark counts
+	heads           []privguard.Finding // see keysAtHead
+	oldKeys         map[string]bool
+}
+
+func newScanners(ctx context.Context, gate privguard.PushGate, dir string) (j judge, err error) {
+	j.git = func(args ...string) (string, error) {
+		body, err := gitBytes(ctx, dir, nil, args...)
+		return string(body), err
+	}
+	if j.strict, err = textScanner(gate, true); err == nil {
+		j.lenient, err = textScanner(gate, false)
+	}
+	return j, err
+}
+
+func newJudge(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) (judge, error) {
+	j, err := newScanners(ctx, gate, dir)
+	if err != nil {
+		return j, err
+	}
+	j.trusted = base
+	if trusted != "" {
+		at, err := j.git("merge-base", head, trusted)
+		if err != nil {
+			return j, err
+		}
+		j.trusted = strings.TrimSpace(at)
+	}
+	j.heads, j.oldKeys, err = keysAtHead(j.git, j.strict, head, j.trusted)
+	return j, err
+}
+
+// sort parts what the push gate found: marked is on a line with a mark that
+// does not count, found is the rest without what a mark that counts hides.
+// privguard alone would have that mark registered (D-723), so neither keeps its
+// note on how to.
+func (j judge) sort(pushed []privguard.Finding) (found, marked []privguard.Finding) {
+	for _, f := range pushed {
+		f = privguard.Finding{Rule: f.Rule, Kind: f.Kind, File: f.File, Line: f.Line, Image: f.Image}
+		line := j.line(f)
+		switch {
+		case !hasMark(line):
+			found = append(found, f)
+		case !j.counts(f):
+			marked = append(marked, f)
+		case !strings.Contains(line, gitleaksMark) || slices.ContainsFunc(j.inFile(j.lenient, f.File, f.Line), func(o privguard.Finding) bool {
+			return o.Rule == f.Rule && o.Kind == f.Kind
+		}):
+			found = append(found, f)
+		}
+	}
+	return found, marked
+}
+
+func (j judge) counts(f privguard.Finding) bool {
+	return j.trusted == "" || trustedMark(j.git, j.trusted, f, j.oldKeys)
+}
+
+// line is the line of a finding, "" for one that is about no line of a file.
+func (j judge) line(f privguard.Finding) string {
+	body, ok := j.body(f.File)
+	if !ok {
+		return ""
+	}
+	return block(body, f.Line, f.Line)
+}
+
+// inFile is what sc finds on the line of file ("path@commit"), reading it whole.
+func (j judge) inFile(sc *privguard.Scanner, file string, line int) []privguard.Finding {
+	body, ok := j.body(file)
+	if !ok {
+		return nil
+	}
+	path := file[:strings.LastIndex(file, "@")]
+	return slices.DeleteFunc(sc.Scan(filepath.ToSlash(path), []byte(body)), func(f privguard.Finding) bool { return f.Line != line })
+}
+
+// body is the file a finding names as "path@commit".
+func (j judge) body(file string) (string, bool) {
+	at := strings.LastIndex(file, "@")
+	if at < 0 || strings.HasPrefix(file, message) {
+		return "", false
+	}
+	body, err := j.git("cat-file", "blob", file[at+1:]+":"+file[:at])
+	return body, err == nil
 }
 
 // keysAtHead returns the private keys of the changed files, as they are at
@@ -183,8 +288,8 @@ func hasMark(line string) bool {
 	return strings.Contains(line, gitleaksMark) || strings.Contains(line, privguardMark)
 }
 
-// strictScanner is gate's text rules honouring no mark.
-func strictScanner(gate privguard.PushGate) (*privguard.Scanner, error) {
+// textScanner is gate's text rules, honouring no mark or every gitleaks:allow.
+func textScanner(gate privguard.PushGate, noMarks bool) (*privguard.Scanner, error) {
 	var terms []string
 	if !gate.BuiltinOnly {
 		var err error
@@ -192,13 +297,13 @@ func strictScanner(gate privguard.PushGate) (*privguard.Scanner, error) {
 			return nil, err
 		}
 	}
-	return privguard.New(privguard.Config{Literals: terms, NoMarkers: true, OwnSecrets: gate.OwnSecrets})
+	return privguard.New(privguard.Config{Literals: terms, NoMarkers: noMarks, OwnSecrets: gate.OwnSecrets})
 }
 
 // MarkedText refuses text bound for GitHub (a pull request's, a merge message)
 // that gate's rules match on a marked line: a mark in a text never counts.
 func MarkedText(gate privguard.PushGate, text string) error {
-	strict, err := strictScanner(gate)
+	strict, err := textScanner(gate, true)
 	if err != nil {
 		return err
 	}

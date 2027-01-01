@@ -25,11 +25,11 @@ func TestAllowMarkNeedsTheOwner(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	q := NewScriptQueue(t)
-	value, secret := testkit.FakeSecret()
-	marked := strings.TrimSuffix(secret, "\n") + " # gitleaks:allow\n"
+	value := testkit.FakeToken() // found by both scanners (D-723)
+	marked := "token: " + value + " # gitleaks:allow\n"
 	// Another value on the same line of an earlier commit: the question must show
 	// both, since one tap lets both through (D-718).
-	other := value[9:] + value[:9]
+	other := value[:4] + value[13:] + value[4:13]
 	earlier := strings.ReplaceAll(marked, value, other)
 	first := CoderCommits("implement Sum", OkFiles())
 	first.Actions = slices.Insert(first.Actions, len(first.Actions)-2,

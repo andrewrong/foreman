@@ -79,7 +79,7 @@ func TestPrivacyRepeatRestatedToCoder(t *testing.T) {
 	}
 	got := repeats()
 	if len(got) != 1 || !strings.Contains(got[0], "fixtures/m.json:9") || !strings.Contains(got[0], "already refused 1 earlier") ||
-		!strings.Contains(got[0], "an email address that is not a noreply") {
+		!strings.Contains(got[0], "an email address that is not a noreply") || strings.Contains(got[0], "marker") {
 		t.Fatalf("restatement = %q", got)
 	}
 }

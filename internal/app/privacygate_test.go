@@ -179,7 +179,7 @@ func TestGateUnusableListNeverCrashes(t *testing.T) {
 		"global utf16":   {"\xff\xfef\x00i\x00x\x00\n\x00", ""},
 		"global byte":    {word + "\xff\n", ""},
 		"project byte":   {"other\n", word + "\xff\n"},
-		"comment behind": {word + " # mine\n", ""},
+		"comment behind": {word + " // mine\n", ""},
 	} {
 		cfg := Config{Home: shortHome(t), Project: "p", SecretScanWaive: "not under test"}
 		testkit.WriteFile(t, TermsPath(cfg.Home), list[0])

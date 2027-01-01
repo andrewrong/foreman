@@ -24,9 +24,9 @@ func TestPrivguardListsCommand(t *testing.T) {
 		code                  int
 		want                  string
 	}{
-		{"good lists", "# c\nC#\nzorkmid\n", "quux\n", 0, "config/sensitive-terms.txt：2 个词\nconfig/projects/pub.terms.txt：1 个词\n"},
-		{"problems", "# c\nzorkmid # money\n", "ok\nquux\rplan\n", 1, "config/sensitive-terms.txt：1 个词\nconfig/sensitive-terms.txt:2: comment after the word\n" +
-			"config/projects/pub.terms.txt：2 个词\nconfig/projects/pub.terms.txt:2: carriage return without line feed\n"},
+		{"good lists", "# c\nC#\nzorkmid # money\n", "quux\n", 0, "config/sensitive-terms.txt：2 个词\nconfig/projects/pub.terms.txt：1 个词\n"},
+		{"problems", "# c\nzorkmid // money\n", "ok\nquux\rplan\n", 1, "config/sensitive-terms.txt：1 个词\nconfig/sensitive-terms.txt:2: comment after the word\n" +
+			"config/projects/pub.terms.txt：3 个词\nconfig/projects/pub.terms.txt:2: carriage return without line feed\n"},
 		// A line that may be a word is named, and is no failure (D-718).
 		{"suspicious line", "zorkmid#money\n", "quux\n", 0, "config/sensitive-terms.txt：1 个词\nconfig/sensitive-terms.txt:1: warning: # inside the word, not a comment\n" +
 			"config/projects/pub.terms.txt：1 个词\n"},

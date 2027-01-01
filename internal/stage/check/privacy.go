@@ -32,13 +32,12 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	case !errors.As(err, &refused):
 		return model.Event{}, false, fmt.Errorf("check: privacy scan: %w", err)
 	}
-	advice, signature := "", ""
+	signature := ""
 	report := func(name string) model.Event {
 		return model.Event{Name: name, Head: head, Detail: signature, FailingTests: []string{"privguard"},
-			LogTail: refused.Report("step") + advice + rewriteAdvice(base)}
+			LogTail: integrate.RefusalReport(refused, "step") + rewriteAdvice(base)}
 	}
 	if errors.As(err, &marked) {
-		advice = markAdvice
 		asked, offered, err := env.Proof.Marks.Settle(ctx, env.Proof.Project, reqID, marked)
 		if err != nil {
 			return model.Event{}, false, fmt.Errorf("check: privacy marks: %w", err)
@@ -56,8 +55,6 @@ func privacy(ctx context.Context, env Env, r Request, head string) (model.Event,
 	}
 	return report(model.EventCheckFail), true, nil
 }
-
-const markAdvice = "\nA new gitleaks:allow or privguard:allow mark does not count: only the owner can let a marked line through, and never a private key, a curl credential, a Kubernetes secret or anything else found over several lines. Do not mark a fake secret or address: build it at run time (assemble or generate it in the test), so that no scanner finds it in any file or commit."
 
 // rewriteAdvice tells the coder how to get a finding out of the step: the
 // scan reads every commit, so a later commit that removes the line does not. It

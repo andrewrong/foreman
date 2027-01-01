@@ -112,22 +112,22 @@ func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base,
 	if err != nil && !errors.As(err, &refused) {
 		return err
 	}
-	refused.Findings = append(refused.Findings, stopped...)
+	found, strict, mask, err := integrate.GateMarked(ctx, gate, dir, base, head, p.DefaultRef, refused.Findings)
+	if err != nil {
+		return err
+	}
+	found = append(found, stopped...)
 	if strings.TrimSpace(p.LeaksWaived) == "" {
 		if p.Leaks == nil {
 			return errors.New("privacy gate: no gitleaks scanner set; nothing passed")
 		}
-		found, err := p.Leaks.Scan(ctx, dir, base, head, p.DefaultRef)
+		leaked, err := p.Leaks.Scan(ctx, dir, base, head, p.DefaultRef)
 		if err != nil {
 			return err
 		}
-		refused.Findings = append(refused.Findings, found...)
+		found = append(found, leaked...)
 	}
-	strict, mask, err := integrate.GateMarked(ctx, gate, dir, base, head, p.DefaultRef)
-	if err != nil {
-		return err
-	}
-	return p.Marks.Sort(ctx, p.Project, dir, refused.Findings, strict, mask)
+	return p.Marks.Sort(ctx, p.Project, dir, found, strict, mask)
 }
 
 // ListsReady refuses before anything is scanned or sent: a word list the

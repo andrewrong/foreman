@@ -42,6 +42,14 @@ type (
 )
 
 // GateMarked is leaks.Marked.
-func GateMarked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string) ([]privguard.Finding, func(string) string, error) {
-	return leaks.Marked(ctx, gate, dir, base, head, trusted)
+func GateMarked(ctx context.Context, gate privguard.PushGate, dir, base, head, trusted string, pushed []privguard.Finding) (found, strict []privguard.Finding, shown func(string) string, err error) {
+	return leaks.Marked(ctx, gate, dir, base, head, trusted, pushed)
 }
+
+// SessionCheck is leaks.SessionCheck, the gate of a coder's own run.
+func SessionCheck(ctx context.Context, gate privguard.PushGate, dir, base, head string) error {
+	return leaks.SessionCheck(ctx, gate, dir, base, head)
+}
+
+// RefusalReport is leaks.Report, the refusal as the coder reads it.
+func RefusalReport(r *privguard.Refusal, what string) string { return leaks.Report(r, what) }

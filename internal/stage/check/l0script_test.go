@@ -164,19 +164,19 @@ func TestL0ScriptWithoutCommandsPasses(t *testing.T) {
 // does not clear it (the scan is per commit), the gate holds the result to it,
 // and rewriting the commit passes.
 func TestL0ScriptRunsPrivacyGate(t *testing.T) {
-	digest := strings.Join([]string{"gh", "p_", "R7kQ2mX9vL4tP8wZ", "3bN6cD1fG5hJ0sA2", "yU9a"}, "") // built at run time: the gate would refuse this file otherwise
-	repo, git := scriptRepo(t, map[string]string{"a.txt": "a"}, map[string]string{"rules.txt": "token: " + digest + "\n"})
+	token := testkit.FakeToken() // asked.txt: the check stage asks the owner about the mark
+	repo, git := scriptRepo(t, map[string]string{"a.txt": "a"}, map[string]string{"rules.txt": "token: " + token + "\n", "asked.txt": token + " # gitleaks:allow\n"})
 	out, code, runDir := runScript(t, repo, ScriptRequest{Privacy: true})
 	if code != 1 {
 		t.Fatalf("exit = %d, want 1\n%s", code, out)
 	}
-	for _, w := range []string{"FAILED (exit 1) privguard", "rules.txt@", "github-pat", "Every commit is scanned on its own"} {
+	for _, w := range []string{"FAILED (exit 1) privguard", "rules.txt@", "github-pat", "Every commit is scanned on its own", "counts only after the owner has approved it"} {
 		if !strings.Contains(out, w) {
 			t.Errorf("output lacks %q:\n%s", w, out)
 		}
 	}
-	if strings.Contains(out, digest[:16]) {
-		t.Errorf("output holds the matched value:\n%s", out)
+	if strings.Contains(out, token[:16]) || strings.Contains(out, "asked.txt") || strings.Contains(out, "marker") {
+		t.Errorf("output holds the matched value or what the mark covers, or teaches one:\n%s", out)
 	}
 	if p, _ := L0Gate(context.Background(), runDir, ""); p == "" {
 		t.Error("the gate let a result through after a refused privacy scan")

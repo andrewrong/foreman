@@ -42,7 +42,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 		!strings.Contains(ev.Detail, "t.txt 第 1 行") || len(ev.Detail) > 90 { // the marked line, no content hash
 		t.Fatalf("event %+v err %v, want check_fail from privguard before L0", ev, err)
 	}
-	for _, want := range []string{"cfg.txt@", ":2: abs-path [P2]", "owner-literal [P2]", "screenshot.png@", "forbidden-file [P3]"} {
+	for _, want := range []string{"cfg.txt@", ":2: abs-path [P2]", "owner-literal [P2]", "screenshot.png@", "forbidden-file [P3]", "counts only after the owner has approved it"} {
 		if !strings.Contains(ev.LogTail, want) {
 			t.Errorf("finding %q missing from:\n%s", want, ev.LogTail)
 		}
@@ -50,7 +50,7 @@ func TestCheckRefusesPrivateStepDiff(t *testing.T) {
 	if privguard.Redact(ev.LogTail) != ev.LogTail {
 		t.Errorf("the finding text is altered by the sink's redaction:\n%s", ev.LogTail)
 	}
-	for _, secret := range []string{localTerm(), homePath(), "someone"} {
+	for _, secret := range []string{localTerm(), homePath(), "someone", "reason-id", "To register", "marker"} {
 		if strings.Contains(ev.LogTail, secret) {
 			t.Errorf("the finding repeats matched text %q", secret)
 		}

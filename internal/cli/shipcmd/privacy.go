@@ -21,9 +21,9 @@ import (
 // modelTokenSecret is the model token's file in the secrets directory.
 const modelTokenSecret = "claude.token"
 
-// noMarks closes a refusal. A ship asks nobody about a new allow mark (the
-// proof holds no approvals), whatever the library's hints say about marks.
-const noMarks = "\nA newly added gitleaks:allow or privguard:allow mark does not count in a ship, in a file or a message: do not mark a fake value, build the fake value at run time (assemble or generate it), and rewrite the commit that added it."
+// noMarks closes a refusal. A ship asks nobody about a new allow mark or a new
+// reason for one (the proof holds no approvals).
+const noMarks = "\nA ship asks nobody to approve: a newly added mark or reason does not count in it, in a file or a message. Rewrite the commit that added it."
 
 // ownGate is the privacy gate of the pipeline's push step over foreman's own
 // repository (D-715): the same proof, the word lists of the live home, and no
@@ -58,7 +58,7 @@ func ownGate(clk clock.Clock, home, repo string, eff *schema.Effective, proj sch
 		err := proof.Scan(ctx, gate, "", "ship", dir, base, head)
 		var refused *privguard.Refusal
 		if errors.As(err, &refused) {
-			return errors.New(refused.Report("push") + noMarks)
+			return errors.New(leaks.Report(refused, "push") + noMarks)
 		}
 		return err
 	}, nil

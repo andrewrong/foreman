@@ -102,6 +102,32 @@ func TestPrivacyReviewAttemptLimitIsInterrupted(t *testing.T) {
 	}
 }
 
+// test:privacy-review-status-says-running (D-723): a review that is still
+// running is said to be, and since when; one that stopped or failed stays
+// unfinished, with its reason.
+func TestPrivacyReviewStatusSaysRunning(t *testing.T) {
+	r := newRig(t, morning(10, 0))
+	gate := r.hang()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var during string
+	r.stopIn(ctx, gate, func() {
+		r.clk.Advance(20 * time.Minute)
+		during = r.status()
+		cancel()
+	})
+	want(t, during, "2026-12-28 10:00 开始，正在运行（第 1/3 次）")
+	if strings.Contains(during, "未完成") {
+		t.Errorf("a running review is called unfinished: %s", during)
+	}
+	want(t, r.status(), "未完成（第 1/3 次），将重试", "beta：复查被中断")
+
+	r = newRig(t, morning(10, 0))
+	r.answer("alpha", "4", "")
+	r.tick()
+	want(t, r.status(), "未完成（第 1/3 次），将重试", "；alpha：")
+}
+
 func TestPrivacyReviewRemovedRepositoryStaysFailed(t *testing.T) {
 	r := newRig(t, morning(10, 0))
 	r.answer("alpha", "4", "")

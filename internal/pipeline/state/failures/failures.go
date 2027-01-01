@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
+	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/pipeline/state/decide"
 	"github.com/andrewrong/privguard"
 )
@@ -83,5 +84,9 @@ func PrivacyRestatement(ctx context.Context, q Querier, reqID, tail string) ([]s
 			break
 		}
 	}
-	return privguard.Restate(privguard.Repeats(all, tail)), nil
+	again := privguard.Restate(privguard.Repeats(all, tail))
+	for i, line := range again {
+		again[i] = faillog.WithoutMarkAdvice(line)
+	}
+	return again, nil
 }

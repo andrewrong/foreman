@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/privguard"
 )
 
@@ -82,7 +83,7 @@ func RunHook(ctx context.Context, args []string, stderr io.Writer) int {
 			where = "commit message"
 		}
 		fmt.Fprintf(stderr, "  %s:%d: %s [%s]\n", where, f.Line, f.Kind, f.Rule)
-		if h := privguard.Hint(f.Kind); h != "" && !hinted[f.Kind] {
+		if h := faillog.WithoutMarkAdvice(privguard.Hint(f.Kind)); h != "" && !hinted[f.Kind] {
 			hinted[f.Kind] = true
 			hints = append(hints, "  "+f.Kind+": "+h)
 		}
@@ -98,7 +99,7 @@ func RunHook(ctx context.Context, args []string, stderr io.Writer) int {
 		// The hook cannot know what the owner approved, so a rewrite of an
 		// approved line needs a way through that does not loop (D-709).
 		fix = "An allow mark is refused here even on a line the owner has approved. If you are only rewriting a commit that already held this exact line (amend, rebase, or reset and commit again), run git commit --no-verify for that commit: the check stage scans every commit and refuses whatever is not approved. " +
-			"For a new marked line, do not bypass: drop the mark and build the fake value at run time."
+			"For a new marked line, do not bypass: remove the value, or build a fake value at run time; a new mark counts only after the owner has approved it."
 	}
 	fmt.Fprintln(stderr, fix)
 	return refusedExit
@@ -135,10 +136,18 @@ func hookFindings(ctx context.Context, hook, arg string, stderr io.Writer) ([]pr
 	}
 
 	var found []privguard.Finding
-	err = privguard.PushGate{BuiltinOnly: true}.Check(ctx, ".", "HEAD", head)
+	gate := privguard.PushGate{BuiltinOnly: true}
+	err = gate.Check(ctx, ".", "HEAD", head)
 	var refused *privguard.Refusal
 	if errors.As(err, &refused) {
 		err = nil
+		if hook == "pre-commit" { // a marked line of the default branch may move
+			var j judge
+			if j, err = newJudge(ctx, gate, ".", "HEAD", head, arg); err == nil {
+				left, marked := j.sort(refused.Findings)
+				refused.Findings = append(left, marked...)
+			}
+		}
 		for _, f := range refused.Findings {
 			// An image waits for the owner's approval, which only the gate knows.
 			if f.Image == (privguard.ApprovedImage{}) {
@@ -149,7 +158,7 @@ func hookFindings(ctx context.Context, hook, arg string, stderr io.Writer) ([]pr
 	if err != nil {
 		return found, err
 	}
-	raw, err := Commits(ctx, privguard.PushGate{BuiltinOnly: true}, nil, ".", append([]string{head}, exclude...)...)
+	raw, err := Commits(ctx, gate, nil, ".", append([]string{head}, exclude...)...)
 	found = append(found, raw...)
 	if hook != "pre-commit" || err != nil {
 		return found, err

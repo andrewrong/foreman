@@ -37,6 +37,13 @@ var version = "dev"
 
 func main() {
 	launch.MaybeRunSession()
+	// The command of `foreman cpu` keeps its caller's environment; cpu scans nothing.
+	if len(os.Args) < 2 || os.Args[1] != "cpu" {
+		if err := leaks.DropCallersZones(); err != nil {
+			fmt.Fprintln(os.Stderr, "foreman:", err)
+			os.Exit(1)
+		}
+	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
