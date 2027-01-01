@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/andrewrong/foreman/internal/api/client"
 	"github.com/andrewrong/foreman/internal/api/server"
@@ -123,12 +124,13 @@ func newWinRig(t *testing.T) *winRig {
 // serve starts the daemon side on home's socket with the real window-cap wiring.
 func serve(t *testing.T, home string) {
 	t.Helper()
-	db, err := sqlite.Open(context.Background(), filepath.Join(home, "db"), clock.Real())
+	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
+	db, err := sqlite.Open(context.Background(), filepath.Join(home, "db"), clk)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg := app.Config{Home: home, Clock: clock.Real()}
-	src := server.Source{Work: db.Work, Clock: clock.Real(), Alive: func(int, string) bool { return false }, WindowCap: app.WindowCap(cfg, schema.RuntimeWindow{}, func(name string) (schema.Project, bool) {
+	cfg := app.Config{Home: home, Clock: clk}
+	src := server.Source{Work: db.Work, Clock: clk, Alive: func(int, string) bool { return false }, WindowCap: app.WindowCap(cfg, schema.RuntimeWindow{}, func(name string) (schema.Project, bool) {
 		eff, err := schema.Load(home)
 		if err != nil {
 			return schema.Project{}, false
