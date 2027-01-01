@@ -85,7 +85,7 @@ func (j *Job) Done() {
 }
 
 // Prepare weighs cmd, waits for its slots and rewrites it to run under nice with
-// GOMAXPROCS (and go -p) fitted to the slots; the slot files ride along as
+// GOMAXPROCS, FOREMAN_CPU_SHARE (D-730) and go -p fitted to the slots; the slot files ride along as
 // ExtraFiles. Call it after cmd.Env is final and before Start, then Release the
 // job after Start (or Done after Wait). A slot directory that cannot be used
 // logs a warning and the command runs unbudgeted; only ctx ending is an error.
@@ -114,6 +114,7 @@ func (b *Budget) Prepare(ctx context.Context, cmd *exec.Cmd, w Weight) (*Job, er
 	if !slices.ContainsFunc(cmdEnv(cmd), func(kv string) bool { return strings.HasPrefix(kv, "GOMAXPROCS=") }) {
 		cmd.Env = append(cmdEnv(cmd), "GOMAXPROCS="+strconv.Itoa(max(1, procs)))
 	}
+	shareCPU(cmd, procs)
 	if np, err := exec.LookPath("nice"); err == nil {
 		cmd.Args = append([]string{"nice", "-n", strconv.Itoa(NiceLevel), cmd.Path}, cmd.Args[1:]...)
 		cmd.Path = np
@@ -131,6 +132,23 @@ func cmdEnv(cmd *exec.Cmd) []string {
 		return os.Environ()
 	}
 	return cmd.Env
+}
+
+// shareCPU sets FOREMAN_CPU_SHARE (D-730) to the granted procs, no higher than
+// an inherited GOMAXPROCS; a share an outer foreman layer set is kept.
+func shareCPU(cmd *exec.Cmd, procs int) {
+	env := cmdEnv(cmd)
+	share := max(1, procs)
+	for _, kv := range env {
+		name, v, _ := strings.Cut(kv, "=")
+		if name == "FOREMAN_CPU_SHARE" {
+			return
+		}
+		if n, err := strconv.Atoi(v); name == "GOMAXPROCS" && err == nil && n > 0 {
+			share = min(share, n)
+		}
+	}
+	cmd.Env = append(env, "FOREMAN_CPU_SHARE="+strconv.Itoa(share))
 }
 
 // insertP adds "-p n" after the go sub-command unless the command sets -p.
