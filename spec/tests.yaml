@@ -798,6 +798,7 @@ tests:
 - {"name":"test:foreman-health-follows-launches","covers":["D-140"]}
 - {"name":"test:foreman-health-needs-recent-tick","covers":["D-140"]}
 - {"name":"test:foreman-home-from-binary","covers":["D-387"]}
+- {"name":"test:foreman-ignores-the-callers-zones","covers":["D-723"]}
 - {"name":"test:forge-422-merge-conflict-is-conflict","covers":["D-191"]}
 - {"name":"test:forge-batch-poll","covers":["forge:FG-7"]}
 - {"name":"test:forge-checks-jobs-fallback","covers":["D-317"]}
