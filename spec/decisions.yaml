@@ -1959,3 +1959,9 @@ decisions:
     enforced_by: "test:foreman-ignores-the-callers-zones；test:leaks-old-mark-passes-where-the-line-moves；test:leaks-new-mark-reaches-the-owner；test:leaks-new-registered-reason-is-asked；test:leaks-hook-passes-an-old-marked-line；test:allow-mark-needs-the-owner；test:l0-script-runs-privacy-gate；test:push-refused-on-private-diff；test:ship-own-gate；test:leaks-unusable-word-lists；test:privguard-lists-command；test:gate-unusable-list-never-crashes；test:privacy-review-status-says-running"
     status: active
     # end D-723
+  - id: D-724
+    date: 2027-01-01
+    statement: "（任务 736；事因：docker 服务只在导出与构建镜像之前问 busy_check，构建要几分钟，期间开始的活会被 up -d 打断；owner 对自动部署的条件是忙时要等。补充 D-213、D-345、D-310，只在文本里引用，F8。）D-724：① way = \"docker\" 的部署在镜像构建之后、compose up -d 之前再问一次忙。② 自动部署此时忙：不执行 up -d，运行中的容器原样保留，按忙延后并照常重试（pending.json 记原因）；不记部署记录、不回滚、不发失败通知、不进冷却；重试重新走构建，靠 docker 层缓存，不另加缓存。③ 手动部署在构建前照旧等空闲（原有行为），up -d 前按同一方式（keeper 内原地等，至多 busy_max）再等一次。④ busy_max 含义不变（D-213、D-310、D-370）：从第一次发现忙起算，构建与复查不重新起算，到期只通知一次。⑤ 没有 busy_check 的 docker 服务行为不变。未覆盖：docker 的 restart、改配置后的重建、停止恢复等其他 up -d 路径不在本条；真实 docker 未演练。"
+    enforced_by: "test:keeper-docker-busy-recheck-defers；test:keeper-docker-busy-max-from-first-busy；test:keeper-docker-manual-deploy-waits-idle"
+    status: active
+    # end D-724

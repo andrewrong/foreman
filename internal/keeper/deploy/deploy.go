@@ -235,14 +235,10 @@ func (d *Deployer) one(ctx context.Context, s *services.Service, sha string, man
 		return d.oneDocker(ctx, s, res, sha, manual)
 	}
 	if s.IsInstall() {
-		return d.oneInstall(ctx, s, res, sha, manual, fail)
+		return d.oneInstall(ctx, s, res, sha, fail)
 	}
 	if err := d.build1(ctx, s, sha); err != nil {
 		return fail("%v", err)
-	}
-	if sha == res.From && !manual {
-		res.Result, res.Detail = ResultSkipped, "已是当前版本"
-		return res
 	}
 	if err := d.idleIfManual(ctx, s, manual); err != nil {
 		return fail("%v", err)
