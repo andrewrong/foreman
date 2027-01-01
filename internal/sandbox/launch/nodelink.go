@@ -3,7 +3,7 @@ package launch
 import (
 	"bytes"
 	"fmt"
-	"path/filepath"
+	"os"
 	"slices"
 
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
@@ -12,29 +12,6 @@ import (
 // D-180: node_modules is installed once per warm version (captureNode) and a Run
 // whose dependency inputs are unchanged gets top-level symlinks into it
 // (linkNode) instead of its own install. Nothing here fails a Run or a warm-up.
-
-// pnpmRoot reports whether the warm commands of l run pnpm, the only package
-// manager whose node_modules is captured.
-func pnpmRoot(l LangWarm) bool {
-	for _, argv := range l.Commands {
-		if len(argv) > 0 && filepath.Base(argv[0]) == "pnpm" {
-			return true
-		}
-	}
-	return false
-}
-
-// nodePlan is the unit the install of l produces; ok is false when l has none
-// (not pnpm, no lockfile, a workspace that cannot be placed again).
-func nodePlan(src string, l LangWarm, tool string) (nodemods.Plan, bool) {
-	switch {
-	case pnpmRoot(l):
-		return nodemods.MakePlan(src, l.Dir, langInputFiles(l))
-	case nodemods.NpmRoot(l.Commands):
-		return nodemods.MakeNpmPlan(src, l.Dir, langInputFiles(l), tool)
-	}
-	return nodemods.Plan{}, false
-}
 
 // loadNodes reads the units recorded in root; a root no longer warmed has none.
 func loadNodes(root string, langs []LangWarm) nodemods.Record {
@@ -79,4 +56,13 @@ func (p *skipProc) Kill() error { return nil }
 func (p *skipProc) Wait() (Exit, error) {
 	p.lease.Close()
 	return Exit{}, nil
+}
+
+// InstallLinked is the check stage's skip of a prepare install for a process
+// inside the sandbox (the session's L0 script, D-673): the same link-or-drop
+// against the files checkout has now, then the same judgment. Without a
+// nodemods.VersionEnv (no warm version) nothing is skipped.
+func InstallLinked(checkout, dir string, argv []string) bool {
+	ver := os.Getenv(nodemods.VersionEnv)
+	return ver != "" && nodemods.Redundant(dir, argv, nodemods.Sync(ver, checkout))
 }

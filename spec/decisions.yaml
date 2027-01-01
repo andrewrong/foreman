@@ -2001,3 +2001,9 @@ decisions:
     enforced_by: "test:sandbox-exports-cpu-share；test:launch-spec-carries-js-worker-cap；test:cpu-command-exports-share"
     status: active
     # end D-730
+  - id: D-731
+    date: 2027-01-01
+    statement: "（任务 743；owner 定：foreman 的流程对所有项目一样、由 foreman 固定，项目配置只说怎么跑；本机不能反复跑全量套件，通过过的代码不重测。补充 D-135、D-221、D-222，修订 D-411 中“重启后体检全部重跑”对套件部分的效果，只在文本里引用，F8。）D-731：① coder 会话（首轮与修复轮）的 L0 脚本不跑完整测试套件：项目顶层 l0、[profile.*]、[[ci]] l0 中被识别为整套件的命令（internal/spec/suite：go test ./...、无过滤的 cargo test、pytest、npm/pnpm/yarn/bun test、vitest run、jest、覆盖全部或八成以上测试文件的 node/tsx --test，含 sh -c 内的）不执行；sh -c 里用 && 或 ; 串的其余部分照跑。代之以受本次改动影响的测试：改动的测试文件必跑；go 跑改动包；rust 跑改动 crate（-p）；python 用 ruff analyze graph、node 用 esbuild metafile 选受影响的测试，选不出来时只跑改动的测试文件；node 里经 new URL(\"../…\", import.meta.url) 字符串字面量指名的仓库文件同样算依赖（与 import 一样传递）；vitest、jest 用自带的 related 选择。foreman 自己拼的 node 测试命令带 --test-concurrency=$FOREMAN_CPU_SHARE（D-730）。coder 提示词要求只经该脚本跑测试，手工只跑单个文件。check 阶段照旧跑整套件。② check 阶段与主干体检对整套件命令复用 foreman 自己的通过记录（global.db meta，键：项目、git tree、目录、确切命令、工具链解析结果、项目配置与沙箱设置；不含 foreman 版本，lockfile 在 tree 里）：只记录 foreman 在干净检出里退出 0 的运行，不记失败、超时、按 base 免责的结果，会话里的运行与 l0-check.state 一律不算；24 小时过期，复用不续期；同一 tree 上任何测试命令失败即删除该 tree 的全部记录。只复用套件（其他命令可能读 FOREMAN_BASE_SHA）。复用写进 L0 日志、foremand 日志与 check_pass 的 note（来自哪个 run、何时）。foreman 新版本后体检照旧重跑探测、安装、类型检查与 lint，套件结果复用。验收命令（D-238）不复用也不记录。③ 全机同时只跑一个整套件：daemon 侧以 <home>/run/suite-slot 的 flock 槽（复用 cpubudget）串行，等待发生在命令时限开始之前。限度：make 等自定义脚本里的套件识别不出；PATH 上系统工具原地升级而路径不变时不重跑（至多 24 小时）；改动只涉及非源码文件（夹具、数据）时会话里选不出受影响的测试，由 check 阶段兜底。"
+    enforced_by: "test:suite-recognised-whole-commands；test:suite-session-related-tests；test:suite-pass-reused-only-for-foremans-own-pass；test:suite-key-tells-runs-apart；test:suite-records-expire-and-follow-config；test:suite-slot-one-per-host；test:one-test-process-four-languages"
+    status: active
+    # end D-731

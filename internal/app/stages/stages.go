@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/suite"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	stageintegrate "github.com/andrewrong/foreman/internal/stage/integrate"
@@ -180,6 +181,8 @@ func (w Workspace) Diff(ctx context.Context, d sched.DiffSpec) string {
 
 // Check is sched.CheckStage over stage/check.
 type Check struct {
+	// Suites keeps whole suites to one at a time and one pass per tree (D-731).
+	Suites       suite.Runs
 	Integ        *integrate.Dir
 	Mirror       *session.Mirror // D-154: updated and merged into the head before L0
 	Launcher     launch.Launcher
@@ -203,7 +206,7 @@ type Check struct {
 }
 
 func (c Check) Env() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock}
+	return stagecheck.Env{Integ: c.Integ, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Suites: c.Suites}
 }
 
 func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
@@ -216,7 +219,7 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 }
 
 func (c Check) runEnv() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn, Approved: c.Approved}, Proof: c.Proof, Routing: c.Routing}
+	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn, Approved: c.Approved}, Proof: c.Proof, Routing: c.Routing, Suites: c.Suites}
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {

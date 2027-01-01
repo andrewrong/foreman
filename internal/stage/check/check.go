@@ -21,6 +21,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/suite"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/foreman/internal/workspace/session"
@@ -70,6 +71,9 @@ type Env struct {
 	// without a project budget). Clock times it; nil is the real clock.
 	L0Timeout time.Duration
 	Clock     clock.Clock
+	// Suites keeps whole test suites to one at a time and one pass per tree
+	// (D-731); nil runs every command.
+	Suites suite.Runs
 
 	// scanner redacts the logs of one Run; built once per entry point (withScanner).
 	scanner *privguard.Scanner
@@ -155,7 +159,9 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 	}
 	ev, err := runL0(ctx, env, j)
 	if err == nil && ev.Name == model.EventCheckPass && len(r.Acceptance) > 0 { // D-238
+		reused := ev.Note
 		ev, err = runAcceptance(ctx, env, j, r.Acceptance)
+		ev.Note = cmp.Or(ev.Note, reused)
 	}
 	if err == nil && ev.Name == model.EventCheckPass {
 		ev.Note = deferredNote(ev.Note, r.CIItems)
@@ -324,6 +330,8 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		// Nothing else uses this Run's TMPDIR: health checks of one directory run one at a time.
 		_ = launch.RemoveShortTmp(r.RunID, r.RunDir)
 	}
+	sr := &suiteRun{step: suite.Step{RunID: r.RunID, Unkept: r.PrepareOnly}}
+	env.Toolchain = sr.recordTools(env)
 	pol, cleanup, err := sandboxFor(ctx, env, r.RunID, r.RunDir, "l0", head, true, false)
 	defer cleanup()
 	if err != nil {
@@ -341,13 +349,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	}
 	// D-108: the log is also written to the Run directory, so a failed Run's
 	// evidence can be kept. It is redacted like the log tail (C-09).
-	defer func() {
-		if r.RunDir == "" {
-			return
-		}
-		name := cmp.Or(r.LogFile, L0LogFile)
-		_ = os.WriteFile(filepath.Join(r.RunDir, name), []byte(env.redact(log.String())), 0o600)
-	}()
+	defer writeRunLog(env, r, &log)
 	var steps []l0Step
 	if len(r.Profiles) > 0 {
 		steps, err = planLangSteps(ctx, env, pol, pol.SessionRepo(), r, &log)
@@ -366,12 +368,20 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		steps = append(steps, l0Step{argv: argv, dir: "."})
 	}
 	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
+	sr.begin(ctx, env, head, pol.SessionRepo())
 	for _, st := range steps {
 		argv := conciseArgv(withBase(st.argv, r.Base))
 		logCommand(&log, st.dir, argv)
 		shown := argv
 		if r.Failed != nil {
 			*r.Failed = shown
+		}
+		skip, done, serr := sr.enter(ctx, env, st, argv, &log) // D-731
+		switch {
+		case serr != nil:
+			return model.Event{}, serr
+		case skip:
+			continue
 		}
 		// The project's CPU budget reaches L0 through the policy (GOMAXPROCS, CF-12).
 		// own is this command's output alone: only it is classified (D-105 1), so
@@ -387,6 +397,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		recordCmdTime(env, r, st.prepare, shown, began, env.clk().Now(), exit, err)
 		timedOut := ctx.Err() == nil && context.Cause(cctx) == context.DeadlineExceeded
 		stop()
+		done(exit, err, timedOut)
 		if line := cl.End(); line != "" {
 			fmt.Fprintln(&log, line)
 		}
@@ -425,7 +436,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			fmt.Fprintf(&log, "$ %s\n# every failure also fails on the base; not caused by this change\n", strings.Join(shown, " "))
 		}
 	}
-	return model.Event{Name: model.EventCheckPass, Head: head}, nil
+	return model.Event{Name: model.EventCheckPass, Head: head, Note: strings.Join(sr.reused, "；")}, nil
 }
 
 func (j l0Job) cut(limit time.Duration) {
@@ -467,6 +478,14 @@ func envEvent(j l0Job, shown []string, out, sig string) model.Event {
 	}
 	return model.Event{Name: model.EventInfra, Head: j.Head, LogTail: logTail(out),
 		Detail: EnvDetailPrefix + sig + " in " + strings.Join(shown, " ")}
+}
+
+// writeRunLog keeps the log of a Run in its directory (D-108).
+func writeRunLog(env Env, r l0Job, log *bytes.Buffer) {
+	if r.RunDir == "" {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(r.RunDir, cmp.Or(r.LogFile, L0LogFile)), []byte(env.redact(log.String())), 0o600)
 }
 
 // failedCommand turns the failure of an L0 command into its event (D-105): an

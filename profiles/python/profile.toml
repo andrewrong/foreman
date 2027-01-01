@@ -6,7 +6,7 @@ generated = ["**/genpb/**", "**/*_pb2.py", "**/*_pb2_grpc.py"]
 tools = ["uv"] # the python version comes from uv (requires-python, .python-version)
 l0 = [
   ["uv", "run", "--frozen", "ruff", "check", "{files}"],
-  ["uv", "run", "--frozen", "pytest"], # no test selection yet: the root's testpaths run
+  ["uv", "run", "--frozen", "pytest"], # the check stage; a coder session runs only the related tests (D-731)
 ]
 full = [
   ["uv", "run", "--frozen", "ruff", "check", "."],

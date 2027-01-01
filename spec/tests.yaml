@@ -1390,6 +1390,7 @@ tests:
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546","D-729"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
+- {"name":"test:one-test-process-four-languages","covers":["D-731"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}
 - {"name":"test:open-requirements-fault-listed-as-dev-session","covers":["D-368"]}
@@ -2113,6 +2114,12 @@ tests:
 - {"name":"test:stuck-covers-idle-waiting-states","covers":["D-362"]}
 - {"name":"test:submit-skill-bundle-example-valid","covers":["D-598"]}
 - {"name":"test:submit-skill-examples-valid","covers":["skills:skills"]}
+- {"name":"test:suite-key-tells-runs-apart","covers":["D-731"]}
+- {"name":"test:suite-pass-reused-only-for-foremans-own-pass","covers":["D-731"]}
+- {"name":"test:suite-recognised-whole-commands","covers":["D-731"]}
+- {"name":"test:suite-records-expire-and-follow-config","covers":["D-731"]}
+- {"name":"test:suite-session-related-tests","covers":["D-731"]}
+- {"name":"test:suite-slot-one-per-host","covers":["D-731"]}
 - {"name":"test:supervise-crash-cap","covers":["D-479"]}
 - {"name":"test:supervise-restarts-until-cap","covers":["D-479"]}
 - {"name":"test:sweep-refs-finished-only","covers":["D-670"]}
