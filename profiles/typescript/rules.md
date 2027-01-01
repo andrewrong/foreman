@@ -8,5 +8,6 @@
 - Run commands through the package manager (`pnpm exec eslint ...`), not global binaries. Follow the existing eslint config; do not add `eslint-disable` without a reason in a comment.
 - Components and modules: one responsibility per file, named exports, no circular imports. Keep side effects out of module top level.
 - Tests (vitest): colocate as `*.test.ts(x)`, test observable behaviour, not implementation details or snapshots of large trees. Use fake timers instead of real waits. Do not assert that a mock was called as the only check.
+- A test script that runs `node --test` or `tsx --test` must pass `--test-concurrency=${FOREMAN_CPU_SHARE:-0}` (foreman's CPU share; 0 outside foreman is Node's default), else Node starts one process per core.
 - Do not edit generated code (`generated/` directories, `*.d.ts`); change its source and regenerate.
 - Changes to package.json, lockfiles, tsconfig*.json or tool configs make L0 run the full suite; keep them intentional.

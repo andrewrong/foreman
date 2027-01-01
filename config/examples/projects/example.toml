@@ -54,6 +54,8 @@ access = "ro"                              # ro | rw (rw only for owner windows)
 [l0_budget]                                # CF-12
 timeout = "120s"
 gomaxprocs = 2
+# Test scripts of runners without a variable of their own read the share (D-730):
+#   node --test --test-concurrency=${FOREMAN_CPU_SHARE:-0}
 
 [access]                                   # CF-06
 r1_declared = ["github.com"]            # D-365: hosts added to the sandbox network allowlist

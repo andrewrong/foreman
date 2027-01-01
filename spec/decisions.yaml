@@ -1995,3 +1995,9 @@ decisions:
     enforced_by: "test:wait-cause-names-the-unserved-project；test:wait-cause-follows-the-current-cause；test:web-healthz-unknown-path；test:stall-unchecked-project-lists-waiting-requirements；test:onboarding-unsettled-matches-dispatch-gate"
     status: active
     # end D-729
+  - id: D-730
+    date: 2027-01-01
+    statement: "（任务 742；事因：pi-agent-lab 的 coder 会话跑 npm test（经 tsx 的 node --test，约 3500 个测试、一文件一进程），Node 默认起 13 个进程占满 14 核；GOMAXPROCS 与 VITEST_MAX_WORKERS 管不到它，NODE_OPTIONS 拒绝 --test-concurrency。补充 D-604、D-607、D-614，只在文本里引用，F8。）D-730：① sandbox/policy 的 Env（会话、L0/check、验收等沙箱进程）在 GOMAXPROCS、VITEST_MAX_WORKERS 之外同值设置 FOREMAN_CPU_SHARE（>= 1 的整数，同一份 D-614 计算；预算未设则不设置；保留名，凭据与 ExtraEnv 不得覆盖）。② foreman cpu -- 的子进程也得到 FOREMAN_CPU_SHARE：取拿到的核数，不高于继承到的 GOMAXPROCS；外层已设的 FOREMAN_CPU_SHARE 原样保留。③ 项目测试脚本写 --test-concurrency=${FOREMAN_CPU_SHARE:-0}（foreman 之外 0 即 Node 默认）；写在 profiles/typescript/rules.md 与项目配置样例。④ 不自动给直接调用的 node --test、tsx --test 加参数：实际事故经 npm test 脚本，识别 L0 argv 看不到脚本内部，会话里自己跑的命令也不经 foreman；不做 node 的 PATH 包装。未覆盖：不改脚本的项目仍按 Node 默认起进程。"
+    enforced_by: "test:sandbox-exports-cpu-share；test:launch-spec-carries-js-worker-cap；test:cpu-command-exports-share"
+    status: active
+    # end D-730

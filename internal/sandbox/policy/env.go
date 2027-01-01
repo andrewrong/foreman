@@ -23,10 +23,14 @@ const pnpmVerifyDepsEnv = "pnpm_config_verify_deps_before_run"
 // config to cap its worker pool (D-607); jest has no env equivalent (--maxWorkers only).
 const jsWorkersEnv = "VITEST_MAX_WORKERS"
 
+// cpuShareEnv is the tool-neutral name of the same share, for test scripts of
+// runners with no variable of their own, e.g. node --test (D-730).
+const cpuShareEnv = "FOREMAN_CPU_SHARE"
+
 func reserved() map[string]bool {
 	return map[string]bool{
 		"PATH": true, "HOME": true, "TMPDIR": true, "LANG": true, "TERM": true,
-		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true, jsWorkersEnv: true,
+		"GOCACHE": true, "GOMODCACHE": true, "GOCACHEPROG": true, EnvGoCacheBase: true, "GOFLAGS": true, "GOPROXY": true, "GOTOOLCHAIN": true, "GOMAXPROCS": true, jsWorkersEnv: true, cpuShareEnv: true,
 		"CLAUDE_TMPDIR": true, "XDG_RUNTIME_DIR": true, pnpmVerifyDepsEnv: true, "CLAUDE_CODE_TMPDIR": true, "GOTMPDIR": true, "TMPPREFIX": true,
 		"GIT_CONFIG_GLOBAL": true, "GIT_CONFIG_NOSYSTEM": true, "UV_LINK_MODE": true, "SDKROOT": true,
 		"MISE_OFFLINE": true, "MISE_AUTO_INSTALL": true, "MISE_EXEC_AUTO_INSTALL": true, "MISE_NOT_FOUND_AUTO_INSTALL": true, "MISE_TRUSTED_CONFIG_PATHS": true, "MISE_DATA_DIR": true,
@@ -149,6 +153,7 @@ func (p Policy) Env() []string {
 	if n := in.procShare(); n > 0 {
 		m["GOMAXPROCS"] = strconv.Itoa(n)
 		m[jsWorkersEnv] = strconv.Itoa(n) // D-607: JS test runners spawn one worker per core unless capped
+		m[cpuShareEnv] = strconv.Itoa(n)
 	}
 	if in.Model != nil {
 		m[in.Model.Name] = in.Model.Value

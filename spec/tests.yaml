@@ -525,6 +525,7 @@ tests:
 - {"name":"test:cpu-budget-run-holds-slots-under-nice","covers":["D-604"]}
 - {"name":"test:cpu-budget-shrinks-with-foreign-load","covers":["D-604"]}
 - {"name":"test:cpu-budget-wait-ends-on-cancel","covers":["D-604"]}
+- {"name":"test:cpu-command-exports-share","covers":["D-730"]}
 - {"name":"test:cpu-command-holds-go-cache-lock","covers":["D-604"]}
 - {"name":"test:cpu-command-holds-slots","covers":["D-604"]}
 - {"name":"test:cpu-command-runs-under-budget","covers":["D-604"]}
@@ -1159,7 +1160,7 @@ tests:
 - {"name":"test:launch-holds-go-cache-lock","covers":["D-629"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
-- {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607"]}
+- {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607","D-730"]}
 - {"name":"test:launch-srt-argv-starts-with-node-dir-node","covers":["D-532"]}
 - {"name":"test:launch-srt-runs-on-node-dir-node","covers":["D-532"]}
 - {"name":"test:launch-toolchain-node-beats-node-dir","covers":["D-532"]}
@@ -1800,6 +1801,7 @@ tests:
 - {"name":"test:sandbox-cpu-share-adapts-to-load","covers":["D-614"]}
 - {"name":"test:sandbox-env-carries-sdk-root","covers":["D-366"]}
 - {"name":"test:sandbox-env-has-only-allowed-credentials","covers":["D-065","D-066"]}
+- {"name":"test:sandbox-exports-cpu-share","covers":["D-730"]}
 - {"name":"test:sandbox-goflags-no-vcs","covers":["D-694"]}
 - {"name":"test:sandbox-layout-policy","covers":["D-068"]}
 - {"name":"test:sandbox-log-dirs-denied","covers":["D-650"]}
