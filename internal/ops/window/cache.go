@@ -59,18 +59,30 @@ func privateDirs(e Env, id string) (cache, tmp string) {
 		filepath.Join(root, tmp)
 }
 
-// usePrivateDirs creates a requirement window's directories, which the sandbox
-// would not let the session create, and points the session at them.
-func usePrivateDirs(e Env, id string, vars map[string]string) error {
+// privateVars points a requirement window's session at its own directories and
+// returns them: the sandbox would not let the session create them.
+func privateVars(e Env, id string, vars map[string]string) []string {
 	cache, tmp := privateDirs(e, id)
-	for _, d := range []string{cache, tmp} {
-		if err := os.MkdirAll(d, 0o700); err != nil {
-			return fmt.Errorf("建不了需求窗口的缓存或临时目录：%w", err)
-		}
-	}
 	for name, sub := range cacheDirs() {
 		vars[name] = filepath.Join(cache, sub)
 	}
 	vars["TMPDIR"] = tmp
+	return []string{cache, tmp}
+}
+
+// makeDirs creates a requirement window's cache and temporary directories.
+func makeDirs(dirs []string) error {
+	for _, d := range dirs {
+		if err := os.MkdirAll(d, 0o700); err != nil {
+			return fmt.Errorf("建不了需求窗口的缓存或临时目录：%w", err)
+		}
+	}
 	return nil
+}
+
+// liveDir is where the hooks of a window keep what the session has been told
+// (D-726): in the window's cache, which its sandbox may write.
+func liveDir(e Env, id string) string {
+	cache, _ := privateDirs(e, id)
+	return filepath.Join(cache, "live")
 }

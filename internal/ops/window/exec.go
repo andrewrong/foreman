@@ -1,7 +1,6 @@
 package window
 
 import (
-	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,11 +16,6 @@ import (
 	"github.com/andrewrong/foreman/internal/ops/wincap"
 )
 
-// The generic role text of every window; role.md adds what is specific to one.
-//
-//go:embed role.md
-var genericRole string
-
 var sessionRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // record is the SessionStart hook: it keeps the id of the running session so
@@ -32,6 +26,7 @@ func record(id string, e Env) error {
 	}
 	var hook struct {
 		SessionID string `json:"session_id"`
+		Source    string `json:"source"`
 	}
 	if err := json.NewDecoder(io.LimitReader(e.Stdin, 1<<20)).Decode(&hook); err != nil {
 		return fmt.Errorf("hook input: %w", err)
@@ -39,7 +34,14 @@ func record(id string, e Env) error {
 	if !sessionRE.MatchString(hook.SessionID) {
 		return fmt.Errorf("hook input: %q is not a session id", hook.SessionID)
 	}
-	return os.WriteFile(filepath.Join(windowDir(e.Home, id), sessionFile), []byte(hook.SessionID+"\n"), 0o600)
+	if err := os.WriteFile(filepath.Join(windowDir(e.Home, id), sessionFile), []byte(hook.SessionID+"\n"), 0o600); err != nil {
+		return err
+	}
+	if hook.Source != "compact" && hook.Source != "clear" {
+		return nil
+	}
+	wincap.Forget(liveDir(e, id)) // D-726: only the start's text is left
+	return wincap.AddContext(e.Stdout, "SessionStart", update(e, id, wincap.Cap))
 }
 
 // recordedSession reads the id back. The window can write the file, so only a
@@ -148,32 +150,6 @@ func settingsJSON(e Env, m machine, w Window, env map[string]string) (string, er
 	return string(b), err
 }
 
-// rolePrompt is the standing text of a window: the generic rules with its
-// ability list, its own role.md, and nothing that changes while it runs.
-func rolePrompt(e Env, m machine, w Window, abilities string) (string, error) {
-	dir := windowDir(e.Home, w.ID)
-	own, err := os.ReadFile(filepath.Join(dir, roleFile))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", err
-	}
-	private := ""
-	if w.Kind == kindReq { // D-686
-		private = "\n" + filepath.Join(dir, privateDir) + " holds this project's private documents (old design notes,\n" +
-			"personal notes). Never copy them into the repository, a commit, a draft's text or a pull request.\n"
-	}
-	text := strings.NewReplacer(
-		"{private}", private,
-		"{id}", w.ID, "{kind}", map[string]string{kindDev: "development", kindReq: "requirement"}[w.Kind],
-		"{project}", w.Project, "{cwd}", w.Cwd, "{state}", filepath.Join(dir, stateFile),
-		"{archive}", filepath.Join(dir, archiveDir),
-		"{abilities}", abilities, "{foreman}", shellQuote(m.Foreman), "{inbox}", filepath.Join(e.Home, "inbox"),
-	).Replace(genericRole)
-	if s := strings.TrimSpace(string(own)); s != "" {
-		text += "\n## This project\n\n" + s + "\n"
-	}
-	return text, nil
-}
-
 // abilitySet is the window's part of the one ability list (D-706).
 func abilitySet(e Env, m machine, w Window) wincap.Set {
 	kind := wincap.KindReq
@@ -183,15 +159,16 @@ func abilitySet(e Env, m machine, w Window) wincap.Set {
 	return wincap.Open(e.Home, w.Project, wincap.Facts{Kind: kind, Lean: w.Profile == "lean", Foreman: shellQuote(m.Foreman), Prod: e.Prod})
 }
 
-// instructions are the standing text and the generated skills; mark is both
-// with the binary's path, which every release moves, taken out.
-func instructions(e Env, m machine, w Window) (prompt string, skills wincap.Skills, mark string, err error) {
-	set := abilitySet(e, m, w)
-	if prompt, err = rolePrompt(e, m, w, set.ShortList()); err != nil {
-		return "", nil, "", err
+// windowText is the standing text and the generated skills of a window.
+func windowText(e Env, m machine, w Window) (wincap.Text, error) {
+	set, dir := abilitySet(e, m, w), windowDir(e.Home, w.ID)
+	r := wincap.Role{ID: w.ID, Project: w.Project, Cwd: w.Cwd, Foreman: shellQuote(m.Foreman), Inbox: filepath.Join(e.Home, "inbox"),
+		State: filepath.Join(dir, stateFile), Archive: filepath.Join(dir, archiveDir), OwnFile: filepath.Join(dir, roleFile)}
+	if w.Kind == kindReq {
+		r.Private = filepath.Join(dir, privateDir)
 	}
-	skills = set.Skills()
-	return prompt, skills, strings.ReplaceAll(prompt+skills.Text(), shellQuote(m.Foreman), "foreman") + wincap.LoadFlag, nil
+	prompt, err := set.Prompt(r)
+	return wincap.Text{Prompt: prompt, Skills: set.Skills()}, err
 }
 
 // withEnv returns environ with the given variables set; drop removes others.
@@ -220,6 +197,62 @@ func sortedKeys(m map[string]string) []string {
 
 // D-665: every window compacts at this context size, new or resumed.
 const autoCompactWindow = "300k"
+
+// fixedFlags are claude's flags of every start of a window, around the values
+// of one start.
+func fixedFlags(w Window, values ...string) []string {
+	flags := append([]string{"--dangerously-skip-permissions", "--name", sessionName(w.ID)}, values...)
+	flags = append(flags, "--autocompact", autoCompactWindow)
+	// D-376: the development window always starts on Opus with medium effort,
+	// fresh or resumed. Requirement windows keep claude's own defaults.
+	if w.Kind == kindDev {
+		flags = append(flags, "--model", "opus", "--effort", "medium")
+	}
+	return flags
+}
+
+// windowVars are the variables of a window's session and, for a requirement
+// window, the directories some of them name.
+func windowVars(e Env, w Window) (vars map[string]string, dirs []string) {
+	// D-335: the main window reads production as owner-main.
+	caller := w.ID
+	if w.ID == mainID {
+		caller = "owner-main"
+	}
+	vars = map[string]string{"FOREMAN_ROLE": w.ID, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
+	maps.Copy(vars, e.ModelEnv) // D-582: the alias mapping; safehouse gets the names through --env-pass
+	// D-706: the built-in advisor is off everywhere; a registered ability stands for it.
+	vars["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] = "1"
+	if w.Kind == kindDev {
+		// D-376: subagents without a model of their own must not inherit Opus.
+		vars["CLAUDE_CODE_SUBAGENT_MODEL"] = "sonnet"
+	}
+	if root := tmpRoot(e); root != "" {
+		vars["FOREMAN_TMP_ROOT"] = root // D-514: the project's own short test directories follow tmp_root
+	}
+	if w.Kind == kindReq {
+		dirs = privateVars(e, w.ID, vars)
+	}
+	return vars, dirs
+}
+
+// launchParts is what of a start cannot reach a running window (D-726). The
+// release directory a window reads is left out: every release moves it, and the
+// home, which holds it, is readable anyway.
+func launchParts(e Env, m machine, w Window, settings string) (wincap.Parts, error) {
+	sandbox := ""
+	if w.Kind == kindReq {
+		// The herdr socket is the caller's: `window list` runs elsewhere.
+		e.Environ = nil
+		profile, shellDir, err := renderProfile(e, m, w)
+		if err != nil {
+			return nil, err
+		}
+		dirs := slices.DeleteFunc(readDirs(e, m, w, shellDir), func(d string) bool { return d != e.Home && within(d, e.Home) })
+		sandbox = profile + strings.Join(slices.Concat(m.Safehouse, dirs), "\x00")
+	}
+	return wincap.LaunchParts(settings, sandbox, append(fixedFlags(w), m.Claude, wincap.LoadFlag))
+}
 
 // execWindow replaces this process with the window's claude session.
 func execWindow(id string, cont bool, e Env) error {
@@ -253,37 +286,26 @@ func execWindow(id string, cont bool, e Env) error {
 		return err
 	}
 
-	// D-335: the main window reads production as owner-main.
-	caller := id
-	if id == mainID {
-		caller = "owner-main"
-	}
-	vars := map[string]string{"FOREMAN_ROLE": id, "FOREMAN_CALLER": caller, "FOREMAN_HOME": e.Home}
-	maps.Copy(vars, e.ModelEnv) // D-582: the alias mapping; safehouse gets the names through --env-pass
-	prompt, skills, mark, err := instructions(e, m, w)
+	text, err := windowText(e, m, w)
 	if err != nil {
 		return err
 	}
+	prompt := text.Prompt
 	if w.Kind == kindDev && e.Notes != nil {
-		prompt += openNotesSection(e.Notes, m)
+		prompt += wincap.OpenNotes(e.Notes, shellQuote(m.Foreman))
 	}
-	// D-706: the built-in advisor is off everywhere; a registered ability stands for it.
-	vars["CLAUDE_CODE_DISABLE_ADVISOR_TOOL"] = "1"
-	sweep(e.Home, id) // the hooks showed these already (D-434)
-	mail, err := pending(e.Home, id)
+	box := mailbox(e.Home, id)
+	box.Sweep() // the hooks showed these already (D-434)
+	mail, err := box.Pending()
 	if err != nil {
 		return err
 	}
-	prompt += mailboxSection(mail)
-	if w.Kind == kindDev {
-		// D-376: subagents without a model of their own must not inherit Opus.
-		vars["CLAUDE_CODE_SUBAGENT_MODEL"] = "sonnet"
+	if s := wincap.Section("These notes were left for you while you were not running. Each is shown once; act on them before anything else.", mail); s != "" {
+		prompt += "\n" + s
 	}
-	if root := tmpRoot(e); root != "" {
-		vars["FOREMAN_TMP_ROOT"] = root // D-514: the project's own short test directories follow tmp_root
-	}
+	vars, dirs := windowVars(e, w)
 	if w.Kind == kindReq {
-		if err := usePrivateDirs(e, id, vars); err != nil {
+		if err := makeDirs(dirs); err != nil {
 			return err
 		}
 		linkSkill(e, w) // D-522: the deployed foreman-submit skill, self-healing at every start
@@ -292,23 +314,22 @@ func execWindow(id string, cont bool, e Env) error {
 	if err != nil {
 		return err
 	}
-
-	argv := []string{claude, "--dangerously-skip-permissions", "--name", sessionName(id), "--settings", settings,
-		"--append-system-prompt", prompt}
-	argv = append(argv, wincap.Start(windowDir(e.Home, id), skills, mark, e.Stderr)...)
-	argv = append(argv, "--autocompact", autoCompactWindow)
-	// D-376: the development window always starts on Opus with medium effort,
-	// fresh or resumed. Requirement windows keep claude's own defaults.
-	if w.Kind == kindDev {
-		argv = append(argv, "--model", "opus", "--effort", "medium")
+	parts, err := launchParts(e, m, w, settings)
+	if err != nil {
+		return err
 	}
+
+	own := []string{"--settings", settings, "--append-system-prompt", prompt}
+	own = append(own, wincap.Start(windowDir(e.Home, id), liveDir(e, id), text, parts, e.Stderr)...)
+	argv := append([]string{claude}, fixedFlags(w, own...)...)
 	if session != "" {
-		argv = append(argv, "--resume", session)
+		// D-726: a resume else reuses the prompt recorded at the conversation's start.
+		argv = append(argv, "--system-prompt-snapshot", "off", "--resume", session)
 	}
 	// D-373: the development window is not sandboxed. It ships and deploys, so
 	// it reads foreman's data, runs ps and starts sandboxes of its own.
 	if w.Kind == kindDev {
-		if err := markDelivered(mail); err != nil {
+		if err := wincap.MarkDelivered(mail); err != nil {
 			return err
 		}
 		return e.Exec(claude, argv, withEnv(miseShimsFirst(e, e.Environ), vars, func(string) bool { return false }), w.Cwd)
@@ -337,27 +358,11 @@ func execWindow(id string, cont bool, e Env) error {
 	// Inside herdr, safehouse opens the herdr socket for what it is told about
 	// herdr. A requirement window that reached it could type into any pane.
 	env := withEnv(miseShimsFirst(e, e.Environ), vars, func(name string) bool { return strings.HasPrefix(name, "HERDR_") })
-	if err := markDelivered(mail); err != nil {
+	if err := wincap.MarkDelivered(mail); err != nil {
 		return err
 	}
 	announceSession(e, m, w, session)
 	return e.Exec(safehouse, argv, env, w.Cwd)
-}
-
-// openNotesSection is what main is shown at every start, fresh or -c: the notes
-// other windows left while it was closed (D-378). An unreadable list does not
-// stop the window; main is told to look itself.
-func openNotesSection(notes func() (string, error), m machine) string {
-	list, err := notes()
-	switch {
-	case err != nil:
-		return "\n## Open notes\n\nThe open notes could not be read (" + err.Error() + "). " +
-			"Run `" + shellQuote(m.Foreman) + " note list` yourself before anything else.\n"
-	case strings.TrimSpace(list) == "":
-		return ""
-	}
-	return "\n## Open notes\n\nOther windows left these notes while you were closed. Handle them first, then run `" +
-		shellQuote(m.Foreman) + " note done <id>` for each one finished.\n\n" + list + "\n"
 }
 
 // readDirs lists what a requirement window may read besides its own project:

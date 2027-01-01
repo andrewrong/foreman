@@ -7,6 +7,8 @@ import (
 	"io"
 	"slices"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/ops/wincap"
 )
 
 // A running window is pushed its mailbox (D-428), in the two ways claude and
@@ -19,9 +21,10 @@ const wakeText = "foreman: a note was left in your mailbox. It is shown with thi
 // drainEvents are the hooks that drain the mailbox.
 func drainEvents() []string { return []string{"UserPromptSubmit", "PostToolUse"} }
 
-// drain is the hook `window _drain <id>`: it prints the pending notes as
-// additional context for the hook's event and moves them to delivered/, so a
-// note is shown once. With nothing pending it prints nothing.
+// drain is the hook `window _drain <id>`: it prints as additional context for
+// the hook's event the pending notes, which move to delivered/, and with a
+// prompt of the owner what changed of the window's text (D-726). Each is shown
+// once. With nothing to show it prints nothing.
 func drain(id string, e Env) error {
 	if !validID(id) {
 		return fmt.Errorf("窗口名 %q 无效", id)
@@ -35,24 +38,44 @@ func drain(id string, e Env) error {
 	if !slices.Contains(drainEvents(), hook.Event) {
 		return nil
 	}
-	ns, err := pending(e.Home, id)
-	if err != nil || len(ns) == 0 {
+	box := mailbox(e.Home, id)
+	ns, err := box.Pending()
+	if err != nil {
 		return err
 	}
-	if err := markSeen(e.Home, id, ns); err != nil { // before printing: never show what cannot be recorded
-		return fmt.Errorf("mailbox cannot be marked read (%d note(s) not shown): %v", len(ns), err)
+	if len(ns) > 0 {
+		if err := box.MarkSeen(ns); err != nil { // before printing: never show what cannot be recorded
+			return fmt.Errorf("mailbox cannot be marked read (%d note(s) not shown): %v", len(ns), err)
+		}
 	}
-	var b strings.Builder
-	b.WriteString("## Mailbox\n\nThese notes were left for you by foreman while you were running. Each is shown once; act on them before continuing.\n")
-	for i, n := range ns {
-		fmt.Fprintf(&b, "\n### Note %d, from %s, %s\n\n%s\n", i+1, n.from, n.at, n.text)
+	text := wincap.Section("These notes were left for you by foreman while you were running. Each is shown once; act on them before continuing.", ns)
+	if hook.Event == "UserPromptSubmit" {
+		if u := update(e, id, wincap.Cap-len(text)-1); u != "" {
+			text = strings.TrimSuffix(u+"\n"+text, "\n")
+		}
 	}
-	out := map[string]any{"hookSpecificOutput": map[string]string{"hookEventName": hook.Event, "additionalContext": b.String()}}
-	if err := json.NewEncoder(e.Stdout).Encode(out); err != nil {
+	if err := wincap.AddContext(e.Stdout, hook.Event, text); err != nil {
 		return err
 	}
-	_ = markDelivered(ns) // only works outside the sandbox; the seen marker is the record (D-434)
+	_ = wincap.MarkDelivered(ns) // only works outside the sandbox; the seen marker is the record (D-434)
 	return nil
+}
+
+// update is what the session of window id has to be told of its own text, in at
+// most room bytes (D-726).
+func update(e Env, id string, room int) string {
+	return wincap.Deliver(liveDir(e, id), room, e.logf, func() (string, wincap.Text, error) {
+		w, err := load(e.Home, id)
+		if err != nil {
+			return "", wincap.Text{}, err
+		}
+		m, err := loadMachine(e)
+		if err != nil {
+			return "", wincap.Text{}, err
+		}
+		now, err := windowText(e, m, w)
+		return windowDir(e.Home, id), now, err
+	})
 }
 
 // LeaveNote leaves text in the mailbox of window id (foremand's own notes).
@@ -71,7 +94,7 @@ func LeaveNote(e Env, id, text string) error {
 // window, herdr rejecting a blocked agent) means the window was not reached.
 // A wake that is sent is logged with its sender and pending count.
 func Wake(e Env, id string) error {
-	ns, err := pending(e.Home, id)
+	ns, err := mailbox(e.Home, id).Pending()
 	if err != nil {
 		e.logf("wake window=%s skipped: mailbox unreadable: %v", id, err)
 		return fmt.Errorf("mailbox of %s unreadable, no wake sent: %w", id, err)

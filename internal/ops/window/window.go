@@ -250,20 +250,70 @@ func list(e Env) error {
 				status += "(" + s + ")"
 			}
 		}
-		waiting, err := pending(e.Home, w.ID)
+		waiting, err := mailbox(e.Home, w.ID).Pending()
 		if err != nil {
 			return err
 		}
 		stale := ""
-		if strings.HasPrefix(status, "运行中") { // D-706
-			if _, _, mark, err := instructions(e, m, w); err == nil && wincap.Stale(windowDir(e.Home, w.ID), mark) {
-				stale = "  要重开（说明已更新）"
+		if strings.HasPrefix(status, "运行中") { // D-706, D-726
+			vars, _ := windowVars(e, w)
+			settings, err := settingsJSON(e, m, w, vars)
+			var parts wincap.Parts
+			if err == nil {
+				parts, err = launchParts(e, m, w, settings)
 			}
+			if err == nil {
+				stale = wincap.Restart(windowDir(e.Home, w.ID), parts)
+			}
+			stale += wincap.Failure(liveDir(e, w.ID))
 		}
 		fmt.Fprintf(e.Stdout, "%-14s %-4s %-18s %-14s %s  留言 %d%s\n", w.ID, w.Kind, "to="+address, status, w.Cwd, len(waiting), stale+sets[i].Missing())
 	}
 	fmt.Fprint(e.Stdout, wincap.ProblemLines(sets))
 	return nil
+}
+
+// RefreshText is foremand's tick for what running windows read (D-726): it
+// brings the ability skills up to date, for a sandboxed window may not write its
+// own, and tells windows without the live hook through their mailbox.
+func RefreshText(e Env) error {
+	e.Home = resolve(e.Home)
+	m, err := loadMachine(e)
+	if err != nil {
+		return err
+	}
+	ws, err := windows(e.Home)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, w := range ws {
+		errs = append(errs, refreshText(e, m, w))
+	}
+	return errors.Join(errs...)
+}
+
+func refreshText(e Env, m machine, w Window) error {
+	dir := windowDir(e.Home, w.ID)
+	now, err := windowText(e, m, w)
+	if err != nil {
+		return err
+	}
+	if err := wincap.Refresh(dir, now.Skills); err != nil {
+		return err
+	}
+	note, told, err := wincap.Notice(dir, now)
+	if err != nil || note == "" {
+		return err
+	}
+	// A window that is not running gets the text with its next start.
+	if running, err := live(e, m, w.ID); err != nil || !running {
+		return err
+	}
+	if err := leave(e, w.ID, note); err != nil {
+		return err
+	}
+	return told()
 }
 
 // caps prints which window has which ability (D-706).

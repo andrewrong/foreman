@@ -1,8 +1,6 @@
 package window
 
 import (
-	"crypto/sha256"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -99,14 +97,16 @@ func TestWindowDiagnosingSkill(t *testing.T) {
 	}
 	contains(t, "the one source", skill, r.read(filepath.Join("..", "..", "..", "prompts", "skills", "diagnosing-bugs.md")))
 	contains(t, "adapter", skill, "these rules win", "Never edit the project", "never commit", "$TMPDIR", "foreman' prod", "ask the owner", "into the requirement")
-	// What `window list` compares covers the new skill too.
-	mark := strings.ReplaceAll(prompt+abilities+skill, shellQuote(r.exe), "foreman") + "--plugin-dir"
-	if got := strings.TrimSpace(r.read(r.win("p0-req", "instructions.sha256"))); got != fmt.Sprintf("%x", sha256.Sum256([]byte(mark))) {
-		t.Errorf("the recorded digest does not cover the diagnosing skill")
-	}
 	if !strings.Contains(r.flag("--settings"), "enabledPlugins") {
 		t.Error("the window is no longer lean")
 	}
+	// What a running window is told covers the new skill too (D-726).
+	config := filepath.Join(r.home, "windows", "config.toml")
+	r.write(config, "foreman = \"/opt/new/foreman\"\n")
+	if got := r.prompt("p0-req"); !strings.Contains(got, "skill diagnosing-bugs") {
+		t.Errorf("a change of the diagnosing skill is not delivered:\n%s", got)
+	}
+	r.write(config, "")
 
 	mainPrompt, _ := r.launch("main")
 	if strings.Contains(mainPrompt, "diagnosing-bugs") {
@@ -317,61 +317,6 @@ func TestWindowLaunchSnapshot(t *testing.T) {
 			t.Errorf("%s variables = %q, want %q", tc.id, names, tc.env)
 		}
 	}
-}
-
-// A running window whose instructions changed since its start is marked; what
-// the window changes itself does not count.
-// test:window-list-stale-instructions (D-706)
-func TestWindowListStaleInstructions(t *testing.T) {
-	r := newRig(t)
-	note := "- n1: look at it\n"
-	r.notes = func() (string, error) { return note, nil }
-	r.ok("add", "main")
-	r.ok("add", "p0-req")
-	r.ok("_exec", "main")
-	r.ok("_exec", "p0-req")
-	running := `[{"name":"foreman-main"},{"name":"p0-req"}]`
-	marked := func(want ...bool) {
-		t.Helper()
-		r.agents = running
-		r.ok("list")
-		lines := strings.Split(strings.TrimSpace(r.out.String()), "\n")
-		if len(lines) != len(want) {
-			t.Fatalf("list:\n%s", r.out.String())
-		}
-		for i, l := range lines {
-			if strings.Contains(l, staleMark) != want[i] {
-				t.Errorf("row %d: marked = %v, want %v: %s", i, !want[i], want[i], l)
-			}
-		}
-		r.agents = "[]"
-	}
-	marked(false, false)
-
-	note = "- n2: another\n"
-	r.write(r.win("p0-req", stateFile), "new state\n")
-	r.write(filepath.Join(r.win("p0-req", mailboxDir), "1.md"), "mail\n")
-	marked(false, false)
-
-	// A new ability changes the skill, and so every window that lists it.
-	r.write(filepath.Join(r.home, "windows", "abilities.toml"), "[[ability]]\nname = \"new\"\nwhen = \"w\"\nhow = \"h\"\nwindows = [\"req\"]\n")
-	marked(false, true)
-	// Only the usage changed, not the short list: the skill counts too.
-	r.ok("_exec", "p0-req")
-	marked(false, false)
-	r.write(filepath.Join(r.home, "windows", "abilities.toml"), "[[ability]]\nname = \"new\"\nwhen = \"w\"\nhow = \"h2\"\nwindows = [\"req\"]\n")
-	marked(false, true)
-
-	running = `[{"name":"foreman-main"}]`
-	marked(false, false) // not running: nothing to reopen
-
-	// Running without a record: it was started before the record existed.
-	running = `[{"name":"foreman-main"},{"name":"p0-req"}]`
-	r.ok("_exec", "p0-req")
-	if err := os.Remove(r.win("main", "instructions.sha256")); err != nil {
-		t.Fatal(err)
-	}
-	marked(true, false)
 }
 
 // `window list --caps` prints which window has which ability.
