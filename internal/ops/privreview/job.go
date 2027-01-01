@@ -69,6 +69,7 @@ type Owner struct {
 // Daily runs the review off the caller's goroutine, one run at a time.
 type Daily struct {
 	on, busy atomic.Bool
+	running  atomic.Bool // an attempt, not only the question whether one is due
 	// bound puts the attempt limit on a run; nil is attemptLimit.
 	bound func(context.Context) (context.Context, context.CancelFunc)
 }
@@ -99,9 +100,11 @@ func (d *Daily) Tick(ctx context.Context, cfg schema.PrivacyReview, home string,
 		}
 	}
 	wg.Add(1)
+	d.running.Store(true)
 	go func() {
 		defer wg.Done()
 		defer d.busy.Store(false)
+		defer d.running.Store(false)
 		attempt(ctx, bound, runner{cfg: cfg, home: home}, st, now, db, to)
 	}()
 }
@@ -316,7 +319,15 @@ func (d *Daily) Lines(db *sqlite.DB) []string {
 	}
 	verdict := "完成"
 	switch {
+	case !st.Done && d.running.Load():
+		verdict = fmt.Sprintf("开始，正在运行（第 %d/%d 次）", st.Attempts, maxAttempts)
 	case !st.Done:
+		st.interrupted() // no attempt is at it any more
+		for _, name := range st.Pending {
+			if why := st.Why[name]; why != "" {
+				st.Failed = append(st.Failed, name+"："+why)
+			}
+		}
 		verdict = fmt.Sprintf("未完成（第 %d/%d 次），将重试", st.Attempts, maxAttempts)
 	case len(st.Failed) > 0:
 		verdict = "失败"
