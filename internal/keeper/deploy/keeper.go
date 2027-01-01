@@ -139,6 +139,7 @@ func sorted(m map[string]*services.Service) []*services.Service {
 // Run adopts what still runs, then polls until ctx ends.
 func (k *Keeper) Run(ctx context.Context) error {
 	k.selfID = fileID(k.SelfBin)
+	supervise.RoundStarting(k.Home, k.Clock.Now()) // before resuming: the due on file is the last keeper's (D-728)
 	if m, err := k.Services(); err == nil {
 		all := sorted(m)
 		for _, s := range all {
@@ -149,7 +150,6 @@ func (k *Keeper) Run(ctx context.Context) error {
 		k.Dep.ResumeAll(ctx, all)
 		k.loadPending(all)
 	}
-	supervise.RoundStarting(k.Home, k.Clock.Now())
 	tick := k.Tick
 	if tick <= 0 {
 		tick = 5 * time.Second

@@ -3,7 +3,8 @@
 //
 //   - serves the embedded SPA (or a "not built" page),
 //   - passes an allowlist of GETs through to foremand's Unix socket,
-//   - builds /api/services from the keeper's state files, read-only.
+//   - builds /api/services from the keeper's state files, read-only,
+//   - says on /healthz/keeper whether keeper is doing its rounds (D-728).
 //
 // It imports no forge or harness (test:web-no-github-import) and never writes.
 // Every /api answer is an Envelope: generated_at, the build id of this binary,
@@ -91,6 +92,7 @@ func New(o Options) http.Handler {
 	s := &Server{o: o}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
+	mux.HandleFunc("GET /healthz/keeper", s.keeperHealth) // D-728
 	mux.HandleFunc("GET /api/services", s.services)
 	mux.HandleFunc("GET /api/services/history", s.history)
 	mux.HandleFunc("GET /api/", s.proxy)

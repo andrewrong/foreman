@@ -16,10 +16,11 @@ const csp = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 's
 
 // guard wraps next with the checks of D-490 and the response headers. /healthz
 // is the keeper's probe: it passes before any identity check and says nothing
-// about the home.
+// about the home. /healthz/keeper is probed the same way (D-728) and says only
+// whether keeper does its rounds, with times.
 func (s *Server) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/healthz" && r.Method == http.MethodGet {
+		if (r.URL.Path == "/healthz" || r.URL.Path == "/healthz/keeper") && r.Method == http.MethodGet {
 			next.ServeHTTP(w, r)
 			return
 		}
