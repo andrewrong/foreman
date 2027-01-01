@@ -80,7 +80,7 @@ export function pipeStatus(r: Req, f: Facts): PipeStatus {
   if (openAskFor(r, f) || hold === 'owner') return 'ask'
   if (hold === 'rescue' || hold === 'replan' || r.phase === 'handed_off' || r.note) return 'failed'
   if (f.live.has(r.id)) return 'running'
-  if (r.bp_reason === 'quota') return 'quota'
+  if (r.wait_cause) return r.wait_cause.startsWith('模型额度') ? 'quota' : 'hold'
   if (r.bp_reason === 'deps' || (r.wait_for ?? []).length > 0) return 'blocked'
   if (hold !== 'none' || r.bp_reason || r.phase?.startsWith('hold_')) return 'hold'
   return 'queued'
@@ -90,6 +90,7 @@ export function pipeStatus(r: Req, f: Facts): PipeStatus {
 export function problemText(r: Req, f: Facts): string {
   const ask = openAskFor(r, f)
   if (ask) return `提问：${ask.title || ask.text || ask.ref || ''}`
+  if (r.wait_cause) return r.wait_cause
   if (r.note) return r.note
   if (r.fault) return `故障：${r.fault}`
   if ((r.wait_for ?? []).length > 0) return `等待前置 ${(r.wait_for ?? []).join('、')}`

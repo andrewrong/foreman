@@ -451,29 +451,6 @@ func (o *Onboarding) Failures(project string) []ObResult {
 	return nil
 }
 
-// Unsettled lists the projects whose latest check has an admission item that
-// really blocks dispatch: failed, which is what makes Served false. Unchecked
-// items block nothing and are not listed (D-546, amending D-428). Each
-// project comes with those items and their reasons; the daemon routes a stall
-// from it at runtime.
-func (o *Onboarding) Unsettled() map[string]string {
-	o.mu.Lock()
-	defer o.mu.Unlock()
-	out := map[string]string{}
-	for project, st := range o.state {
-		var parts []string
-		for _, r := range st.results {
-			if strings.HasPrefix(r.ID, "S") && r.Status == ObFail { // admission items
-				parts = append(parts, r.ID+"（"+r.Status+"）："+r.Detail)
-			}
-		}
-		if len(parts) > 0 {
-			out[project] = strings.Join(parts, "；")
-		}
-	}
-	return out
-}
-
 func trunc(s string, n int) string {
 	if len(s) > n {
 		return s[:n] + "..."

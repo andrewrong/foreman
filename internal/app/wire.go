@@ -247,7 +247,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.SetRunNoter(a.newHarnessNoter(cfg, sh, *a.noterIn)) // D-206
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
-		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{Limits: cfg.SessionLimits, Clock: cfg.Clock}, Halted: a.holdSessions(cfg), Breaker: func() bool { return a.breaker.Halted() }, Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
+		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{Limits: cfg.SessionLimits, Clock: cfg.Clock}, Halted: a.holdSessions(cfg), Breaker: func() bool { return a.breaker.Halted() }, QuotaPausedUntil: a.breaker.PausedUntil, Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git), RemoteHead: stages.RemoteHead(a.Stores.Work, a.projectMirror),
 		Accepting: a.accepting, Files: draft.Files(cfg.Home), Poll: pollConfig(cfg.Pipeline),
@@ -406,9 +406,10 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Check:        check,
 		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
 			Check: a.textChecker(cfg)},
-		Served:  func() bool { return a.Onboard.Served(cfg.Project) },
-		Held:    func() bool { return a.Onboard.ListsBroken(cfg.Project) },
-		Cleanup: stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions"), CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project), Integ: p.Integ, Mirror: p.Mirror},
+		Served:   func() bool { return a.Onboard.Served(cfg.Project) },
+		Unserved: func() string { return a.Onboard.Unserved(cfg.Project) },
+		Held:     func() bool { return a.Onboard.ListsBroken(cfg.Project) },
+		Cleanup:  stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions"), CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project), Integ: p.Integ, Mirror: p.Mirror},
 		Merge: stages.Merge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
 			Check: a.textChecker(cfg)},
 	}, nil

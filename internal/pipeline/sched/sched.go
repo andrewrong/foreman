@@ -88,6 +88,10 @@ type Deps struct {
 	// the breaker also leaves a finished L0 run uncollected (D-533).
 	Breaker func() bool
 
+	// QuotaPausedUntil, if set, is when the running usage-limit pause ends,
+	// the zero time when none runs (D-173, D-729).
+	QuotaPausedUntil func() time.Time
+
 	// Scarce, if set, says the model quota is scarce right now (D-210): for
 	// a while after a usage limit only work of effective priority P0 and P1
 	// takes a session; the rest waits. Nil means never scarce.

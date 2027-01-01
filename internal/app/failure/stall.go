@@ -27,6 +27,9 @@ const (
 	// service's deploy is not "auto"). The owner is told once, the main window
 	// never (D-433).
 	ActorDeployOwner Actor = "deploy-owner"
+	// ActorBlocked: requirements of an unserved project cannot start; the main
+	// window, the project's window and the owner are all told (D-729).
+	ActorBlocked Actor = "blocked"
 )
 
 // Stall is one thing that is stuck and needs somebody to act.
@@ -92,6 +95,9 @@ type Stalls struct {
 	// and blocks dispatch, with the reason; an unchecked item blocks nothing and
 	// is not listed (D-546).
 	Unchecked func(ctx context.Context) map[string]string
+	// Cause names what fails in a project Unchecked lists: a changed cause is
+	// told again (D-729). nil or "": the project's stall alone.
+	Cause func(project string) string
 }
 
 func (s Stalls) logf(f string, a ...any) {
@@ -194,6 +200,9 @@ func (s Stalls) deliver(ctx context.Context, st Stall, prefix string) error {
 	text := prefix + st.Text
 	if st.Actor == ActorDeployOwner {
 		return s.Owner(ctx, text)
+	}
+	if st.Actor == ActorBlocked {
+		return s.deliverBlocked(ctx, st, text)
 	}
 	if st.Actor == ActorMain {
 		if err := s.Main(ctx, text); err != nil {

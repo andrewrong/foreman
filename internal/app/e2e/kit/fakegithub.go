@@ -113,6 +113,8 @@ type FakeGitHub struct {
 	// listing answers (403 is a primary rate limit).
 	Workflows    map[string]string
 	WorkflowFail int
+	// NoSecretScan leaves the secret scan out of the listing (OB-7, D-729).
+	NoSecretScan bool
 	// NoAccess answers every read of the repository 404, as GitHub does for a
 	// private repository the token cannot read (D-633).
 	NoAccess bool
@@ -397,7 +399,10 @@ func (f *FakeGitHub) ListWorkflows(w http.ResponseWriter, out func(any)) {
 		_, _ = w.Write([]byte(`{"message":"workflow listing failed"}`))
 		return
 	}
-	list := []map[string]any{{"name": "secrets.yml", "type": "file", "path": ".github/workflows/secrets.yml"}}
+	list := []map[string]any{}
+	if !f.NoSecretScan {
+		list = append(list, map[string]any{"name": "secrets.yml", "type": "file", "path": ".github/workflows/secrets.yml"})
+	}
 	for name := range f.Workflows {
 		list = append(list, map[string]any{"name": name, "type": "file", "path": ".github/workflows/" + name})
 	}

@@ -1387,7 +1387,7 @@ tests:
 - {"name":"test:onboarding-flags-undeclared-pnpm","covers":["D-151"]}
 - {"name":"test:onboarding-reads-workflows-on-tracked-branch","covers":["D-145"]}
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
-- {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546"]}
+- {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546","D-729"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}
@@ -2054,7 +2054,7 @@ tests:
 - {"name":"test:stall-running-window-is-woken","covers":["D-428"]}
 - {"name":"test:stall-tick-routes-to-the-window","covers":["D-427"]}
 - {"name":"test:stall-told-once-then-reminded-once","covers":["D-427"]}
-- {"name":"test:stall-unchecked-project-lists-waiting-requirements","covers":["D-427"]}
+- {"name":"test:stall-unchecked-project-lists-waiting-requirements","covers":["D-427","D-729"]}
 - {"name":"test:stall-untouched","covers":["D-427"]}
 - {"name":"test:stall-wake-failure-tells-owner","covers":["D-428"]}
 - {"name":"test:stall-window-not-running-names-it-to-the-owner","covers":["D-427"]}
@@ -2309,7 +2309,9 @@ tests:
 - {"name":"test:volume-periodic-probe-detects-loss","covers":["D-542"]}
 - {"name":"test:volume-sandbox-eperm-is-not-volume-loss","covers":["D-542"]}
 - {"name":"test:volume-session-end-needs-direct-probe","covers":["D-542"]}
+- {"name":"test:wait-cause-follows-the-current-cause","covers":["D-729"]}
 - {"name":"test:wait-cause-logged-on-change","covers":["D-186"]}
+- {"name":"test:wait-cause-names-the-unserved-project","covers":["D-729"]}
 - {"name":"test:wake-sent-is-logged","covers":["D-457"]}
 - {"name":"test:wake-skips-when-mailbox-unreadable","covers":["D-457"]}
 - {"name":"test:warm-adds-uv-template-to-version-without-record","covers":["D-592"]}
@@ -2336,6 +2338,7 @@ tests:
 - {"name":"test:warm-writes-an-empty-record-for-a-project-without-dependencies","covers":["D-178"]}
 - {"name":"test:web-audit-list","covers":["D-507"]}
 - {"name":"test:web-config","covers":["D-490"]}
+- {"name":"test:web-healthz-unknown-path","covers":["D-729"]}
 - {"name":"test:web-keeper-health","covers":["D-728"]}
 - {"name":"test:web-keeper-health-access","covers":["D-728"]}
 - {"name":"test:web-no-github-import","covers":["D-490"]}

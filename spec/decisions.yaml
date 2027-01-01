@@ -1989,3 +1989,9 @@ decisions:
     enforced_by: "test:web-keeper-health；test:web-keeper-health-access；test:keeper-health-current-during-resume"
     status: active
     # end D-728
+  - id: D-729
+    date: 2027-01-01
+    statement: "（任务 741；事因：需求 R-pi-agent-lab-134 近 3 小时没开工，foreman req 显示“等待模型额度恢复”，实际原因是项目接入项 OB-8 未通过、项目不被服务，也没有人收到通知。补充 D-104、D-127、D-427、D-490，修订 D-546 里“开工前自检卡点只列准入项 S”这一点，只在文本里引用，F8。）D-729：① 状态机与重试不变（B05 仍记 reason=quota）。调度每个 Tick 在执行器之后，给蓝图流里 queued 或 waiting(quota) 的需求写 requirements.bp.wait_cause（中文），原因变了就改，不再等待就删：项目不被服务（列出未通过项与处理人；启动时被跳过、配置里已没有的项目另写）、主干健康闸门关闭、用量暂停（只有这时才说“模型额度”）、没有空闲会话槽位、其余资源闸门原因。foreman req、foreman status、web 页面显示它；没有记录时不再说“模型额度”。② 没送达的原因：卡点通知（D-427）的开工前自检只收 Onboarding.Unsettled 里 S 开头的准入项与启动失败的项目，OB-4..OB-8 与 CI 项不在内，所以无人被告知。改为收全部 fail 项（词表不可用的项目除外，D-708 已直接告知）。项目里有已受理或排队而开不了工的需求时，除主窗口留言外，还给该项目需求窗口的信箱与 owner 各发一次；键含首次发现时间与未通过项 id（另有真实失败项时，只能稍后重试的项不计入，免得一次读不到 GitHub 就当成新原因），重试不再发，原因变了再发；沿用 stall_after 宽限与 D-427 的一次提醒。③ foreman-web 对 /healthz/ 下的未知路径答 404；/healthz、/healthz/keeper 与其他路径的页面回落不变。"
+    enforced_by: "test:wait-cause-names-the-unserved-project；test:wait-cause-follows-the-current-cause；test:web-healthz-unknown-path；test:stall-unchecked-project-lists-waiting-requirements；test:onboarding-unsettled-matches-dispatch-gate"
+    status: active
+    # end D-729

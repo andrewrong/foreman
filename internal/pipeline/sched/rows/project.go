@@ -54,6 +54,9 @@ type Project struct {
 	// holds all of it; Runs already started are not killed. Onboarding
 	// (OB-4..OB-8, D-127) is what answers; nil means served.
 	Served func() bool
+	// Unserved, if set, says in Chinese why Served or Held keeps the project
+	// from starting work, "" when neither does (D-729).
+	Unserved func() string
 
 	// Held, if set, is asked before a requirement of this project is stepped;
 	// true leaves it where it is, counting no fault (D-708: the privacy gate's

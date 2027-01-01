@@ -26,7 +26,8 @@ func (s *Scheduler) blueprint(ctx context.Context) (bool, error) {
 	}
 	s.prunePolls(active) // a cancelled or dropped requirement stops its L0 run and its CI poll
 	s.pruneChecks(active)
-	return s.bp(ctx)
+	progressed, err := s.bp(ctx)
+	return progressed, errors.Join(err, s.recordWaitReasons(ctx)) // after the executor: why those still waiting wait
 }
 
 type BPHost struct{ s *Scheduler } // lends the stage handlers via one pseudo step per requirement

@@ -29,6 +29,7 @@ type Facts struct {
 	State           string    // blueprint state; "done" of a legacy requirement counts as merged and live
 	Since           time.Time // when the requirement entered State; zero = never recorded
 	Reason          string    // why it was dropped or handed off
+	WaitCause       string    // why it has not started, as the scheduler last saw it (D-729)
 	PR              int
 	Submitted       time.Time // the first run of the requirement
 	Merged          bool
@@ -115,6 +116,12 @@ func holdNeed(state string) string {
 }
 
 func waitOf(f Facts) string {
+	if f.WaitCause != "" {
+		if f.State == "waiting" {
+			return f.WaitCause + "（waiting）"
+		}
+		return f.WaitCause
+	}
 	switch f.State {
 	case "", "drafted", "queued":
 		return "排队等待开始开发"
@@ -129,7 +136,7 @@ func waitOf(f Facts) string {
 	case "merging":
 		return "等待合并"
 	case "waiting":
-		return map[string]string{"deps": "等待前置需求合并", "quota": "等待模型额度恢复", "infra": "等待基础设施恢复", "access": "等待访问授权"}[f.Reason] + "（waiting）"
+		return map[string]string{"deps": "等待前置需求合并", "quota": "等待开工条件满足（原因尚未记录）", "infra": "等待基础设施恢复", "access": "等待访问授权"}[f.Reason] + "（waiting）"
 	}
 	return "状态 " + f.State
 }

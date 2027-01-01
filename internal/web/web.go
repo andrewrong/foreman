@@ -93,6 +93,7 @@ func New(o Options) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("GET /healthz/keeper", s.keeperHealth) // D-728
+	mux.HandleFunc("/healthz/", http.NotFound)            // D-729: no page for an unknown probe
 	mux.HandleFunc("GET /api/services", s.services)
 	mux.HandleFunc("GET /api/services/history", s.history)
 	mux.HandleFunc("GET /api/", s.proxy)
