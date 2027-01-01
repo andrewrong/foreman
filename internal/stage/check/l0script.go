@@ -162,6 +162,7 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 		return 2
 	}
 	steps = append(steps, projectWideSteps(j)...)
+	steps = sessionSteps(ctx, req, j.Files, steps, &plog)
 
 	logf, err := os.Create(filepath.Join(req.RunDir, L0CheckLog))
 	if err != nil {

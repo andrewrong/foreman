@@ -84,6 +84,11 @@ func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
 	return tip, nil
 }
 
+// Tree is the git tree of commit rev: what a suite pass is recorded for (D-731).
+func (d *Dir) Tree(ctx context.Context, rev string) (string, error) {
+	return d.r.Line(ctx, d.Path, "rev-parse", "--verify", rev+"^{tree}")
+}
+
 // sameTree reports whether two commits have the identical tree.
 func (d *Dir) sameTree(ctx context.Context, a, b string) (bool, error) {
 	ta, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", a+"^{tree}")

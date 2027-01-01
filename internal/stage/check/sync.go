@@ -10,6 +10,9 @@ import (
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 )
 
+// Mirror is the session mirror the base is brought up to date from (MD-12).
+type Mirror interface{ Update(context.Context) error }
+
 // syncBase makes the head L0 runs on contain the default branch as it is now
 // (D-154). A session branch keeps the base it was cut from, so a toolchain
 // declared in mise.toml after that, or a file other requirements changed, is

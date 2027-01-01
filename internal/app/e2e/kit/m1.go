@@ -26,6 +26,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/shorttmp"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
@@ -44,6 +45,10 @@ func Main(m *testing.M) {
 		// every commit of a scripted coder runs two hooks.
 		_ = syscall.Exec("/usr/bin/true", []string{"true"}, nil)
 		os.Exit(0)
+	}
+	// ... and as the "foreman l0 run" of a coder session's L0 script (D-222).
+	if len(os.Args) > 3 && os.Args[1] == "l0" && os.Args[2] == "run" {
+		os.Exit(stagecheck.RunL0Script(context.Background(), os.Args[3], os.Stdout))
 	}
 	scripted.MaybeRunChild() // the test binary doubles as the scripted model process
 	root := WarmSeed()

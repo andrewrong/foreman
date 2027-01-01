@@ -357,7 +357,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SecretScanWaived: roleStage.SecretScanWaived, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles, AttachRoot: draft.AttachRoot(cfg.Home), Shell: cfg.HeadlessShell,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true, Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}}
 	}
-	check := stages.Check{Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
+	check := stages.Check{Suites: stages.NewSuiteRuns(a.Stores.Global, cfg.Home, cfg.Project, cfg.Clock, cfg.Logf, suiteSettings(cfg, cfg.projectConfigs()[0]), cfg.Profiles, cfg.Profile, cfg.L0, cfg.L0FullOn, cfg.LocalBind, cfg.SysvIPC), Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
 	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)
@@ -480,11 +480,17 @@ func sessionPolicy(cfg Config, integDir, mirrorDir, defaultBranch string) policy
 // settings plus the sandbox runtime L0 runs in (D-314). Values only, no files
 // are read; srt_sysv_path counts for a project that opted into SysV IPC.
 func healthConfigFor(cfg Config, pc ProjectConfig) string {
+	return failure.HealthConfig(pc.L0, pc.LocalBind, pc.SysvIPC, cfg.Profiles, pc.Profile, suiteSettings(cfg, pc))
+}
+
+// suiteSettings is the sandbox part of that identity: a suite pass depends on it
+// and on the settings, not on the foreman version (D-731).
+func suiteSettings(cfg Config, pc ProjectConfig) string {
 	sb := []string{"nodeorder=project-first", "node=" + cfg.NodeDir, "srt=" + cfg.SrtPath, "path=" + cfg.Path, "r1=" + strings.Join(pc.R1Declared, ",")} // D-365: the allowlist is part of what L0 ran under; D-532: nodeorder marks the PATH order (the project toolchain before node_dir), so verdicts from the old order are rechecked
 	if pc.SysvIPC {
 		sb = append(sb, "srt_sysv="+cfg.SrtSysvPath)
 	}
-	return failure.HealthConfig(pc.L0, pc.LocalBind, pc.SysvIPC, cfg.Profiles, pc.Profile, strings.Join(sb, "\x00"))
+	return strings.Join(sb, "\x00")
 }
 
 // breakerConfig is the identity of the settings of every project.
