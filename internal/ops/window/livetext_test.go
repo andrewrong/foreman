@@ -311,37 +311,56 @@ func TestWindowOldStartToldByMailbox(t *testing.T) {
 	}
 }
 
-// A path of a skill a window has noted keeps working: a new start and a release
-// write the same one, and the one of a start before D-717 where it was.
+// A running window of a start before D-717 was told the skills' old path, so
+// the daemon keeps writing there; a new start loads the plugin alone and removes
+// that layout, but follows no link.
 // test:window-skill-path-stable (D-726)
 func TestWindowSkillPathStable(t *testing.T) {
 	r := newRig(t)
 	r.ok("add", "p0-req")
 	path := r.win("p0-req", "abilities/skills/window-abilities/SKILL.md")
-	legacy := r.win("p0-req", "abilities/.claude/skills/window-abilities/SKILL.md")
+	generated := r.win("p0-req", "abilities/.claude")
+	legacy := filepath.Join(generated, "skills", "window-abilities", "SKILL.md")
 	r.write(legacy, "old\n")
-	check := func(usage string) {
+	refresh := func(usage string) {
 		t.Helper()
-		for _, p := range []string{path, legacy} {
-			if !strings.Contains(r.read(p), usage) {
-				t.Errorf("%s lacks %q", p, usage)
-			}
+		r.ability("w", usage)
+		if err := RefreshText(r.environment()); err != nil {
+			t.Fatal(err)
 		}
 	}
-	r.ability("w", "first usage")
-	if err := RefreshText(r.environment()); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(r.read(legacy), "first usage") {
+	refresh("first usage")
+	refresh("second usage")
+	if !strings.Contains(r.read(legacy), "second usage") {
 		t.Error("the --add-dir layout of a running window is not refreshed")
 	}
 	r.ok("_exec", "p0-req")
-	check("first usage")
-	r.ability("w", "second usage")
-	if err := RefreshText(r.environment()); err != nil {
+	if _, err := os.Lstat(generated); !os.IsNotExist(err) {
+		t.Errorf("a new start keeps the --add-dir layout: %v", err)
+	}
+	refresh("third usage")
+	if !strings.Contains(r.read(path), "third usage") {
+		t.Errorf("%s is not refreshed", path)
+	}
+	if _, err := os.Lstat(generated); !os.IsNotExist(err) {
+		t.Errorf("a refresh brings the old layout back: %v", err)
+	}
+
+	elsewhere := t.TempDir()
+	r.write(filepath.Join(elsewhere, "skills", "mine"), "not foreman's\n")
+	if err := os.Symlink(elsewhere, generated); err != nil {
 		t.Fatal(err)
 	}
-	check("second usage")
+	r.ok("_exec", "p0-req")
+	if to, err := os.Readlink(generated); err != nil || to != elsewhere {
+		t.Errorf("the link is gone: %q %v", to, err)
+	}
+	if got := r.read(filepath.Join(elsewhere, "skills", "mine")); got != "not foreman's\n" {
+		t.Errorf("wrote through the link: %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(elsewhere, "skills", "window-abilities")); err == nil {
+		t.Error("a start wrote through the link")
+	}
 }
 
 // test:window-continue-current-text (D-726)

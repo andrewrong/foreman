@@ -172,7 +172,7 @@ func Start(windowDir, hookDir string, t Text, parts Parts, stderr io.Writer) (ar
 	record := filepath.Join(windowDir, startedFile)
 	Forget(hookDir)
 	_ = os.Remove(filepath.Join(hookDir, failureFile))
-	dir, err := writeSkills(windowDir, t.Skills)
+	dir, err := startSkills(windowDir, t.Skills)
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman window: 能力说明 skill 未生成：%v\n", err)
 		_ = os.Remove(record)

@@ -103,54 +103,73 @@ const pluginManifest = `{"name":"foreman","version":"1.0.0","description":"Abili
 func writeSkills(windowDir string, skills Skills) (string, error) {
 	root := filepath.Join(windowDir, "abilities")
 	all := filepath.Join(root, "skills")
-	legacy := filepath.Join(root, ".claude", "skills") // where a start before D-717 had them
-	_, err := os.Stat(legacy)
-	hasLegacy := err == nil
 	// A skill of an earlier start that this one does not have must go.
-	var old []string
-	if !hasLegacy {
-		old = append(old, filepath.Dir(legacy))
-	}
 	have, _ := os.ReadDir(all)
 	for _, d := range have {
 		if !slices.ContainsFunc(skills, func(k Skill) bool { return k.Name == d.Name() }) {
-			old = append(old, filepath.Join(all, d.Name()))
+			if err := os.RemoveAll(filepath.Join(all, d.Name())); err != nil {
+				return "", err
+			}
 		}
 	}
-	for _, dir := range old {
+	if err := writeChanged(filepath.Join(root, ".claude-plugin", "plugin.json"), pluginManifest); err != nil {
+		return "", err
+	}
+	return root, writeSkillFiles(all, skills)
+}
+
+func writeSkillFiles(dir string, skills Skills) error {
+	for _, k := range skills {
+		if err := writeChanged(filepath.Join(dir, k.Name, "SKILL.md"), k.Text); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func writeChanged(path, text string) error {
+	if b, err := os.ReadFile(path); err == nil && string(b) == text {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(text), 0o600)
+}
+
+// oldLayout is abilities/.claude, where a start before D-717 had the skills, if
+// it is there as the directory foreman made; a link is nobody's to follow.
+func oldLayout(windowDir string) (string, bool) {
+	dir := filepath.Join(windowDir, "abilities", ".claude")
+	info, err := os.Lstat(dir)
+	return dir, err == nil && info.IsDir()
+}
+
+// startSkills is writeSkills for a new session, which loads the plugin alone:
+// the old layout goes.
+func startSkills(windowDir string, skills Skills) (string, error) {
+	if dir, ok := oldLayout(windowDir); ok {
 		if err := os.RemoveAll(dir); err != nil {
 			return "", err
 		}
 	}
-	files := map[string]string{filepath.Join(root, ".claude-plugin", "plugin.json"): pluginManifest}
-	for _, k := range skills {
-		files[filepath.Join(all, k.Name, "SKILL.md")] = k.Text
-		if hasLegacy {
-			files[filepath.Join(legacy, k.Name, "SKILL.md")] = k.Text
-		}
-	}
-	for path, text := range files {
-		if b, err := os.ReadFile(path); err == nil && string(b) == text {
-			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return "", err
-		}
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			return "", err
-		}
-	}
-	return root, nil
+	return writeSkills(windowDir, skills)
 }
 
-// Refresh brings the skills of a window up to date where a start gave it some
-// (D-726); a window without skills gets none.
+// Refresh brings the skills of a running window up to date where a start gave it
+// some (D-726), also in the old layout, whose paths its session may be reading.
+// A window without skills gets none.
 func Refresh(windowDir string, skills Skills) error {
 	if info, err := os.Stat(filepath.Join(windowDir, "abilities")); err != nil || !info.IsDir() {
 		return nil
 	}
-	_, err := writeSkills(windowDir, skills)
-	return err
+	if _, err := writeSkills(windowDir, skills); err != nil {
+		return err
+	}
+	if dir, ok := oldLayout(windowDir); ok {
+		return writeSkillFiles(filepath.Join(dir, "skills"), skills)
+	}
+	return nil
 }
 
 // Missing is, for `window list`, what a probe or a script check found the
