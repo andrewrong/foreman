@@ -69,6 +69,7 @@ func (a *App) stalls(cfg Config) failure.Stalls {
 		},
 		Judge:        stallJudge{a},
 		Unchecked:    a.uncheckedProjects,
+		Cause:        a.Onboard.Cause,
 		ManualDeploy: a.manualDeployServices,
 		DeployFrom:   a.deployWindowStart,
 	}

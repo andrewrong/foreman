@@ -97,8 +97,11 @@ type Req struct {
 	// BPReason is why a waiting blueprint requirement waits (deps, quota, infra,
 	// access, base_red) and BPHold its hold kind; HandoffClass says who a
 	// hand-off is for and Fault the foreman-caused event behind it.
-	BPReason     string `json:"bp_reason,omitempty"`
-	BPHold       string `json:"bp_hold,omitempty"`
+	BPReason string `json:"bp_reason,omitempty"`
+	BPHold   string `json:"bp_hold,omitempty"`
+	// WaitCause says in Chinese why a requirement waiting to start has not
+	// started, as of the scheduler's latest Tick (D-729).
+	WaitCause    string `json:"wait_cause,omitempty"`
 	HandoffClass string `json:"handoff_class,omitempty"`
 	Fault        string `json:"fault,omitempty"`
 	// Stuck is the decide error the requirement fails with on every tick and

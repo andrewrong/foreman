@@ -40,8 +40,8 @@ func loadFacts(ctx context.Context, tx *sql.Tx, id string) (Facts, error) {
 	var spec, state, entered, reason, from, fault string
 	err := tx.QueryRowContext(ctx, `SELECT spec, COALESCE(json_extract(bp, '$.state'), 'drafted'), COALESCE(json_extract(bp, '$.entered_at'), ''),
 		COALESCE(json_extract(bp, '$.dropped_reason'), json_extract(bp, '$.reason'), ''), COALESCE(json_extract(bp, '$.handoff_from'), ''),
-		COALESCE(json_extract(bp, '$.fault'), '')
-		FROM requirements WHERE id = ?`, id).Scan(&spec, &state, &entered, &reason, &from, &fault)
+		COALESCE(json_extract(bp, '$.fault'), ''), COALESCE(json_extract(bp, '$.wait_cause'), '')
+		FROM requirements WHERE id = ?`, id).Scan(&spec, &state, &entered, &reason, &from, &fault, &f.WaitCause)
 	if err == sql.ErrNoRows {
 		return f, fmt.Errorf("requirement %s not found", id)
 	}

@@ -51,7 +51,7 @@ func pipelineWorld(t *testing.T) *sqlite.DB {
 	addRun(t, db, "r1aa", "R-alpha-1", "coder", "running", h(30), `{"cost_usd":0.5,"input_tokens":120000,"output_tokens":8000}`)
 	bpReq(t, db, "R-alpha-2", "Check run is live", `{"state":"checking"}`)
 	addRun(t, db, "r2bb", "R-alpha-2", "check", "running", h(5), nil)
-	bpReq(t, db, "R-alpha-3", "Paused for quota", `{"state":"waiting","reason":"quota"}`)
+	bpReq(t, db, "R-alpha-3", "Paused for quota", `{"state":"waiting","reason":"quota","wait_cause":"模型额度用尽，暂停派发"}`)
 	bpReq(t, db, "R-alpha-4", "Handed off after bad result", `{"state":"handed_off","handoff_class":"owner","fault":"coder_died"}`)
 	addRun(t, db, "r4dd", "R-alpha-4", "coder", "running", h(120), nil)
 	endRun(t, db, "r4dd", "bad_result", "tests still red after 3 repair rounds", h(100))

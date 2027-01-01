@@ -44,7 +44,8 @@
       "note_at": "0001-01-01T00:00:00Z",
       "phase": "waiting",
       "priority": "P1",
-      "title": "Paused for quota"
+      "title": "Paused for quota",
+      "wait_cause": "模型额度用尽，暂停派发"
     },
     {
       "chain": "dev",

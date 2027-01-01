@@ -28,6 +28,7 @@ export interface Req {
   // Blueprint-flow facts (D-497): no steps rows exist there, so phase and
   // these fields are the only account of where a requirement is.
   bp_reason?: string
+  wait_cause?: string
   bp_hold?: string
   handoff_class?: string
   fault?: string

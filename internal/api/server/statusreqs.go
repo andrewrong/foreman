@@ -46,7 +46,7 @@ func queryReqRows(ctx context.Context, tx *sql.Tx, only string) ([]reqRow, error
 			AND u.note LIKE 'gate: %' ORDER BY u.started_at DESC, u.id DESC LIMIT 1),
 		CASE WHEN r.flow = 'blueprint' THEN COALESCE(json_extract(r.bp, '$.state'), 'drafted') END, r.flow = 'legacy',
 		COALESCE(json_extract(r.bp, '$.reason'), ''), COALESCE(json_extract(r.bp, '$.hold'), ''),
-		COALESCE(json_extract(r.bp, '$.handoff_class'), ''), COALESCE(json_extract(r.bp, '$.fault'), ''),
+		COALESCE(json_extract(r.bp, '$.handoff_class'), ''), COALESCE(json_extract(r.bp, '$.fault'), ''), COALESCE(json_extract(r.bp, '$.wait_cause'), ''),
 		COALESCE(json_extract(r.bp, '$.stuck.error'), ''), COALESCE(json_extract(r.bp, '$.stuck.count'), 0),
 		COALESCE(r.dropped_reason, ''),
 		(SELECT CASE WHEN u.outcome = 'bad_result' THEN u.ended_at END FROM runs u
@@ -67,7 +67,7 @@ func queryReqRows(ctx context.Context, tx *sql.Tx, only string) ([]reqRow, error
 		var prState string
 		if err := rows.Scan(&x.req.ID, &x.req.Title, &x.req.Priority, &status, &x.in.HasDroppedReason, &parked, &hold,
 			&x.in.HasPR, &x.in.AllPRsMerged, &x.in.PlannerRunActive, &last, &x.trackOK, &note, &gateWait, &bp, &x.legacy,
-			&x.req.BPReason, &x.req.BPHold, &x.req.HandoffClass, &x.req.Fault, &x.req.Stuck, &x.req.StuckCount, &x.req.DroppedReason, &noteAt, &ended, &prNum, &prState); err != nil {
+			&x.req.BPReason, &x.req.BPHold, &x.req.HandoffClass, &x.req.Fault, &x.req.WaitCause, &x.req.Stuck, &x.req.StuckCount, &x.req.DroppedReason, &noteAt, &ended, &prNum, &prState); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}

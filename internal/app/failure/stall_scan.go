@@ -215,8 +215,18 @@ func (s Stalls) scanChecks(ctx context.Context, now time.Time) []Stall {
 			seen = now.UTC().Format(time.RFC3339Nano)
 			s.setMeta(ctx, seenPrefix+p, seen)
 		}
-		out = append(out, Stall{Key: "check/" + p + "/" + seen, Category: "check", Project: p, Since: parseTime(seen), Actor: ActorMain,
-			Text: fmt.Sprintf("项目 %s 的开工前自检没有通过，它的需求都不会开工：%s\n你要做的：主窗口查看这项自检失败的原因；是 foreman 的缺陷就修，是项目配置问题就转给它的需求窗口。%s", p, clip(bad[p]), s.queued(ctx, p))})
+		st := Stall{Key: "check/" + p + "/" + seen, Category: "check", Project: p, Since: parseTime(seen), Actor: ActorMain,
+			Text: fmt.Sprintf("项目 %s 的开工前自检没有通过，它的需求都不会开工：%s\n你要做的：主窗口查看这项自检失败的原因；是 foreman 的缺陷就修，是项目配置问题就转给它的需求窗口。%s", p, clip(bad[p]), s.queued(ctx, p))}
+		if s.Cause != nil {
+			if c := s.Cause(p); c != "" {
+				st.Key += "/" + c
+			}
+		}
+		if ids := s.unstarted(ctx, p); len(ids) > 0 { // D-729: work is held up, so its owner and window hear of it
+			st.Key, st.Actor = st.Key+"/blocked", ActorBlocked
+			st.Text = fmt.Sprintf("项目 %s 现在不被服务，%d 个已受理或排队的需求开不了工：%s\n原因：%s\n处理好后自动开工，不需要重新提交。", p, len(ids), strings.Join(ids, "、"), clip(bad[p]))
+		}
+		out = append(out, st)
 	}
 	var stale []string
 	_ = s.Global.Read(ctx, func(tx *sql.Tx) error {

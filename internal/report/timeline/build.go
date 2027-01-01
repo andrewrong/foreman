@@ -100,7 +100,7 @@ func roleKind(role string) string {
 }
 
 func waitReason(r string) string {
-	return label(map[string]string{"deps": "等待依赖步骤", "quota": "等待额度", "access": "等待授权", "rescue": "等待救援决定",
+	return label(map[string]string{"deps": "等待依赖步骤", "quota": "等待开工条件", "access": "等待授权", "rescue": "等待救援决定",
 		"hold": "等待挂起处理", "fix": "等待修复步骤"}, r)
 }
 

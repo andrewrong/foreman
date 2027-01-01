@@ -45,6 +45,18 @@ describe('Pipeline page', () => {
     expect(within(row(beta, 'R-beta-2')).getByText(/R-alpha-1/)).toBeInTheDocument()
   })
 
+  // D-729: a wait the daemon explains is shown with that cause, and is "model
+  // quota" only when the cause says so.
+  it('names why a waiting requirement has not started', async () => {
+    const st = structuredClone(pipelineStatusUp)
+    const reqs = st.data.requirements as { id: string; wait_cause?: string }[]
+    reqs.find((r) => r.id === 'R-alpha-3')!.wait_cause = '项目未被服务：OB-8 隐私基线未通过'
+    mount('/pipeline', st)
+    const row = (await screen.findByText('R-alpha-3')).closest('li')!
+    expect(row).toHaveAttribute('data-status', 'hold')
+    expect(within(row).getByText(/项目未被服务：OB-8 隐私基线未通过/)).toBeInTheDocument()
+  })
+
   it('shows the stage sequence with the current position', async () => {
     mount('/pipeline')
     const r2 = (await screen.findByText('R-alpha-2')).closest('li')!

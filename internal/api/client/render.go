@@ -145,6 +145,9 @@ func stepText(r server.Req, loc *time.Location) string {
 		}
 		s += "  等待：很可能是 Actions 免费额度用完或账单问题（" + since + "会自动重试；马上重试：foreman continue " + r.ID + "）"
 	}
+	if r.WaitCause != "" {
+		s += "  未开工：" + r.WaitCause
+	}
 	if r.Hold != "" && r.Hold != "none" {
 		s += "  hold=" + r.Hold
 	}
