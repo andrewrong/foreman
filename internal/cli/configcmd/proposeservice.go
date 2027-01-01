@@ -5,9 +5,6 @@ import (
 	"io"
 	"os"
 
-	"github.com/andrewrong/foreman/internal/cli/keepercmd"
-	"github.com/andrewrong/foreman/internal/keeper/configedit"
-	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -58,24 +55,11 @@ func runProposeService(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	e.Block = string(raw)
-	id, err := queueNewService(home, e)
+	id, err := submit(home, e, true)
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman config propose-service:", err)
 		return 1
 	}
 	fmt.Fprintf(stdout, "proposal %s queued; the owner decides on the phone. foreman config proposal %s shows the outcome\n", id, id)
 	return 0
-}
-
-// queueNewService judges e as the keeper will (its own loader with the
-// projects as the last word) and queues it.
-func queueNewService(home string, e services.Edit) (string, error) {
-	id, err := configedit.Propose(home, e, func(after []byte) error {
-		_, _, err := keepercmd.LoadWithServices(home, nil, after)
-		return err
-	})
-	if err != nil {
-		return "", err
-	}
-	return id, deploy.Enqueue(home, deploy.Request{ID: id, Edit: &e})
 }

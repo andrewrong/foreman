@@ -2364,6 +2364,7 @@ tests:
 - {"name":"test:window-abilities-cover-commands","covers":["D-706"]}
 - {"name":"test:window-abilities-file-problems","covers":["D-706"]}
 - {"name":"test:window-abilities-load-as-plugin","covers":["D-717"]}
+- {"name":"test:window-abilities-write-paths","covers":["D-727"]}
 - {"name":"test:window-ability-probes","covers":["D-706"]}
 - {"name":"test:window-ability-short-list","covers":["D-706"]}
 - {"name":"test:window-add-creates-data","covers":["D-373"]}
@@ -2393,6 +2394,10 @@ tests:
 - {"name":"test:window-cap-route-carries-large-prompt","covers":["D-426"]}
 - {"name":"test:window-cap-timeout-kills-capability","covers":["D-426"]}
 - {"name":"test:window-cap-unknown-window-and-capability","covers":["D-426"]}
+- {"name":"test:window-config-propose-daemon-down","covers":["D-727"]}
+- {"name":"test:window-config-propose-only","covers":["D-727"]}
+- {"name":"test:window-config-propose-profile","covers":["D-727"]}
+- {"name":"test:window-config-propose-sandbox","covers":["D-727"]}
 - {"name":"test:window-continue-current-text","covers":["D-726"]}
 - {"name":"test:window-diagnosing-skill","covers":["D-710"]}
 - {"name":"test:window-drain-hook","covers":["D-428"]}

@@ -1977,3 +1977,9 @@ decisions:
     enforced_by: "test:window-update-delivered-once；test:window-update-after-compaction；test:window-update-under-cap；test:window-hooks-follow-current-release；test:window-list-stale-instructions；test:window-list-marks-missing-abilities；test:window-old-start-told-by-mailbox；test:window-skill-path-stable；test:window-skills-refreshed-by-daemon；test:window-continue-current-text；test:window-update-failure-visible"
     status: active
     # end D-726
+  - id: D-727
+    date: 2027-01-01
+    statement: "（任务 739；事因：需求窗口能力清单里写着 foreman config propose，但 CLI 直接写 keeper/inbox，被窗口沙箱拒绝，这个能力从未能用。补充 D-377、D-426、D-467，只在文本里引用，F8。）D-727：① 需求窗口里的 foreman config propose 与 propose-service 经 POST /v1/window-cap（capability config-propose）交给 foremand，由它校验并写入 keeper/inbox；沙箱不放宽，inbox 里还有部署与重启请求，窗口永远不能写。proposal <id> 只读，仍由 CLI 直接读。② 守护进程与 CLI 走同一个函数（keepercmd.QueueProposal），接受的提议相同；输入只有 new_service、service、key、value、reason、block，多出的字段、env 搬移与任何其他 keeper 请求一律拒绝；owner 的点按照旧必需。③ 提议人记为 “window <窗口名>”，取自调用者身份（同 D-426），--by 在窗口里不生效。④ 窗口只能为仓库等于本项目 github_repo 的服务提议。⑤ 这一能力不对外发送、不持凭据，不受 agy 的开关、发送前检查与次数限制，仍记 window_capability 审计。⑥ 窗口外行为不变；守护进程没开时报错并说明没有提议任何东西。⑦ 清单里的每个能力在生成的沙箱 profile 下实跑（macOS 用 sandbox-exec；CI 是 Linux，按 profile 允许的写路径把其余部分设为只读）；没有探测项的能力使测试失败。window note 与 config env-split、env-join 在窗口里仍写不了，它们不在能力清单里。"
+    enforced_by: "test:window-config-propose-sandbox；test:window-config-propose-profile；test:window-config-propose-only；test:window-config-propose-daemon-down；test:window-abilities-write-paths"
+    status: active
+    # end D-727
