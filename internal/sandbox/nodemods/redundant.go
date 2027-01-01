@@ -1,7 +1,6 @@
 package nodemods
 
 import (
-	"os"
 	"path"
 	"path/filepath"
 	"strings"
@@ -25,13 +24,4 @@ func Redundant(dir string, argv []string, linked map[string]bool) bool {
 		return a == "install" || a == "i"
 	}
 	return false
-}
-
-// InstallLinked is the check stage's skip of a prepare install for a process
-// inside the sandbox (the session's L0 script, D-673): the same link-or-drop
-// against the files checkout has now, then the same judgment. Without a
-// VersionEnv (no warm version) nothing is skipped.
-func InstallLinked(checkout, dir string, argv []string) bool {
-	ver := os.Getenv(VersionEnv)
-	return ver != "" && Redundant(dir, argv, Sync(ver, checkout))
 }

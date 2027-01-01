@@ -12,12 +12,8 @@ import (
 
 	"github.com/andrewrong/foreman/internal/clock"
 	"github.com/andrewrong/foreman/internal/ops/cpubudget"
+	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
-
-type suiteDB interface {
-	Read(context.Context, func(*sql.Tx) error) error
-	Write(context.Context, func(*sql.Tx) error) error
-}
 
 // suitePassFor is how long a pass counts: what changes outside the tree and the
 // configuration (a system tool, a service) is seen within a day (D-731).
@@ -26,7 +22,7 @@ const suitePassFor = 24 * time.Hour
 // SuiteRuns implements suite.Runs over global.db meta and one flock slot under
 // the foreman home.
 type SuiteRuns struct {
-	db              suiteDB
+	db              *sqlite.DB
 	project, config string
 	clock           clock.Clock
 	logf            func(string, ...any)
@@ -40,7 +36,7 @@ type suitePass struct {
 
 // NewSuiteRuns is the suite records of project; config is everything of its
 // settings and sandbox a pass depends on.
-func NewSuiteRuns(db suiteDB, home, project string, clk clock.Clock, logf func(string, ...any), config ...any) *SuiteRuns {
+func NewSuiteRuns(db *sqlite.DB, home, project string, clk clock.Clock, logf func(string, ...any), config ...any) *SuiteRuns {
 	if clk == nil {
 		clk = clock.Real()
 	}

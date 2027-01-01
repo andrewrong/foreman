@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -131,4 +132,16 @@ func validRel(p string) bool {
 		return false
 	}
 	return !slices.Contains(strings.Split(p, "/"), "node_modules")
+}
+
+// PlanFor is the unit the install of root produces; ok is false when it has none
+// (neither pnpm nor npm ci, no lockfile, a workspace that cannot be placed again).
+func PlanFor(src, root string, commands [][]string, extra []string, tool string) (Plan, bool) {
+	switch {
+	case slices.ContainsFunc(commands, func(argv []string) bool { return len(argv) > 0 && filepath.Base(argv[0]) == "pnpm" }):
+		return MakePlan(src, root, extra)
+	case NpmRoot(commands):
+		return MakeNpmPlan(src, root, extra, tool)
+	}
+	return Plan{}, false
 }

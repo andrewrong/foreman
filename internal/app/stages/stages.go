@@ -205,14 +205,6 @@ type Check struct {
 	Approved     func() []privguard.ApprovedImage // the project's approved images (D-636)
 }
 
-// mirror keeps an unset Mirror a nil interface.
-func (c Check) mirror() stagecheck.Mirror {
-	if c.Mirror == nil {
-		return nil
-	}
-	return c.Mirror
-}
-
 func (c Check) Env() stagecheck.Env {
 	return stagecheck.Env{Integ: c.Integ, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Suites: c.Suites}
 }
@@ -227,7 +219,7 @@ func (c Check) Run(ctx context.Context, job sched.CheckJob) (model.Event, error)
 }
 
 func (c Check) runEnv() stagecheck.Env {
-	return stagecheck.Env{Integ: c.Integ, Mirror: c.mirror(), Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn, Approved: c.Approved}, Proof: c.Proof, Routing: c.Routing, Suites: c.Suites}
+	return stagecheck.Env{Integ: c.Integ, Mirror: c.Mirror, Launcher: c.Launcher, Policy: c.Policy, Toolchain: c.Toolchain, Forbidden: c.Forbidden, L0Timeout: c.L0Timeout, Clock: c.Clock, Gate: privguard.PushGate{TermsPath: c.TermsPath, ProjectTermsPath: c.ProjectTerms, OwnSecrets: c.OwnSecrets, Warn: c.Warn, Approved: c.Approved}, Proof: c.Proof, Routing: c.Routing, Suites: c.Suites}
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {

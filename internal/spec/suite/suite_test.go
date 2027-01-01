@@ -3,6 +3,7 @@ package suite
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,6 +121,29 @@ func TestSuiteSessionRelatedTests(t *testing.T) {
 		[]string{"sh -c npx tsc --noEmit", "npx tsx --test --test-concurrency=3 tests/a.test.ts tests/c.test.ts"})
 	check("node without esbuild", session([]string{"sh", "-c", piScript}, input([]string{"src/x.ts", "tests/c.test.ts", "tests/deploy.test.ts"}, ts)),
 		[]string{"npx tsx --test --test-concurrency=3 tests/c.test.ts"})
+
+	// A file named by new URL("..", import.meta.url), read as text or imported
+	// through a variable, counts like an import, with its own imports.
+	byURL := map[string]string{"ext/index.ts": "", "ext/entry.ts": `import "../src/deep.js"`, "src/deep.ts": "",
+		"tests/read.test.ts":      `readFileSync(new URL("../ext/index.ts", import.meta.url), "utf8")`,
+		"tests/dynamic.test.ts":   `import "./fixtures/load.js"`,
+		"tests/fixtures/load.ts":  "const url = new URL(\n  '../../ext/entry.ts',\n  import.meta.url,\n).href; await import(url)",
+		"tests/unrelated.test.ts": `new URL("../docs/none.md", import.meta.url)`}
+	in = input([]string{"ext/index.ts", "src/deep.ts"}, byURL)
+	var entries []string
+	in.Run = func(argv []string) ([]byte, error) {
+		at := slices.Index(argv, "--bundle")
+		entries = append(entries, strings.Join(argv[3:at], " "))
+		out := `{"outputs":{"o/d.js":{"entryPoint":"tests/dynamic.test.ts","inputs":{"tests/dynamic.test.ts":{},"tests/fixtures/load.ts":{}}}}}`
+		if len(entries) > 1 {
+			out = `{"outputs":{"o/e.js":{"entryPoint":"ext/entry.ts","inputs":{"ext/entry.ts":{},"src/deep.ts":{}}}}}`
+		}
+		byURL["/scratch/esbuild-meta.json"] = out
+		return nil, nil
+	}
+	check("node URL literals", session([]string{"npx", "tsx", "--test"}, in),
+		[]string{"npx tsx --test --test-concurrency=3 tests/dynamic.test.ts tests/read.test.ts"})
+	check("node URL targets are analysed", entries[1:], []string{"ext/entry.ts ext/index.ts"})
 
 	ts["package.json"] = `{"scripts":{"test":"node --test"}}`
 	check("npm test runs node", session([]string{"npm", "test"}, input([]string{"tests/b.test.ts"}, ts)),

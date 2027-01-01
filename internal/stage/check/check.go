@@ -24,6 +24,7 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/suite"
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/session"
 	"github.com/andrewrong/privguard"
 )
 
@@ -57,7 +58,7 @@ type Env struct {
 	Routing Routing
 	// Mirror, if set, lets the stage bring the default branch into the head
 	// before L0 (D-154, sync.go); nil leaves the head as it is.
-	Mirror Mirror
+	Mirror *session.Mirror
 	// Gate scans the step's changes before they can be merged back (D-131 1):
 	// P2, P3, P4 and the owner's terms list over every commit of the step.
 	// Required: a zero Gate fails every check.

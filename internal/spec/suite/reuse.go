@@ -10,7 +10,9 @@ import (
 )
 
 // Runs is what the daemon keeps about whole test suites (D-731): the host's one
-// slot for running one, and the passes of its own runs by tree.
+// slot for running one, and the passes of its own runs by tree. It is an
+// interface because this package is pure and stage/check may not import
+// app/stages, whose SuiteRuns keeps them in the database.
 type Runs interface {
 	// Slot waits until no other whole suite runs on the host.
 	Slot(ctx context.Context) (release func(), err error)

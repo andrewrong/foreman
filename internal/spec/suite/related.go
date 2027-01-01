@@ -235,6 +235,53 @@ func graph(tests []string, in Input) map[string][]string {
 	return deps
 }
 
+var urlLiteral = regexp.MustCompile("new URL\\(\\s*[\"'`](\\.\\.?/[^\"'`$]*)[\"'`]\\s*,\\s*import\\.meta\\.url")
+
+// withNamed adds to deps what the sources name by new URL("../x",
+// import.meta.url), which a test reads or imports through a variable and no
+// import graph shows; a source named so is analysed for its imports too.
+func withNamed(tests []string, deps map[string][]string, in Input) map[string][]string {
+	queue := slices.Clone(tests)
+	for _, d := range deps {
+		queue = append(queue, d...)
+	}
+	if deps == nil {
+		deps = map[string][]string{}
+	}
+	seen := map[string]bool{}
+	for len(queue) > 0 {
+		var found []string
+		for _, f := range queue {
+			if seen[f] || !jsFile.MatchString(f) {
+				continue
+			}
+			seen[f] = true
+			raw, err := in.Read(f)
+			if err != nil {
+				continue
+			}
+			for _, m := range urlLiteral.FindAllSubmatch(raw, -1) {
+				if named := path.Join(path.Dir(f), string(m[1])); slices.Contains(in.Files, named) {
+					deps[f] = append(deps[f], named)
+					if !seen[named] && jsFile.MatchString(named) {
+						found = append(found, named)
+					}
+				}
+			}
+		}
+		slices.Sort(found)
+		queue = slices.Compact(found)
+		if len(queue) == 0 {
+			break
+		}
+		for entry, d := range graph(queue, in) {
+			deps[entry] = append(deps[entry], d...)
+			queue = append(queue, d...)
+		}
+	}
+	return deps
+}
+
 var excluded = regexp.MustCompile(`-e\s+([^\s)|]+)`)
 
 // node runs the related tests with the command's own runner, one process per
@@ -255,7 +302,7 @@ func (c command) node(in Input) []string {
 	}
 	sel := selected(tests, in.Changed, nil)
 	if slices.ContainsFunc(in.Changed, func(f string) bool { return !slices.Contains(tests, f) }) {
-		sel = selected(tests, in.Changed, graph(tests, in))
+		sel = selected(tests, in.Changed, withNamed(tests, graph(tests, in), in))
 	}
 	if len(sel) == 0 {
 		return nil
