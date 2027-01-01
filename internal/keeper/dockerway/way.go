@@ -102,11 +102,12 @@ func (w *Way) env(s *services.Service, sha string) []string {
 }
 
 // Ship brings the compose project of s to sha. workspace is the git checkout
-// to export from, prev the last version that settled ("" if none). On a
+// to export from, prev the last version that settled ("" if none). beforeUp
+// is asked after the build; its error stops before any container. On a
 // failure after containers were touched it rolls back once to prev; the
 // result says whether prev runs again. The current link is not touched here:
 // the deployer moves it after a success.
-func (w *Way) Ship(ctx context.Context, s *services.Service, workspace, sha, prev string, takeover bool) (rolledBack bool, err error) {
+func (w *Way) Ship(ctx context.Context, s *services.Service, workspace, sha, prev string, takeover bool, beforeUp func(context.Context) error) (rolledBack bool, err error) {
 	if err := w.conflict(ctx, s, takeover); err != nil {
 		return false, err
 	}
@@ -119,6 +120,9 @@ func (w *Way) Ship(ctx context.Context, s *services.Service, workspace, sha, pre
 	}
 	if err := w.compose(ctx, s, sha, orDefault(w.BuildTimeout, DefaultBuildTimeout), "build"); err != nil {
 		return false, err // nothing running was touched
+	}
+	if err := beforeUp(ctx); err != nil {
+		return false, err
 	}
 	up := []string{"up", "-d"}
 	if takeover {

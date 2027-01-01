@@ -1012,9 +1012,12 @@ tests:
 - {"name":"test:keeper-deploys-by-diff-since-live","covers":["D-171","D-701"]}
 - {"name":"test:keeper-deploys-in-weekend-window","covers":["D-639"]}
 - {"name":"test:keeper-deploys-services-of-one-request","covers":["D-498"]}
+- {"name":"test:keeper-docker-busy-max-from-first-busy","covers":["D-724"]}
+- {"name":"test:keeper-docker-busy-recheck-defers","covers":["D-724"]}
 - {"name":"test:keeper-docker-deploy-reports-live","covers":["D-416"]}
 - {"name":"test:keeper-docker-env-edit-recreates","covers":["D-474"]}
 - {"name":"test:keeper-docker-env-edit-rolls-back","covers":["D-474"]}
+- {"name":"test:keeper-docker-manual-deploy-waits-idle","covers":["D-724"]}
 - {"name":"test:keeper-env-has-no-crew-aliases","covers":["D-619"]}
 - {"name":"test:keeper-exclusive-refuses-foreign-process","covers":["D-171"]}
 - {"name":"test:keeper-fetch-failure-fails-the-deploy","covers":["D-332"]}

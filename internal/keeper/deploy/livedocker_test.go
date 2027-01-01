@@ -17,7 +17,7 @@ func (f shipFake) Recreate(context.Context, *services.Service) error { return ni
 func (f shipFake) Stop(context.Context, *services.Service) error     { return nil }
 func (f shipFake) Restart(context.Context, *services.Service) error  { return nil }
 
-func (f shipFake) Ship(_ context.Context, _ *services.Service, _, sha, _ string, _ bool) (bool, error) {
+func (f shipFake) Ship(_ context.Context, _ *services.Service, _, sha, _ string, _ bool, _ func(context.Context) error) (bool, error) {
 	return false, os.MkdirAll(filepath.Join(f.dir, "releases", sha), 0o755)
 }
 
