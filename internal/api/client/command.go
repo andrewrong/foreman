@@ -181,7 +181,7 @@ func call(ctx context.Context, socket, method, path string, body, out any) error
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		return fmt.Errorf("daemon refused (%s): %s", resp.Status, bytes.TrimSpace(msg))
 	}
 	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {

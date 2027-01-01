@@ -121,7 +121,7 @@ func Builtin(f Facts) []Ability {
 			How:  run("asks") + "; " + run("answer <Q-id> <option-id>") + "; " + run("continue <req>") + "; " + run("cancel <req>") + ". Ask the owner before any of them."},
 		{Name: "config propose", Alias: "改配置", Commands: []string{"config"}, When: "propose a configuration change the owner approves",
 			How: "Ask the owner first. " + run("config propose <service> <key> <value> --reason <text>") + " or " +
-				run("config propose-service <name> --file <toml> --reason <text>") + "; " + run("config proposal <id>") + " shows the answer."},
+				run("config propose-service <name> --file <toml> --reason <text>") + "; " + run("config proposal <id>") + " shows the answer. Only services of this project."},
 		{Name: "window messages", Commands: []string{"window", "note"}, When: "reach another window, or leave a note for main",
 			How: run("window list") + " shows addresses for SendMessage; " + run(`note "<text>"`) + " when main is not running."},
 		{Name: "agy", probed: true, Alias: "Gemini", Windows: req, Commands: []string{"agy"}, When: "a second opinion from another model family (Gemini), like ask-advisor",

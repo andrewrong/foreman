@@ -6,9 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/keeper/configedit"
-	"github.com/andrewrong/foreman/internal/keeper/deploy"
 	"github.com/andrewrong/foreman/internal/keeper/services"
 )
 
@@ -35,23 +33,7 @@ func runPropose(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "foreman config propose: FOREMAN_HOME is not set")
 		return 1
 	}
-	if err := e.Validate(); err != nil {
-		fmt.Fprintln(stderr, "foreman config propose:", err)
-		return 1
-	}
-	all, err := keepercmd.Services(home)
-	if err != nil {
-		fmt.Fprintln(stderr, "foreman config propose:", err)
-		return 1
-	}
-	if all[e.Service] == nil {
-		fmt.Fprintf(stderr, "foreman config propose: no service %q declared\n", e.Service)
-		return 1
-	}
-	id, err := configedit.NewID()
-	if err == nil {
-		err = deploy.Enqueue(home, deploy.Request{ID: id, Edit: &e})
-	}
+	id, err := submit(home, e, false)
 	if err != nil {
 		fmt.Fprintln(stderr, "foreman config propose:", err)
 		return 1

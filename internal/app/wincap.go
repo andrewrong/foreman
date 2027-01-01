@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"path/filepath"
 
+	"github.com/andrewrong/foreman/internal/cli/keepercmd"
 	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/harness/agy"
 	"github.com/andrewrong/foreman/internal/ops/wincap"
@@ -41,6 +42,7 @@ func WindowCap(cfg Config, rt schema.RuntimeWindow, project func(name string) (s
 				return gem.Oneshot(ctx, agy.Spec{Model: model, Prompt: input})
 			},
 		},
+		Local: map[string]wincap.Local{keepercmd.ProposeCapability: keepercmd.WindowPropose(cfg.Home)},
 		Check: func(name, _, text string) error { return checkPrompt(cfg, name, text) },
 		Usage: filepath.Join(cfg.Home, "run", "window-cap.json"),
 		Audit: func(r wincap.Record) {

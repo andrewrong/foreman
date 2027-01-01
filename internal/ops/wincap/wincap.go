@@ -44,6 +44,11 @@ type Policy struct {
 // input the text the window sent.
 type Run func(ctx context.Context, arg, input string) (string, error)
 
+// Local is a capability that sends nothing outside and holds no credential,
+// such as filing a config proposal for the owner to judge (D-727): it gets no
+// policy, send check or quota, but the caller's window and project.
+type Local func(ctx context.Context, window, project, input string) (string, error)
+
 // Request is one call from a window.
 type Request struct {
 	Window     string
@@ -75,6 +80,7 @@ type Broker struct {
 	Project func(window string) (string, error)
 	Policy  func(project, capability string) (Policy, bool)
 	Caps    map[string]Run
+	Local   map[string]Local
 	Audit   func(Record)
 	// Check looks at everything a call would send before it is sent (D-711);
 	// its error text is for the window and names kinds, never values. Without
@@ -110,6 +116,14 @@ func (b *Broker) call(ctx context.Context, q Request, rec *Record) (string, erro
 		return "", err
 	}
 	rec.Project = project
+	if own, ok := b.Local[q.Capability]; ok {
+		out, err := own(ctx, q.Window, project, q.Input)
+		rec.Outcome = OutcomeOK
+		if err != nil {
+			rec.Outcome = OutcomeError
+		}
+		return out, err
+	}
 	run, ok := b.Caps[q.Capability]
 	if !ok {
 		rec.Outcome = OutcomeUnknownCapability
