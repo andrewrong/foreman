@@ -2,6 +2,7 @@ package ship
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -292,9 +293,17 @@ func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {
 	for _, b := range s.Branches {
 		files, err := s.Git.TryMerge(ctx, b)
 		if err != nil {
-			if len(files) > 0 && s.automerge(ctx, files) {
-				s.say("merged %s (spec conflict auto-resolved)", b)
-				continue
+			if len(files) > 0 {
+				var resolved bool
+				resolved, err = s.automerge(ctx, files)
+				if resolved {
+					s.say("merged %s (spec conflict auto-resolved)", b)
+					continue
+				}
+			}
+			if errors.Is(err, errHookRefused) {
+				s.say("a commit hook refused the merge of %s; fix what it reports and ship again:\n%v", b, err)
+				return ExitGate
 			}
 			rec.Conflicts = files
 			if len(files) > 0 {
@@ -322,16 +331,18 @@ func (s *Ship) mergeAll(ctx context.Context, rec *Record) int {
 
 // automerge resolves a conflict confined to the two generated or append-only
 // spec files: decisions.yaml by union, tests.yaml by regeneration; the result
-// must pass the spec lint, otherwise it stays a real conflict.
-func (s *Ship) automerge(ctx context.Context, files []string) bool {
+// must pass the spec lint, otherwise it stays a real conflict. The error is
+// errHookRefused when the resolved merge cannot be committed (D-725), and
+// otherwise nil: it is a conflict.
+func (s *Ship) automerge(ctx context.Context, files []string) (bool, error) {
 	for _, f := range files {
 		if f != specDecisions && f != specTests {
-			return false
+			return false, nil
 		}
 	}
 	dir, err := os.MkdirTemp("", "ship-merge-")
 	if err != nil {
-		return false
+		return false, nil
 	}
 	defer os.RemoveAll(dir)
 	if slices.Contains(files, specDecisions) {
@@ -339,37 +350,39 @@ func (s *Ship) automerge(ctx context.Context, files []string) bool {
 		for i, stage := range []string{":1:", ":2:", ":3:"} {
 			body, err := s.Git.Run(ctx, "show", stage+specDecisions)
 			if err != nil {
-				return false
+				return false, nil
 			}
 			p[i] = filepath.Join(dir, fmt.Sprint(i))
 			if os.WriteFile(p[i], []byte(body), 0o644) != nil {
-				return false
+				return false, nil
 			}
 		}
 		if _, err := s.Git.Run(ctx, "merge-file", "-q", "--union", p[1], p[0], p[2]); err != nil {
-			return false
+			return false, nil
 		}
 		merged, err := os.ReadFile(p[1])
 		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, specDecisions), merged, 0o644) != nil {
-			return false
+			return false, nil
 		}
 	}
 	if slices.Contains(files, specTests) {
 		ours, err := s.Git.Run(ctx, "show", ":2:"+specTests)
 		if err != nil || os.WriteFile(filepath.Join(s.Git.Dir, specTests), []byte(ours), 0o644) != nil {
-			return false
+			return false, nil
 		}
 	}
 	if s.Spec.Regenerate(ctx) != nil {
-		return false
+		return false, nil
 	}
 	if err := s.Spec.Lint(ctx); err != nil {
 		s.say("spec auto-merge failed lint: %v", err)
-		return false
+		return false, nil
 	}
 	if _, err := s.Git.Run(ctx, "add", specDecisions, specTests); err != nil {
-		return false
+		return false, nil
 	}
-	_, err = s.Git.asOperator().Run(ctx, "commit", "-q", "--no-edit")
-	return err == nil
+	if _, err = s.Git.asOperator().Run(ctx, "commit", "-q", "--no-edit"); err != nil {
+		return false, fmt.Errorf("%w: %w", errHookRefused, err)
+	}
+	return true, nil
 }

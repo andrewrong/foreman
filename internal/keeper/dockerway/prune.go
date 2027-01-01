@@ -80,6 +80,8 @@ type pImage struct {
 	Created time.Time
 	Size    int64
 	Tags    []string
+	Arch    string
+	Layers  []string // RootFS layer digests, base first
 }
 
 // Poll is run by the keeper each round; it does something only when the
@@ -186,9 +188,32 @@ func (p *Pruner) plan(ctx context.Context, all []*services.Service) ([]Candidate
 		if len(im.Tags) > 0 && project == "" {
 			continue // a tagged image of nobody's project: keep
 		}
+		if len(im.Tags) == 0 {
+			if why := untaggedNeeded(im, imgs, used); why != "" {
+				p.Logf("keeper: docker prune: kept untagged image %s size=%d: %s", im.ID, im.Size, why)
+				continue
+			}
+		}
 		out = append(out, Candidate{ID: im.ID, Tags: im.Tags, Size: im.Size, Project: project})
 	}
 	return out, nil
+}
+
+// untaggedNeeded says why an untagged image stays although no container uses it
+// ("" when it may go, D-725). docker refuses to remove a classic parent, but not
+// an image of the containerd store that another one's content belongs to, so it
+// is compared with every tagged or used image: the same leading layers mean a
+// parent or a platform child; an attestation is no runnable image.
+func untaggedNeeded(im pImage, imgs []pImage, used map[string]bool) string {
+	if im.Arch == "" || im.Arch == "unknown" || len(im.Layers) == 0 {
+		return "not a runnable image (may belong to another, such as an attestation)"
+	}
+	for _, o := range imgs {
+		if (len(o.Tags) > 0 || used[o.ID]) && len(o.Layers) >= len(im.Layers) && slices.Equal(o.Layers[:len(im.Layers)], im.Layers) {
+			return "its layers are part of image " + o.ID + " " + strings.Join(o.Tags, ",")
+		}
+	}
+	return ""
 }
 
 // keptVersions is the ids of the images that stay for each deployed docker
@@ -261,38 +286,43 @@ func repoOf(tag string) string {
 	return tag
 }
 
-const imageFormat = `{{.Id}}|{{.Created}}|{{.Size}}|{{json .RepoTags}}`
+const imageFormat = `{{.Id}}|{{.Created}}|{{.Size}}|{{json .RepoTags}}|{{.Architecture}}|{{json .RootFS.Layers}}`
 
-// images lists the images docker lists by default: tagged ones and the
-// untagged ones that no other image is built on.
+// images lists the images docker lists by default and, as Docker 29 leaves them
+// out of that, the untagged ones that no other image is built on (D-725).
 func (p *Pruner) images(ctx context.Context) ([]pImage, error) {
-	out, err := p.run(ctx, "image", "ls", "-q", "--no-trunc")
-	if err != nil {
-		return nil, fmt.Errorf("docker image ls: %w: %s", err, tail(out, 200))
+	var ids []string
+	for _, filter := range [][]string{nil, {"--filter", "dangling=true"}} {
+		out, err := p.run(ctx, append([]string{"image", "ls", "-q", "--no-trunc"}, filter...)...)
+		if err != nil {
+			return nil, fmt.Errorf("docker image ls: %w: %s", err, tail(out, 200))
+		}
+		ids = append(ids, strings.Fields(out)...)
 	}
-	ids := uniq(strings.Fields(out))
+	ids = uniq(ids)
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	out, err = p.run(ctx, append([]string{"image", "inspect", "--format", imageFormat}, ids...)...)
+	out, err := p.run(ctx, append([]string{"image", "inspect", "--format", imageFormat}, ids...)...)
 	if err != nil {
 		return nil, fmt.Errorf("docker image inspect: %w: %s", err, tail(out, 200))
 	}
 	var imgs []pImage
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		f := strings.SplitN(strings.TrimSpace(line), "|", 4)
-		if len(f) != 4 {
+		f := strings.SplitN(strings.TrimSpace(line), "|", 6)
+		if len(f) != 6 {
 			return nil, fmt.Errorf("docker image inspect: unexpected line %q", line)
 		}
 		created, err1 := time.Parse(time.RFC3339Nano, f[1])
 		size, err2 := strconv.ParseInt(f[2], 10, 64)
-		var tags []string
+		var tags, layers []string
 		err3 := json.Unmarshal([]byte(f[3]), &tags)
-		if err := errors.Join(err1, err2, err3); err != nil {
+		err4 := json.Unmarshal([]byte(f[5]), &layers)
+		if err := errors.Join(err1, err2, err3, err4); err != nil {
 			return nil, fmt.Errorf("docker image inspect: line %q: %w", line, err)
 		}
 		tags = slices.DeleteFunc(tags, func(t string) bool { return strings.Contains(t, "<none>") })
-		imgs = append(imgs, pImage{ID: f[0], Created: created, Size: size, Tags: tags})
+		imgs = append(imgs, pImage{ID: f[0], Created: created, Size: size, Tags: tags, Arch: f[4], Layers: layers})
 	}
 	return imgs, nil
 }

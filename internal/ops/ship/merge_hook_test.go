@@ -79,3 +79,56 @@ func TestShipMergeCommitsFreshTestsYaml(t *testing.T) {
 		t.Errorf("dev tip = %q, want the regenerate commit", subj)
 	}
 }
+
+// test:ship-merge-hook-refusal (D-725): a git hook that refuses the merge commit
+// is not a conflict: the run says a commit hook refused, prints what the hook
+// said, never asks for a rebase, exits 11 and leaves nothing behind. Both the
+// clean merge and the commit of an auto-resolved spec conflict.
+func TestShipMergeHookRefusal(t *testing.T) {
+	r := newRig(t)
+	if err := os.MkdirAll(filepath.Join(r.work.Dir, "spec"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	commit(t, r.work, specDecisions, "- id: D-1\n")
+	commit(t, r.work, specTests, "tests: []\n")
+	must(t, r.work, "push", "origin", "dev/v1")
+	r.taskBranch(t, "task/clean", "c.txt", "c\n")
+	r.taskBranch(t, "task/spec", specDecisions, "- id: D-1\n- id: D-2\n")
+	commit(t, r.work, specDecisions, "- id: D-1\n- id: D-3\n")
+	must(t, r.work, "push", "origin", "dev/v1")
+	base := must(t, r.work, "rev-parse", "HEAD")
+	hook := []byte("#!/bin/sh\necho 'leak.txt:3: email'\nexit 1\n")
+	for _, name := range []string{"pre-merge-commit", "pre-commit"} {
+		if err := os.WriteFile(filepath.Join(r.work.Dir, ".git", "hooks", name), hook, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, branch := range []string{"task/clean", "task/spec"} {
+		r.out.Reset()
+		code := r.run(t, branch)
+		out := r.out.String()
+		if code != ExitGate {
+			t.Errorf("%s: exit %d, want %d:\n%s", branch, code, ExitGate, out)
+		}
+		for _, want := range []string{"a commit hook refused the merge of " + branch, "leak.txt:3: email"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%s: output lacks %q:\n%s", branch, want, out)
+			}
+		}
+		if strings.Contains(out, "rebase") || strings.Contains(out, "conflict merging") {
+			t.Errorf("%s: reported as a conflict:\n%s", branch, out)
+		}
+		if rec := r.latest(t); rec.Exit != ExitGate || len(rec.Conflicts) != 0 {
+			t.Errorf("%s: record = %+v", branch, rec)
+		}
+		if wl := must(t, r.work, "worktree", "list", "--porcelain"); strings.Count(wl, "worktree ") != 1 {
+			t.Errorf("%s: worktrees left:\n%s", branch, wl)
+		}
+		if head := must(t, r.work, "rev-parse", "HEAD"); head != base {
+			t.Errorf("%s: HEAD moved to %s", branch, head)
+		}
+		if got := must(t, r.remote, "rev-parse", "dev/v1"); got != base {
+			t.Errorf("%s: origin dev moved to %s", branch, got)
+		}
+	}
+}

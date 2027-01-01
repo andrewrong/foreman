@@ -1965,3 +1965,9 @@ decisions:
     enforced_by: "test:keeper-docker-busy-recheck-defers；test:keeper-docker-busy-max-from-first-busy；test:keeper-docker-manual-deploy-waits-idle"
     status: active
     # end D-724
+  - id: D-725
+    date: 2027-01-01
+    statement: "（任务 737；补充 D-602 而不修改它，D-602 已被 D-608 amends；事因：Docker 29 的 docker image ls 默认不列无标签镜像，周清理漏掉；git hook 拒绝合并时 ship 报成合并冲突。）① dockerway.Pruner 另用 docker image ls --filter dangling=true 列出无标签镜像，与默认列表取并集；任一列表报错则整轮不删。D-602 的保护不变（有容器使用、当前与上一版本不删，image rm 不加 -f）；不属于任何被管项目的悬空镜像仍按 D-602 ③ 可删（摘要拉取的无标签镜像同样处理）。② 无标签镜像另加保护，以下任一即保留并记日志（比 D-602 保守）：RootFS 层是某个带标签或被容器使用的镜像的层的前缀或完全相同（父镜像、平台子清单；层相同只改配置的旧构建也因此保留）；Architecture 为空或 unknown、或没有层（证明清单等非可运行镜像）。带标签的旧版本候选不受本条影响。③ ship：合并失败且没有冲突文件而 MERGE_HEAD 存在，或 spec 冲突自动解决后的合并提交失败，报告 a commit hook refused the merge 并附 git 与 hook 的输出，清理与冲突相同，按门禁失败退出 11（不是冲突的 10），记录里不列冲突文件；真冲突仍报冲突、退出 10。不加任何绕过。限制：包含测试的 docker 均为假实现；签名失败等其他原因导致的无冲突未提交合并也按本条措辞报告（附原始输出）。"
+    enforced_by: "test:docker-prune-keeps-untagged-parents-and-children；test:docker-prune-untagged-listing-failure-keeps-everything；test:ship-merge-hook-refusal；test:keeper-wires-docker-prune"
+    status: active
+    # end D-725

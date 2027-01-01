@@ -12,13 +12,18 @@ import (
 )
 
 // fakePruneDockerScript lists three images of the service web (the current
-// one, a middle one and an old one) and no containers, and logs every call.
+// one, a middle one and an old one), an untagged one that, as on Docker 29, only
+// the dangling filter lists, and no containers; it logs every call.
 const fakePruneDockerScript = `#!/bin/sh
 echo "$*" >> "$FAKE_DOCKER_LOG"
 case "$1" in
 image) case "$2" in
-	ls) printf 'sha256:cur\nsha256:mid\nsha256:old\n' ;;
-	inspect) printf 'sha256:cur|2026-01-03T00:00:00Z|1048576|["web:%s"]\nsha256:mid|2026-01-02T00:00:00Z|2097152|["web:bbbbbbb"]\nsha256:old|2026-01-01T00:00:00Z|3145728|["web:ccccccc"]\n' "$FAKE_CUR" ;;
+	ls) case "$*" in
+		*dangling=true*) echo sha256:dangle ;;
+		*) printf 'sha256:cur\nsha256:mid\nsha256:old\n' ;;
+		esac ;;
+	inspect) printf 'sha256:cur|2026-01-03T00:00:00Z|1048576|["web:%s"]|arm64|["l1","l2"]\nsha256:mid|2026-01-02T00:00:00Z|2097152|["web:bbbbbbb"]|arm64|["l1","l3"]\nsha256:old|2026-01-01T00:00:00Z|3145728|["web:ccccccc"]|arm64|["l1","l4"]\n' "$FAKE_CUR"
+		case "$*" in *sha256:dangle*) echo 'sha256:dangle|2026-01-01T00:00:00Z|4194304|[]|arm64|["l1","l5"]' ;; esac ;;
 	esac ;;
 esac
 exit 0
@@ -64,7 +69,8 @@ func TestKeeperWiresDockerPrune(t *testing.T) {
 	dk.clk.Advance(7 * 24 * time.Hour)
 	dk.poll(t)
 	raw, _ = os.ReadFile(dk.logFile)
-	if got := strings.Count(string(raw), "image rm"); got != 1 || !strings.Contains(string(raw), "image rm web:ccccccc") {
-		t.Fatalf("weekly apply run should remove exactly web:ccccccc:\n%s", raw)
+	if got := strings.Count(string(raw), "image rm"); got != 2 || !strings.Contains(string(raw), "image rm web:ccccccc\n") ||
+		!strings.Contains(string(raw), "image rm sha256:dangle\n") {
+		t.Fatalf("weekly apply run should remove exactly web:ccccccc and the untagged image:\n%s", raw)
 	}
 }
