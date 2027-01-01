@@ -59,8 +59,11 @@ func TestWindowListMarksMissingAbilities(t *testing.T) {
 	// The record an --add-dir start left: the instructions alone.
 	old := strings.ReplaceAll(prompt+abilities+diagnosing, shellQuote(r.exe), "foreman")
 	r.write(r.win("p0-req", "instructions.sha256"), fmt.Sprintf("%x\n", sha256.Sum256([]byte(old))))
-	if !marked() {
-		t.Error("a window started with --add-dir is not marked")
+	if err := os.Remove(r.win("p0-req", "started.json")); err != nil {
+		t.Fatal(err)
+	}
+	if marked() { // D-726: its mailbox reaches it, no reopening
+		t.Error("a window started with --add-dir is marked")
 	}
 
 	if err := os.RemoveAll(r.win("p0-req", "abilities")); err != nil {

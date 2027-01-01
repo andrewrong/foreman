@@ -2,10 +2,6 @@ package wincap
 
 import (
 	"cmp"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,15 +42,6 @@ type Skill struct{ Name, Text string }
 
 // Skills are every skill a window is given.
 type Skills []Skill
-
-// Text is all of them, for the digest of what a window started with.
-func (s Skills) Text() string {
-	var b strings.Builder
-	for _, k := range s {
-		b.WriteString(k.Text)
-	}
-	return b.String()
-}
 
 // Skills returns window-abilities and the skill of each ability that has one.
 func (s Set) Skills() Skills {
@@ -103,61 +90,67 @@ func (s Set) abilities() string {
 
 // LoadFlag is how claude is handed the skills, as a plugin of the one session
 // (D-717): for a directory given by --add-dir it asks whether to trust it, and
-// starts without it by default. `window list` compares it too.
+// starts without it by default.
 const LoadFlag = "--plugin-dir"
 
 // pluginManifest names the plugin the skills are part of.
 const pluginManifest = `{"name":"foreman","version":"1.0.0","description":"Abilities of this foreman window"}`
 
 // writeSkills writes the skills as a plugin under the window's directory,
-// outside every repository and ~/.claude, and returns the plugin's directory.
+// outside every repository and ~/.claude, and returns the plugin's directory. A
+// running window reads it and may have noted a skill's path, so only what
+// differs is written, always at the same path.
 func writeSkills(windowDir string, skills Skills) (string, error) {
 	root := filepath.Join(windowDir, "abilities")
 	all := filepath.Join(root, "skills")
-	// A skill of an earlier start that this one does not have must go, and so
-	// must the layout of a start before D-717.
-	for _, old := range []string{all, filepath.Join(root, ".claude")} {
-		if err := os.RemoveAll(old); err != nil {
+	legacy := filepath.Join(root, ".claude", "skills") // where a start before D-717 had them
+	_, err := os.Stat(legacy)
+	hasLegacy := err == nil
+	// A skill of an earlier start that this one does not have must go.
+	var old []string
+	if !hasLegacy {
+		old = append(old, filepath.Dir(legacy))
+	}
+	have, _ := os.ReadDir(all)
+	for _, d := range have {
+		if !slices.ContainsFunc(skills, func(k Skill) bool { return k.Name == d.Name() }) {
+			old = append(old, filepath.Join(all, d.Name()))
+		}
+	}
+	for _, dir := range old {
+		if err := os.RemoveAll(dir); err != nil {
 			return "", err
 		}
 	}
-	manifest := filepath.Join(root, ".claude-plugin")
-	if err := os.MkdirAll(manifest, 0o700); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(filepath.Join(manifest, "plugin.json"), []byte(pluginManifest), 0o600); err != nil {
-		return "", err
-	}
+	files := map[string]string{filepath.Join(root, ".claude-plugin", "plugin.json"): pluginManifest}
 	for _, k := range skills {
-		dir := filepath.Join(all, k.Name)
-		if err := os.MkdirAll(dir, 0o700); err != nil {
+		files[filepath.Join(all, k.Name, "SKILL.md")] = k.Text
+		if hasLegacy {
+			files[filepath.Join(legacy, k.Name, "SKILL.md")] = k.Text
+		}
+	}
+	for path, text := range files {
+		if b, err := os.ReadFile(path); err == nil && string(b) == text {
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return "", err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(k.Text), 0o600); err != nil {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
 			return "", err
 		}
 	}
 	return root, nil
 }
 
-// digestFile records, outside what the window can write, what it was started with.
-const digestFile = "instructions.sha256"
-
-func digest(text string) []byte {
-	sum := sha256.Sum256([]byte(text))
-	return []byte(hex.EncodeToString(sum[:]) + "\n")
-}
-
-// record keeps the digest of the instructions a window starts with.
-func record(windowDir, instructions string) error {
-	return os.WriteFile(filepath.Join(windowDir, digestFile), digest(instructions), 0o600)
-}
-
-// Stale tells whether a running window was started with other instructions. A
-// window without a record was started before records, with older ones.
-func Stale(windowDir, instructions string) bool {
-	have, err := os.ReadFile(filepath.Join(windowDir, digestFile))
-	return err != nil || string(have) != string(digest(instructions))
+// Refresh brings the skills of a window up to date where a start gave it some
+// (D-726); a window without skills gets none.
+func Refresh(windowDir string, skills Skills) error {
+	if info, err := os.Stat(filepath.Join(windowDir, "abilities")); err != nil || !info.IsDir() {
+		return nil
+	}
+	_, err := writeSkills(windowDir, skills)
+	return err
 }
 
 // Missing is, for `window list`, what a probe or a script check found the
@@ -173,22 +166,6 @@ func (s Set) Missing() string {
 		return ""
 	}
 	return "  缺：" + strings.Join(names, "、")
-}
-
-// Start writes what a starting window needs and returns claude's arguments for
-// it. Neither write may keep the window from opening: trouble goes to stderr.
-// A window without its skills keeps no record, so `window list` marks it.
-func Start(windowDir string, skills Skills, instructions string, stderr io.Writer) (args []string) {
-	dir, err := writeSkills(windowDir, skills)
-	if err != nil {
-		fmt.Fprintf(stderr, "foreman window: 能力说明 skill 未生成：%v\n", err)
-		_ = os.Remove(filepath.Join(windowDir, digestFile))
-		return nil
-	}
-	if err := record(windowDir, instructions); err != nil {
-		fmt.Fprintf(stderr, "foreman window: 未记录启动说明：%v\n", err)
-	}
-	return []string{LoadFlag, dir}
 }
 
 // ProblemLines says every registry problem of the sets once, for the owner.

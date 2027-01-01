@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"os"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/clock"
@@ -20,6 +21,7 @@ const kindWindowNote = "window_note"
 // owner's "go look" never points at nothing. A note whose delivery failed stays
 // queued for the next tick.
 func (a *App) tickWindowNotes(ctx context.Context, cfg Config) {
+	refreshWindowText(cfg)
 	if a.Stores == nil {
 		return
 	}
@@ -65,6 +67,19 @@ func (a *App) tickWindowNotes(ctx context.Context, cfg Config) {
 			_, err := tx.ExecContext(ctx, `UPDATE notify_queue SET sent_at = ? WHERE id = ?`, cfg.Clock.Now().UTC().Format("2006-01-02T15:04:05.000000000Z07:00"), q.id)
 			return err
 		})
+	}
+}
+
+// refreshWindowText keeps what running windows read at this release's (D-726).
+func refreshWindowText(cfg Config) {
+	env := stallWindowEnv(cfg.Home, cfg.Logf)
+	exe, err := os.Executable()
+	if err == nil {
+		env.Exe = exe
+		err = window.RefreshText(env)
+	}
+	if err != nil && cfg.Logf != nil {
+		cfg.Logf("window text: %v", err)
 	}
 }
 

@@ -11,6 +11,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/andrewrong/foreman/internal/ops/wincap"
 )
 
 const (
@@ -65,7 +67,6 @@ func loadMachine(e Env) (machine, error) {
 	md, err := toml.DecodeFile(path, &m)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
-		return m, nil
 	case err != nil:
 		return m, fmt.Errorf("%s: %w", path, err)
 	case len(md.Undecoded()) > 0:
@@ -73,6 +74,7 @@ func loadMachine(e Env) (machine, error) {
 	case len(m.Safehouse) == 0:
 		return m, fmt.Errorf("%s: safehouse is empty", path)
 	}
+	m.Foreman = wincap.CurrentForeman(e.Home, m.Foreman) // D-726
 	return m, nil
 }
 
