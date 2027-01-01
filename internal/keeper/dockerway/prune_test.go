@@ -2,6 +2,7 @@ package dockerway_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -40,6 +41,10 @@ type pruneDocker struct {
 	t      *testing.T
 	calls  [][]string
 	rm     []string // image rm targets, in order
+
+	layers map[string][]string // RootFS layers; an image not named has its own one
+	arch   map[string]string   // Architecture; "arm64" when not named
+	failLS bool                // the dangling listing fails
 }
 
 func (f *pruneDocker) Run(_ context.Context, c dockerway.Cmd) (string, error) {
@@ -49,7 +54,12 @@ func (f *pruneDocker) Run(_ context.Context, c dockerway.Cmd) (string, error) {
 	a := c.Args
 	switch {
 	case slices.Equal(a, []string{"image", "ls", "-q", "--no-trunc"}):
-		return f.imageIDs(), nil
+		return f.imageIDs(false), nil // Docker 29 leaves untagged images out
+	case slices.Equal(a, []string{"image", "ls", "-q", "--no-trunc", "--filter", "dangling=true"}):
+		if f.failLS {
+			return "Cannot connect to the Docker daemon", errors.New("exit 1")
+		}
+		return f.imageIDs(true), nil
 	case len(a) > 4 && slices.Equal(a[:3], []string{"image", "inspect", "--format"}):
 		return f.imageInfo(a[4:]), nil
 	case slices.Equal(a, []string{"ps", "-a", "-q", "--no-trunc"}):
@@ -74,10 +84,12 @@ func (f *pruneDocker) Run(_ context.Context, c dockerway.Cmd) (string, error) {
 	return "", errors.New("refused")
 }
 
-func (f *pruneDocker) imageIDs() string {
+func (f *pruneDocker) imageIDs(untagged bool) string {
 	var ids []string
 	for _, i := range f.imgs {
-		ids = append(ids, i.ID)
+		if (len(i.Tags) == 0) == untagged {
+			ids = append(ids, i.ID)
+		}
 	}
 	return strings.Join(ids, "\n") + "\n"
 }
@@ -93,7 +105,16 @@ func (f *pruneDocker) imageInfo(ids []string) string {
 			if len(i.Tags) > 0 {
 				tags = `["` + strings.Join(i.Tags, `","`) + `"]`
 			}
-			out = append(out, fmt.Sprintf("%s|%s|%d|%s", i.ID, i.Created.Format(time.RFC3339Nano), i.Size, tags))
+			layers, ok := f.layers[i.ID]
+			if !ok {
+				layers = []string{"own-" + i.ID}
+			}
+			arch, ok := f.arch[i.ID]
+			if !ok {
+				arch = "arm64"
+			}
+			raw, _ := json.Marshal(layers)
+			out = append(out, fmt.Sprintf("%s|%s|%d|%s|%s|%s", i.ID, i.Created.Format(time.RFC3339Nano), i.Size, tags, arch, raw))
 		}
 	}
 	return strings.Join(out, "\n") + "\n"
@@ -284,6 +305,48 @@ func TestDockerPrunePreviousFallsBackToNewest(t *testing.T) {
 	// sha256:prev is the newest other web image; 1111111 goes, the rest are used.
 	if got, want := r.dock.removed(), []string{"sha256:dangle", "web:1111111"}; !slices.Equal(got, want) {
 		t.Fatalf("removed %v, want %v", got, want)
+	}
+}
+
+// D-725: an untagged image that a tagged or used image is built on, that shares
+// all its layers with one (a platform child), or that is no runnable image (an
+// attestation) stays, and the log says so; docker is never asked to remove it.
+// test:docker-prune-keeps-untagged-parents-and-children
+func TestDockerPruneKeepsUntaggedParentsAndChildren(t *testing.T) {
+	r := newPruneRig(t)
+	r.p.Config.Apply = true
+	for _, id := range []string{"sha256:parent", "sha256:child", "sha256:usedparent", "sha256:oldparent", "sha256:attest", "sha256:nolayers", "sha256:sibling"} {
+		r.dock.imgs = append(r.dock.imgs, pImg{id, at(2), 3 << 20, nil})
+	}
+	r.dock.layers = map[string][]string{
+		"sha256:cur": {"base", "app", "cur"}, "sha256:parent": {"base", "app"},
+		"sha256:other": {"x", "y"}, "sha256:child": {"x", "y"},
+		"sha256:dangrun": {"u", "v"}, "sha256:usedparent": {"u"},
+		"sha256:old1": {"o", "p"}, "sha256:oldparent": {"o"}, // parent of a version removed in this run
+		"sha256:nolayers": {}, "sha256:sibling": {"base", "app", "sibling"},
+	}
+	r.dock.arch = map[string]string{"sha256:attest": "unknown"}
+	r.p.Poll(context.Background(), r.svcs)
+	if got, want := r.dock.removed(), []string{"sha256:dangle", "sha256:sibling", "web:1111111"}; !slices.Equal(got, want) {
+		t.Fatalf("removed %v, want %v", got, want)
+	}
+	log := strings.Join(r.logs, "\n")
+	for _, id := range []string{"sha256:parent", "sha256:child", "sha256:usedparent", "sha256:oldparent", "sha256:attest", "sha256:nolayers"} {
+		if !strings.Contains(log, "kept untagged image "+id+" ") {
+			t.Errorf("log does not say %s was kept:\n%s", id, log)
+		}
+	}
+}
+
+// D-725: when the untagged images cannot be listed, nothing is deleted.
+// test:docker-prune-untagged-listing-failure-keeps-everything
+func TestDockerPruneUntaggedListingFailureKeepsEverything(t *testing.T) {
+	r := newPruneRig(t)
+	r.p.Config.Apply = true
+	r.dock.failLS = true
+	r.p.Poll(context.Background(), r.svcs)
+	if got := r.dock.removed(); len(got) != 0 {
+		t.Fatalf("removed %v although untagged images are unknown", got)
 	}
 }
 

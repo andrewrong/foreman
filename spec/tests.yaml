@@ -585,12 +585,14 @@ tests:
 - {"name":"test:docker-prune-apply-keeps-current-previous-and-used","covers":["D-602"]}
 - {"name":"test:docker-prune-config","covers":["D-602"]}
 - {"name":"test:docker-prune-dry-run-lists-without-deleting","covers":["D-602"]}
+- {"name":"test:docker-prune-keeps-untagged-parents-and-children","covers":["D-725"]}
 - {"name":"test:docker-prune-logs-every-deletion","covers":["D-602"]}
 - {"name":"test:docker-prune-never-touches-containers","covers":["D-602"]}
 - {"name":"test:docker-prune-previous-falls-back-to-newest","covers":["D-602"]}
 - {"name":"test:docker-prune-removal-failure-only-logs","covers":["D-602"]}
 - {"name":"test:docker-prune-runs-once-per-interval","covers":["D-602"]}
 - {"name":"test:docker-prune-unsure-keeps-everything","covers":["D-602"]}
+- {"name":"test:docker-prune-untagged-listing-failure-keeps-everything","covers":["D-725"]}
 - {"name":"test:docker-recreate-brings-current-release-up","covers":["D-474"]}
 - {"name":"test:docker-recreate-fails-without-leaking-env","covers":["D-474"]}
 - {"name":"test:docker-recreate-needs-a-deployed-release","covers":["D-474"]}
@@ -1082,7 +1084,7 @@ tests:
 - {"name":"test:keeper-toolchain-env","covers":["D-417"]}
 - {"name":"test:keeper-toolchain-preflight","covers":["D-417"]}
 - {"name":"test:keeper-unknown-process-state-starts-nothing","covers":["D-369"]}
-- {"name":"test:keeper-wires-docker-prune","covers":["D-602"]}
+- {"name":"test:keeper-wires-docker-prune","covers":["D-602","D-725"]}
 - {"name":"test:keeper-wires-docker-way","covers":["D-345","D-472"]}
 - {"name":"test:kept-run-dir-empty-cache-refilled","covers":["D-351"]}
 - {"name":"test:kill-run-reaps-orphans-after-leader-exit","covers":["D-442"]}
@@ -1961,6 +1963,7 @@ tests:
 - {"name":"test:ship-machine-pressure-rule","covers":["D-587"]}
 - {"name":"test:ship-merge-commits-fresh-tests-yaml","covers":["D-423"]}
 - {"name":"test:ship-merge-conflict-files","covers":["D-267"]}
+- {"name":"test:ship-merge-hook-refusal","covers":["D-725"]}
 - {"name":"test:ship-no-red-check","covers":["D-329"]}
 - {"name":"test:ship-only-deploy","covers":["D-267"]}
 - {"name":"test:ship-only-deploy-dry-run","covers":["D-329"]}

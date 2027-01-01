@@ -54,8 +54,13 @@ func (g Git) asOperator() Git {
 	return g
 }
 
+// errHookRefused means the merge itself was clean but a git hook did not let it
+// be committed (D-725); the error carries what the hook printed.
+var errHookRefused = errors.New("a commit hook refused the merge")
+
 // TryMerge merges branch and, when it fails, leaves the merge state in place
-// and returns the conflicting files so the caller may still resolve them.
+// and returns the conflicting files so the caller may still resolve them. A
+// merge left in progress with no such file is errHookRefused.
 func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
 	_, err := g.asOperator().Run(ctx, "merge", "--no-ff", "--no-edit", branch)
 	if err == nil {
@@ -66,6 +71,11 @@ func (g Git) TryMerge(ctx context.Context, branch string) ([]string, error) {
 	for _, f := range strings.Split(strings.TrimSpace(out), "\n") {
 		if f != "" {
 			files = append(files, f)
+		}
+	}
+	if len(files) == 0 {
+		if _, headErr := g.Run(ctx, "rev-parse", "-q", "--verify", "MERGE_HEAD"); headErr == nil {
+			return nil, fmt.Errorf("%w: %w", errHookRefused, err)
 		}
 	}
 	return files, err
