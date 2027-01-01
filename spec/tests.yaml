@@ -71,7 +71,7 @@ tests:
 - {"name":"test:allow-mark-group-chat-cannot-approve","covers":["D-709"]}
 - {"name":"test:allow-mark-in-text-never-counts","covers":["D-709"]}
 - {"name":"test:allow-mark-late-real-revokes","covers":["D-720"]}
-- {"name":"test:allow-mark-needs-the-owner","covers":["D-709","D-718"]}
+- {"name":"test:allow-mark-needs-the-owner","covers":["D-709","D-718","D-723"]}
 - {"name":"test:allow-mark-old-question-is-asked-again","covers":["D-720"]}
 - {"name":"test:allow-mark-owner-telegram-tap","covers":["D-709"]}
 - {"name":"test:allow-mark-owner-web-answer","covers":["D-709"]}
@@ -827,7 +827,7 @@ tests:
 - {"name":"test:gate-pr-text-needs-required-terms","covers":["D-718"]}
 - {"name":"test:gate-proof-uses-pinned-scanner","covers":["D-704"]}
 - {"name":"test:gate-status-names-suspicious-lines","covers":["D-718"]}
-- {"name":"test:gate-unusable-list-never-crashes","covers":["D-714"]}
+- {"name":"test:gate-unusable-list-never-crashes","covers":["D-714","D-723"]}
 - {"name":"test:gate-waiver-shows-in-status","covers":["D-708"]}
 - {"name":"test:gh-mirror-feeds-prs-endpoint","covers":["D-494"]}
 - {"name":"test:git-checkout-held","covers":["D-629"]}
@@ -1114,7 +1114,7 @@ tests:
 - {"name":"test:l0-script-honours-approved-images","covers":["D-636"]}
 - {"name":"test:l0-script-runs-check-commands","covers":["D-221","D-222"]}
 - {"name":"test:l0-script-runs-in-real-sandbox","covers":["D-222"]}
-- {"name":"test:l0-script-runs-privacy-gate","covers":["D-242"]}
+- {"name":"test:l0-script-runs-privacy-gate","covers":["D-242","D-723"]}
 - {"name":"test:l0-script-skips-linked-install","covers":["D-673"]}
 - {"name":"test:l0-script-skips-untouched-roots","covers":["D-222"]}
 - {"name":"test:l0-script-summary-survives-tail","covers":["D-222"]}
@@ -1164,6 +1164,7 @@ tests:
 - {"name":"test:leaks-clean-range-scanned-once","covers":["D-704"]}
 - {"name":"test:leaks-commit-hook-reads-raw-bytes","covers":["D-708"]}
 - {"name":"test:leaks-config-from-the-trusted-side","covers":["D-704"]}
+- {"name":"test:leaks-hook-passes-an-old-marked-line","covers":["D-723"]}
 - {"name":"test:leaks-hook-says-how-past-a-marked-line","covers":["D-709"]}
 - {"name":"test:leaks-key-shaped-names-are-hidden","covers":["D-721"]}
 - {"name":"test:leaks-known-compares-exact-lines","covers":["D-708"]}
@@ -1176,7 +1177,10 @@ tests:
 - {"name":"test:leaks-messages-are-scanned","covers":["D-708"]}
 - {"name":"test:leaks-multi-line-kinds-are-never-approved","covers":["D-721"]}
 - {"name":"test:leaks-new-allow-mark-does-not-suppress","covers":["D-709"]}
+- {"name":"test:leaks-new-mark-reaches-the-owner","covers":["D-723"]}
+- {"name":"test:leaks-new-registered-reason-is-asked","covers":["D-723"]}
 - {"name":"test:leaks-old-mark-covers-only-its-whole-block","covers":["D-709"]}
+- {"name":"test:leaks-old-mark-passes-where-the-line-moves","covers":["D-723"]}
 - {"name":"test:leaks-old-multi-line-mark-needs-its-whole-block","covers":["D-721"]}
 - {"name":"test:leaks-old-question-approves-nothing","covers":["D-720"]}
 - {"name":"test:leaks-ordinary-names-stay-readable","covers":["D-721"]}
@@ -1196,7 +1200,7 @@ tests:
 - {"name":"test:leaks-suspicious-word-lines-warn","covers":["D-718"]}
 - {"name":"test:leaks-unavailable-is-an-error","covers":["D-704"]}
 - {"name":"test:leaks-unread-file-is-an-error","covers":["D-721"]}
-- {"name":"test:leaks-unusable-word-lists","covers":["D-714","D-718"]}
+- {"name":"test:leaks-unusable-word-lists","covers":["D-714","D-718","D-723"]}
 - {"name":"test:leaks-withdraw-takes-back-one-question","covers":["D-720"]}
 - {"name":"test:leaks-word-lists-must-be-there","covers":["D-708"]}
 - {"name":"test:lease-version-rejects-names-that-are-not-version-directories","covers":["D-178"]}
@@ -1484,12 +1488,13 @@ tests:
 - {"name":"test:privacy-review-retry-recovers","covers":["D-660"]}
 - {"name":"test:privacy-review-returning-finding-is-new","covers":["D-691"]}
 - {"name":"test:privacy-review-runs-once-a-day","covers":["D-660"]}
+- {"name":"test:privacy-review-status-says-running","covers":["D-723"]}
 - {"name":"test:privacy-review-stop-keeps-what-was-read","covers":["D-660"]}
 - {"name":"test:privacy-review-unreviewed-part","covers":["D-667"]}
 - {"name":"test:privacy-review-unreviewed-with-blocks-left","covers":["D-667"]}
 - {"name":"test:privacy-review-unwritten-note-stays-new","covers":["D-691"]}
 - {"name":"test:privacy-review-upgrade-keeps-position","covers":["D-685"]}
-- {"name":"test:privguard-lists-command","covers":["D-714","D-718","D-721"]}
+- {"name":"test:privguard-lists-command","covers":["D-714","D-718","D-721","D-723"]}
 - {"name":"test:privguard-rule-doc-strict","covers":["privguard:P2"]}
 - {"name":"test:privguard-scan-all-branches","covers":["D-483"]}
 - {"name":"test:privguard-scan-approved-image","covers":["D-636"]}
@@ -1597,7 +1602,7 @@ tests:
 - {"name":"test:push-gate-file-types","covers":["D-663"]}
 - {"name":"test:push-non-fast-forward-syncs-or-holds","covers":["D-151"]}
 - {"name":"test:push-refspec-only","covers":["D-050","D-056","D-718"]}
-- {"name":"test:push-refused-on-private-diff","covers":["D-126","D-132"]}
+- {"name":"test:push-refused-on-private-diff","covers":["D-126","D-132","D-723"]}
 - {"name":"test:push-refused-when-a-merge-commit-brings-in-the-value","covers":["D-654"]}
 - {"name":"test:push-scan-base-ignores-replace-refs","covers":["D-721"]}
 - {"name":"test:quota-agy-poll","covers":["D-521"]}
@@ -1955,7 +1960,7 @@ tests:
 - {"name":"test:ship-no-red-check","covers":["D-329"]}
 - {"name":"test:ship-only-deploy","covers":["D-267"]}
 - {"name":"test:ship-only-deploy-dry-run","covers":["D-329"]}
-- {"name":"test:ship-own-gate","covers":["D-715","D-718"]}
+- {"name":"test:ship-own-gate","covers":["D-715","D-718","D-723"]}
 - {"name":"test:ship-per-branch-gate-skips","covers":["D-330"]}
 - {"name":"test:ship-per-branch-skip-unknown","covers":["D-330"]}
 - {"name":"test:ship-private-worktree-shared-refs","covers":["D-344"]}

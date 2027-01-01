@@ -230,13 +230,14 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 // still runs the full gate, so that is not a verdict here.
 func privacyStep(ctx context.Context, repo, base string, approved []privguard.ApprovedImage) (l0Result, bool) {
 	res := l0Result{dir: ".", argv: []string{"privguard"}}
-	err := privguard.PushGate{BuiltinOnly: true, Approved: func() []privguard.ApprovedImage { return approved }}.Check(ctx, repo, base, "HEAD")
+	gate := privguard.PushGate{BuiltinOnly: true, Approved: func() []privguard.ApprovedImage { return approved }}
+	err := integrate.SessionCheck(ctx, gate, repo, base, "HEAD")
 	var refused *privguard.Refusal
 	switch {
 	case err == nil:
 		return res, true
 	case errors.As(err, &refused):
-		res.code, res.output = 1, refused.Report("session")
+		res.code, res.output = 1, integrate.RefusalReport(refused, "session")
 		return res, true
 	}
 	return res, false

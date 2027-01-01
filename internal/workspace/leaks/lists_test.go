@@ -43,17 +43,17 @@ func TestLeaksUnusableWordLists(t *testing.T) {
 		"a byte of no UTF-8":   {"ok\n" + w + "\xc3\n", "2 bytes that are no UTF-8"},
 		"CR line ends":         {w + "\rother\r", "1 carriage return without line feed"},
 		"comment then CR":      {"# c\r" + w + "\r", "1 carriage return without line feed"},
-		"trailing comment":     {"ok\n" + w + " # my host\n", "2 comment after the word"},
-		"tabbed comment":       {w + "\t#x\r\n", "1 comment after the word"},
+		"bad word, comment":    {`"` + w + "\" # x\n" + w + ", # x\n\u200b # x\n", "1 quoted word,2 comma after the word,3 no visible character"},
 		"BOM on a later line":  {"# c\n\ufeff" + w + "\n", "2 byte order mark"},
 		"only invisible marks": {"\u200b\u200b\n", "1 no visible character"},
 		"slash comment":        {"ok\n" + w + " // my host\n", "2 comment after the word"},
 		"quoted":               {`"` + w + "\"\n'" + w + "'\n\u201c" + w + "\u201d\n", "1 quoted word,2 quoted word,3 quoted word"},
 		"trailing comma":       {w + ",\n" + w + "\uff0c\n", "1 comma after the word,2 comma after the word"},
+		"invalid in a comment": {w + " # caf\xe9\n", "1 bytes that are no UTF-8"},
 		"list bullet":          {"- " + w + "\n*\t" + w + "\n", "1 list bullet before the word,2 list bullet before the word"},
 		"zero width inside":    {w[:4] + "\u200b" + w[4:] + "\n" + w[:4] + "\u00ad" + w[4:] + "\n", "1 invisible character in the word,2 invisible character in the word"},
 		"odd separator":        {w + "\u2028x\n" + w + "\fx\n", "1 control character or line separator in the word,2 control character or line separator in the word"},
-		"usable":               {"# a comment # twice\r\n  C#\r\na#b\n#x\ntwo words\n1,234,567\n\u4e2d\u6587\u8bcd\n\t\n", ""},
+		"usable":               {"# a comment # twice\r\n  C#\r\na#b\n#x\n" + w + " # my host, \"old\" // x\n" + w + "\t#x\r\n" + w + "\u3000#x#y\ntwo words\n1,234,567\n\u4e2d\u6587\u8bcd\n\t\n", ""},
 	} {
 		var got []string
 		problems, err := ListProblems(wordList(t, c.body))
@@ -86,12 +86,12 @@ func TestLeaksUnusableWordLists(t *testing.T) {
 		}
 	}
 	gone := filepath.Join(t.TempDir(), "gone.txt")
-	if got, err := LoadTerms(wordList(t, "C#\n"), gone, ""); err != nil || strings.Join(got, ",") != "C#" {
+	if got, err := LoadTerms(wordList(t, "C#\na#b\n"+w+" # x\n"), gone, ""); err != nil || strings.Join(got, ",") != "C#,a#b,"+w {
 		t.Errorf("loaded %q, %v", got, err)
 	}
 }
 
-// test:leaks-suspicious-word-lines-warn (D-718): a line that may be a word but
+// test:leaks-suspicious-word-lines-warn (D-718, D-723): a line that may be a word but
 // probably matches less than its author thinks is named and holds nothing.
 func TestLeaksSuspiciousWordLinesWarn(t *testing.T) {
 	t.Parallel()
@@ -118,8 +118,7 @@ func TestLeaksSuspiciousWordLinesWarn(t *testing.T) {
 func TestLeaksPrivguardPanicIsAnError(t *testing.T) {
 	t.Parallel()
 	err := Safely(func() error {
-		_, err := privguard.New(privguard.Config{Literals: []string{fakeWord + "\xff"}})
-		return err
+		panic(fakeWord)
 	})
 	if err == nil || strings.Contains(err.Error(), fakeWord) || !strings.Contains(err.Error(), "panic in the privguard library") {
 		t.Fatalf("error %v", err)

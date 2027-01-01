@@ -23,6 +23,9 @@ var (
 	// listRE matches a line of a findings list ("- [high] a.go:1 problem"),
 	// which is a reason and not a log.
 	listRE = regexp.MustCompile(`^- \[`)
+	// markAdviceRE matches what privguard's explanation of a rule, the end of
+	// its line, says about marks.
+	markAdviceRE = regexp.MustCompile(`(?m) (?:No marker can exempt it\.|If (?:the line really is|it is a test value)\b.*)$`)
 )
 
 // IsPass reports whether line reports a passing test.
@@ -104,3 +107,7 @@ func Reason(s string, maxRunes int) string {
 	}
 	return ""
 }
+
+// WithoutMarkAdvice is a text of privguard without its advice to register and
+// mark a line: in foreman a mark counts only after the owner approved it (D-723).
+func WithoutMarkAdvice(s string) string { return markAdviceRE.ReplaceAllString(s, "") }

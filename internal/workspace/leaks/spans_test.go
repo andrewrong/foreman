@@ -21,8 +21,13 @@ import (
 // refusedMarks is the refusal of base..HEAD, which must hold marks only.
 func refusedMarks(t *testing.T, r repo, store *MarkStore, base string) *MarkedRefusal {
 	t.Helper()
+	return marksOnly(t, sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"))
+}
+
+func marksOnly(t *testing.T, err error) *MarkedRefusal {
+	t.Helper()
 	var m *MarkedRefusal
-	if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); !errors.As(err, &m) || !m.Only {
+	if !errors.As(err, &m) || !m.Only {
 		t.Fatalf("not refused for marks only: %v", err)
 	}
 	return m

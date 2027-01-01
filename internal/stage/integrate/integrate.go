@@ -20,6 +20,7 @@ import (
 	ctxmd "github.com/andrewrong/foreman/internal/stage/context"
 	"github.com/andrewrong/foreman/internal/workspace/git"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
 
@@ -325,7 +326,7 @@ func textErr(reason string, err error) error {
 // pushRefused is the l1_fail event of a refused push (D-126 1, D-131 2): one
 // line per finding and no matched text.
 func pushRefused(head string, pr int, r *privguard.Refusal) *model.Event {
-	return &model.Event{Name: model.EventL1Fail, PR: pr, Head: head, FailingTests: []string{"privguard"}, LogTail: r.Report("push")}
+	return &model.Event{Name: model.EventL1Fail, PR: pr, Head: head, FailingTests: []string{"privguard"}, LogTail: leaks.Report(r, "push")}
 }
 
 // pending is "GitHub has not seen the head yet": no check run exists, so at

@@ -26,10 +26,11 @@ type ListProblem struct {
 }
 
 // Lines that match only a text with the same note, quotes, comma or dash around
-// the word (D-714, D-718): privguard takes a line whole as the word, unless it
-// starts with "#". "C#", "a#b" and "https://x" are words.
+// the word (D-714, D-718): privguard takes a line as the word, without a note
+// that a "#" after a blank starts (D-723). "C#", "a#b" and "https://x" are words.
 var (
-	comment       = regexp.MustCompile(`[\s\p{Z}](?:#|//)`)
+	note          = regexp.MustCompile(`[\s\v\p{Z}\x{85}]+#.*$`)
+	comment       = regexp.MustCompile(`[\s\p{Z}]//`)
 	quotedWord    = regexp.MustCompile("^(?:\".*\"|'.*'|`.*`|\u201c.*\u201d|\u2018.*\u2019)$")
 	trailingComma = regexp.MustCompile(`[,\x{ff0c}]$`)
 	bullet        = regexp.MustCompile(`^[-*\x{2022}][\s\p{Z}]`)
@@ -50,9 +51,6 @@ func ListWarnings(path string) ([]ListProblem, error) {
 }
 
 func judgeList(path string) (problems, warnings []ListProblem, err error) {
-	if _, err := privguard.LoadTerms(path); err != nil {
-		return nil, nil, err // the library's size bound; its errors name no path
-	}
 	body, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, nil
@@ -71,7 +69,7 @@ func judgeList(path string) (problems, warnings []ListProblem, err error) {
 		add(!utf8.ValidString(line), "bytes that are no UTF-8")
 		add(strings.IndexByte(line, 0) >= 0, "NUL byte")
 		add(strings.Contains(strings.TrimRight(line, "\r"), "\r"), "carriage return without line feed")
-		word := strings.TrimSpace(line)
+		word := strings.TrimSpace(note.ReplaceAllString(line, ""))
 		if len(problems) > before || word == "" || strings.HasPrefix(word, "#") {
 			continue
 		}
@@ -91,7 +89,10 @@ func judgeList(path string) (problems, warnings []ListProblem, err error) {
 			}
 		}
 	}
-	return problems, warnings, nil
+	if len(problems) == 0 { // the library's own bounds; its errors name no line
+		_, err = privguard.LoadTerms(path)
+	}
+	return problems, warnings, err
 }
 
 // joiner reports the two invisible characters some scripts spell words with.

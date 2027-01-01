@@ -65,7 +65,7 @@ func TestLeaksPrivguardAllowDoesNotSuppress(t *testing.T) {
 	r.commit(map[string]string{"old.txt": "n\n" + old})
 	gate := privguard.PushGate{BuiltinOnly: true}
 	marks := func() []string {
-		got, _, err := Marked(context.Background(), gate, r.dir, base, r.git("rev-parse", "HEAD"), "main")
+		_, got, _, err := Marked(context.Background(), gate, r.dir, base, r.git("rev-parse", "HEAD"), "main", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -196,21 +196,27 @@ const inlineMark = " # gitleaks:allow"
 // sorted scans base..HEAD as the gate does and sorts the findings for project.
 func sorted(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, base, project string) error {
 	t.Helper()
+	found, err := Scanner{}.Scan(context.Background(), r.dir, base, r.git("rev-parse", "HEAD"), "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sortedWith(t, r, store, gate, base, project, found)
+}
+
+// sortedWith is sorted with the findings of gitleaks given.
+func sortedWith(t *testing.T, r repo, store *MarkStore, gate privguard.PushGate, base, project string, found []privguard.Finding) error {
+	t.Helper()
 	ctx := context.Background()
 	head := r.git("rev-parse", "HEAD")
-	found, err := Scanner{}.Scan(ctx, r.dir, base, head, "main")
+	refused := &privguard.Refusal{}
+	if err := gate.Check(ctx, r.dir, base, head); err != nil && !errors.As(err, &refused) {
+		t.Fatal(err)
+	}
+	pushed, strict, mask, err := Marked(ctx, gate, r.dir, base, head, "main", refused.Findings)
 	if err != nil {
 		t.Fatal(err)
 	}
-	strict, mask, err := Marked(ctx, gate, r.dir, base, head, "main")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var refused *privguard.Refusal
-	if errors.As(gate.Check(ctx, r.dir, base, head), &refused) {
-		found = append(found, refused.Findings...)
-	}
-	return store.Sort(ctx, project, r.dir, found, strict, mask)
+	return store.Sort(ctx, project, r.dir, append(pushed, found...), strict, mask)
 }
 
 // test:leaks-marked-block-is-approved-as-a-whole (D-709, D-721): a finding of

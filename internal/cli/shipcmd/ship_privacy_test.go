@@ -98,9 +98,9 @@ func (e *shipEnv) reports(out string, want ...string) {
 			e.t.Errorf("missing %q in:\n%s", w, out)
 		}
 	}
-	for _, v := range []string{testkit.FakeToken(), fakeKey(), globalWord, projectWord} {
+	for _, v := range []string{testkit.FakeToken(), fakeKey(), globalWord, projectWord, "reason-id", "marker"} {
 		if strings.Contains(out, v) {
-			e.t.Errorf("the report holds a value:\n%s", out)
+			e.t.Errorf("the report holds a value, or teaches a mark:\n%s", out)
 		}
 	}
 }
@@ -188,6 +188,10 @@ func (e *shipEnv) findings(t *testing.T) {
 			[]string{"conf.txt@{tip}:1", "generic-api-key", runTime}},
 		{"marked-privguard", func() { e.commit("notes.txt", globalWord+" privguard:allow why\n", "add") },
 			[]string{"notes.txt@{tip}:1", "owner-literal", runTime}},
+		// A new reason would let marks count later (D-723).
+		{"new-reason", func() {
+			e.commit(".privguard/allow.yaml", "reasons:\n  - id: mine\n    why: trust me\n", "add")
+		}, []string{".privguard/allow.yaml@{tip}:2", "allow-reason", "counts only after the owner has approved it"}},
 		{"marked-message", func() { e.commit("m.txt", "clean\n", "api_key = \""+fakeKey()+"\" gitleaks:allow") },
 			[]string{"{tip}", "generic-api-key", runTime}},
 		{"marked-merge-message", func() {
@@ -280,7 +284,7 @@ func TestShipOwnGate(t *testing.T) {
 		for name, c := range map[string]struct{ path, body, want string }{
 			"missing global":   {terms, "", "config/sensitive-terms.txt"},
 			"empty global":     {terms, "# nothing\n", "config/sensitive-terms.txt"},
-			"unusable global":  {terms, globalWord + " # why\n", "config/sensitive-terms.txt"},
+			"unusable global":  {terms, globalWord + " // why\n", "config/sensitive-terms.txt"},
 			"unusable project": {project, "\xff\xfe" + projectWord, "config/projects/foreman.terms.txt"},
 		} {
 			t.Run(name, func(t *testing.T) {

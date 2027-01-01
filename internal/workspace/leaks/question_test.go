@@ -18,10 +18,13 @@ func rotated(value string, by int) string { return value[by:] + value[:by] }
 // the question.
 func asked(t *testing.T, r repo, store *MarkStore, base string) string {
 	t.Helper()
-	var m *MarkedRefusal
-	if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); !errors.As(err, &m) || !m.Only {
-		t.Fatalf("not refused for marks only: %v", err)
-	}
+	return askedOf(t, store, refusedMarks(t, r, store, base))
+}
+
+// askedOf is the question about a refusal, which must hold marks only.
+func askedOf(t *testing.T, store *MarkStore, refused error) string {
+	t.Helper()
+	m := marksOnly(t, refused)
 	q, offered, err := store.Settle(context.Background(), "demo", "R-demo-1", m)
 	if err != nil || !offered {
 		t.Fatalf("approval offered %v, err %v:\n%s", offered, err, q)

@@ -311,6 +311,9 @@ func (s *MarkStore) Settle(ctx context.Context, project, reqID string, refused *
 	places := refused.Places()
 	head := fmt.Sprintf("项目 %s 的需求 %s：新加的放行标记盖着疑似密钥或隐私内容，coder 返工一轮后还在", project, reqID)
 	q := head + "：\n" + strings.Join(places, "\n") + "\n这些是假数据可以放行，还是真的要删掉？放行只认这几处现在的全部内容，改动后会再问。"
+	if slices.ContainsFunc(refused.Marks, func(m Mark) bool { return m.Kind == reasonKind }) {
+		q += "类型 " + reasonKind + " 是在 " + allowFile + " 里新登记的放行理由：同意登记就答放行，不同意就答是真的，由 coder 删掉。"
+	}
 	var spans []string
 	for _, m := range refused.Marks {
 		if m.Spans && !slices.Contains(spans, m.Kind) {

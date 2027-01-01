@@ -14,7 +14,7 @@ import (
 // key of any usual shape is not shown, with what follows it.
 func TestLeaksKeyShapedNamesAreHidden(t *testing.T) {
 	t.Parallel()
-	sc, err := strictScanner(privguard.PushGate{BuiltinOnly: true})
+	sc, err := textScanner(privguard.PushGate{BuiltinOnly: true}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestLeaksKeyShapedNamesAreHidden(t *testing.T) {
 // are shown as they are.
 func TestLeaksOrdinaryNamesStayReadable(t *testing.T) {
 	t.Parallel()
-	sc, err := strictScanner(privguard.PushGate{BuiltinOnly: true})
+	sc, err := textScanner(privguard.PushGate{BuiltinOnly: true}, true)
 	if err != nil {
 		t.Fatal(err)
 	}

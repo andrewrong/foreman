@@ -1953,3 +1953,9 @@ decisions:
     enforced_by: "test:ship-forge-ci-says-why-a-test-failed"
     status: active
     # end D-722
+  - id: D-723
+    date: 2027-01-01
+    statement: "（任务 735；主会话决定。补充 D-709、D-715、D-721，修订 D-714 里“词 # 注释=不可用”，只在文本里引用，F8。事因：privguard v1.3.0 起 PushGate 不认没有登记理由的 gitleaks:allow，并改了词表读法；必须与 go.mod 升到 v1.3.0 一起上线，单独用 v1.2.0 时“词 # 注释”会被整行当成词。）D-723：① 新加的标记照 D-709 问 owner，登记过理由的也一样：登记只满足 privguard 自己的规则，不代替 owner 的点按，否则 coder 可以借已有的理由给自己放行。判断时既看单行也看整份文件，配置文件里不加引号的密码、上一行延续的 curl 也会问到。② 改动在 .privguard/allow.yaml 里新登记的理由当作新标记：返工一轮后问 owner（类型 allow-reason，写明是新登记的理由），点“放行”后那一行的理由才算数；找不到所在行的不能放行；ship 里不问，直接拒绝。③ 默认分支上同一文件里已有的带标记单行，原样重现或挪动照旧有效，提交前钩子也认；只放过这个标记以前就遮得住的命中，同一行别的命中（例如邮箱）照拦；改了内容或换了文件要重新问。跨行类仍按 D-721。④ 给写代码的一方只说一种话：删掉值，不要标记；新标记只有 owner 批准后才算数，跨行类从不放行；测试要用就在运行时生成。privguard 关于登记、标记的说明从检查、推送、ship、会话 L0、提交前钩子和重复拒绝的提示里去掉。⑤ 会话 L0 不知道 owner 批准了什么，所以照旧认 gitleaks:allow，由 check 阶段去问；标记遮不住的照拦。⑥ 词表：空白后跟 # 的注释去掉后再判断这个词（先看整行的编码）；word#note 仍是一个词并警告；空白后跟 // 仍不可用；不是 UTF-8 的行报行号与原因，不报内容。⑦ foreman status 里正在跑的隐私复查写“正在运行”与开始时间、第几次；“未完成”只用于真的没跑完，并带原因。"
+    enforced_by: "test:leaks-old-mark-passes-where-the-line-moves；test:leaks-new-mark-reaches-the-owner；test:leaks-new-registered-reason-is-asked；test:leaks-hook-passes-an-old-marked-line；test:allow-mark-needs-the-owner；test:l0-script-runs-privacy-gate；test:push-refused-on-private-diff；test:ship-own-gate；test:leaks-unusable-word-lists；test:privguard-lists-command；test:gate-unusable-list-never-crashes；test:privacy-review-status-says-running"
+    status: active
+    # end D-723

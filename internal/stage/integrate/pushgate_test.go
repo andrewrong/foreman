@@ -9,6 +9,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/spec/model"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
 )
 
@@ -56,8 +57,8 @@ func TestPushRefusedOnPrivateDiff(t *testing.T) {
 			t.Errorf("finding %q missing from:\n%s", want, ev.LogTail)
 		}
 	}
-	if strings.Contains(ev.LogTail, "clean.txt") {
-		t.Errorf("a clean file was reported:\n%s", ev.LogTail)
+	if strings.Contains(ev.LogTail, "clean.txt") || strings.Contains(ev.LogTail, "marker") || !strings.Contains(ev.LogTail, leaks.MarkRule) {
+		t.Errorf("a clean file was reported, or a mark taught:\n%s", ev.LogTail)
 	}
 	// What the state machine stores is privguard.Redact of these texts (C-09):
 	// the findings must survive it unchanged, or the coder could not act on them.
