@@ -24,6 +24,10 @@ const (
 	CriticalFree = 15
 )
 
+// pressureIdle is how long nothing must have changed in a directory that a
+// short RAM disk reclaims early.
+const pressureIdle = 2 * time.Hour
+
 // VolumeFree is FreePercent of a tmp root that is a mounted volume of its own;
 // ok is false for a plain directory (the SSD fallback), whose fill level says
 // nothing about what may be deleted.
@@ -127,11 +131,11 @@ func removeUnheld(p string, idle func() bool) (bool, error) {
 // directory is left alone. free is VolumeFree's reading. It returns the names it
 // removed, relative to root.
 func SweepPressure(root string, now time.Time, free int, keep func(name string) bool) (removed []string, first error) {
-	held := 2 * time.Hour
+	held := pressureIdle
 	if free < CriticalFree {
 		held = 30 * time.Minute
 	}
-	unheld := now.Add(-2 * time.Hour)
+	unheld := now.Add(-pressureIdle)
 	cuts := map[string]time.Time{} // name → newest change that still counts as idle
 	gotmp := filepath.Join(root, GotmpDir)
 	if fi, err := os.Lstat(gotmp); err == nil && fi.IsDir() {

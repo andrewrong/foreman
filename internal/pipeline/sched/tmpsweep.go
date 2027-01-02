@@ -44,6 +44,10 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 			s.logf("tmp pressure sweep of %s: %v", s.d.TmpRoot, err)
 		}
 	}
+	window := recover.WindowTmp{Root: s.d.TmpRoot, Home: s.d.Home, Apply: s.d.WindowTmpApply, Changed: s.d.TmpChanged}
+	for _, line := range recover.CleanWindowTmp(window, now, free, onVolume) {
+		s.logf("%s", line)
+	}
 	limit := recover.GoCacheCap(s.d.GoCacheMaxBytes, free, onVolume)
 	s.logf("tmp root %s: %s, reclaimed %d leftover director(ies) %s", s.d.TmpRoot, recover.TmpUsage(s.d.TmpRoot), len(removed), strings.Join(removed, " "))
 	files, freed, left, terr := recover.TrimGoCache(s.d.TmpRoot, now, limit)

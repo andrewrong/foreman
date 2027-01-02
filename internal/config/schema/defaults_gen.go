@@ -75,6 +75,7 @@ var keyTable = []keyRow{
 	{"worktree_sweep.repos", "runtime.toml", "string_list", "unset", "D-450", ""},
 	{"worktree_sweep.interval", "runtime.toml", "duration", "1h", "D-450", ""},
 	{"worktree_sweep.idle", "runtime.toml", "duration", "6h", "D-450", ""},
+	{"worktree_sweep.window_tmp_apply", "runtime.toml", "bool", "false", "D-736", ""},
 	{"docker_prune.apply", "runtime.toml", "bool", "false", "D-602", ""},
 	{"docker_prune.interval", "runtime.toml", "duration", "168h", "D-602", ""},
 	{"privacy_review.at", "runtime.toml", "string", "09:30", "D-660", ""},

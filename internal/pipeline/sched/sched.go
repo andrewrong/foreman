@@ -49,6 +49,11 @@ type Deps struct {
 	GoCacheMaxBytes int64
 	// TmpFree overrides the reading of TmpRoot's own volume (D-629); tests only.
 	TmpFree func() (int, bool)
+	// WindowTmpApply lets the cleaning inside the windows' TMPDIRs delete; off,
+	// it only records what would go (D-736).
+	WindowTmpApply bool
+	// TmpChanged overrides a file's change time in that cleaning; tests only.
+	TmpChanged func(path string) time.Time
 	// Project and the project-bound fields below (Slots, Forge, Workspace,
 	// Code ... Merge) describe the first project; Projects adds more (D-100).
 	Project string

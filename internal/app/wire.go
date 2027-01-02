@@ -247,7 +247,7 @@ func (a *App) wire(ctx context.Context, cfg Config) error {
 	a.SetRunNoter(a.newHarnessNoter(cfg, sh, *a.noterIn)) // D-206
 	a.Sched, err = sched.New(sched.Deps{
 		DB: a.Stores.Work, Engine: a.Engine, Clock: cfg.Clock, Gate: a.Gate, Meters: a.Meters,
-		Home: cfg.Home, TmpRoot: shortTmpRoot(), Projects: projects, Procs: stages.LaunchProcs{Limits: cfg.SessionLimits, Clock: cfg.Clock}, Halted: a.holdSessions(cfg), Breaker: func() bool { return a.breaker.Halted() }, QuotaPausedUntil: a.breaker.PausedUntil, Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
+		Home: cfg.Home, TmpRoot: shortTmpRoot(), WindowTmpApply: cfg.WorktreeSweep.WindowTmpApply, Projects: projects, Procs: stages.LaunchProcs{Limits: cfg.SessionLimits, Clock: cfg.Clock}, Halted: a.holdSessions(cfg), Breaker: func() bool { return a.breaker.Halted() }, QuotaPausedUntil: a.breaker.PausedUntil, Scarce: func() bool { return a.quota != nil && a.quota.Scarce() }, QueuedAlert: cfg.Deadlines.QueuedAlert.D(), Watch: a.runWatch(cfg),
 		Usage: a.History, IntakeModel: intakeModel(cfg), Constitution: cfg.Constitution, OnTransition: cfg.OnTransition, Logf: cfg.Logf, Log: cfg.Log,
 		Spawn: cfg.SpawnCheck, Models: cfg.Models, BranchHead: stages.BranchHead(a.Stores.Work, a.Git), RemoteHead: stages.RemoteHead(a.Stores.Work, a.projectMirror),
 		Accepting: a.accepting, Files: draft.Files(cfg.Home), Poll: pollConfig(cfg.Pipeline),
