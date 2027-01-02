@@ -293,7 +293,7 @@ func (c command) selecting() (out []string) {
 			out = append(out, "--workspace")
 		}
 	}
-	if c.kind == "cargo" && !slices.Contains(c.prefix, "nextest") {
+	if c.kind == "cargo" && !slices.Contains(c.prefix, "nextest") && !has(flags, "--all-targets") {
 		out = append(out, "doc tests")
 	}
 	return out

@@ -88,6 +88,10 @@ func TestCiProof(t *testing.T) {
 			t.Errorf("%v: proven by %v", local, jobs)
 		}
 	}
+	// --all-targets leaves the doc tests out.
+	if jobs, why := Prove(workflow(" pull_request", runStep("cargo test --all-targets"))).Cover(".", []string{"cargo", "test"}, nil, nil); why == "" {
+		t.Errorf("doc tests: proven by %v", jobs)
+	}
 	// A command without a whole suite is neither proven nor reported.
 	if jobs, why := Prove(nil).Cover(".", []string{"go", "vet", "./..."}, nil, nil); jobs != nil || why != "" {
 		t.Errorf("vet: %v %q", jobs, why)
