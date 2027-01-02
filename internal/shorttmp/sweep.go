@@ -63,7 +63,7 @@ var (
 	reLangWarm    = regexp.MustCompile(`^fw-[0-9]+$`)
 	reWindow      = regexp.MustCompile(`^fw-[0-9a-f]{8}$`)
 	reCheckout    = regexp.MustCompile(`^foreman-checkout-[0-9]+$`)
-	reTest        = regexp.MustCompile(`^(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}$`)
+	reTest        = regexp.MustCompile(`^(?:(?:f[a-z0-9]{1,7}?|bpr)[0-9]{7,}|foreman-(?:tpl|mg)-[0-9]+)$`)
 	reGate        = regexp.MustCompile(`^fg\.[0-9]+$`)
 )
 

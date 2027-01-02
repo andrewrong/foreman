@@ -22,7 +22,7 @@ const gateWord = "fixtureownerword"
 func TestMergeHeadGateRerun(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	dir := testkit.ShortDir(t, "mg")
+	dir := testkit.ShortDir(t, "foreman-mg-")
 	testkit.Git(t, dir, "init", "-q", "-b", "main")
 	testkit.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "seed")
 	base := strings.TrimSpace(testkit.Git(t, dir, "rev-parse", "HEAD"))

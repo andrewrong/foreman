@@ -141,7 +141,7 @@ func CleanWindowTmp(w WindowTmp, now time.Time, free int, onVolume bool) []strin
 	if !ok {
 		return nil
 	}
-	w.Now, w.Pressed = wall, onVolume && free < shorttmp.LowFree
+	w.Now, w.OnVolume, w.Pressed = wall, onVolume, onVolume && free < shorttmp.LowFree
 	return w.Due(now)
 }
 

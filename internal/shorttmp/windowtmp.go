@@ -36,6 +36,7 @@ var reCacheName = regexp.MustCompile(`^(node-compile-cache|v8-compile-cache.*|ji
 
 // WindowTmp is one pass over the temporary directories of the windows.
 type WindowTmp struct {
+	OnVolume   bool
 	Root, Home string
 	Apply      bool // false: only record what would go
 	Pressed    bool // under LowFree: rebuildable caches go after pressureIdle
@@ -47,12 +48,19 @@ type WindowTmp struct {
 	Changed func(path string) time.Time
 }
 
-// WindowItem is an entry a pass removed, or would remove.
+// volumeRoot names, in a report, what lies at the root of the volume.
+const volumeRoot = "root"
+
+// WindowItem is an entry, or a dependency directory inside one, that a pass
+// removed or would remove. Short: only when space is short.
 type WindowItem struct {
+	Short bool          `json:"short,omitempty"`
 	Name  string        `json:"name"`
 	Bytes int64         `json:"bytes"`
 	Idle  time.Duration `json:"idle"`
 	Cache bool          `json:"cache,omitempty"`
+	// ownGit: a repository inside belongs to it (a uv cache's checkouts).
+	ownGit bool
 }
 
 // WindowUse is one window's directory in a pass: Bytes is what it held when the
@@ -67,6 +75,7 @@ type WindowUse struct {
 type WindowTmpReport struct {
 	At      time.Time   `json:"at"`
 	Apply   bool        `json:"apply"`
+	Pressed bool        `json:"pressed,omitempty"`
 	Windows []WindowUse `json:"windows"`
 	Error   string      `json:"error,omitempty"`
 }
@@ -97,7 +106,8 @@ func (w WindowTmp) scan(p string, dev uint64) (s scanned) {
 		if uint64(st.Dev) != dev { // a mount point
 			return errors.New("another device")
 		}
-		s.git = s.git || d.Name() == ".git"
+		// An empty .git file is a tool's marker (uv leaves them), no repository.
+		s.git = s.git || d.Name() == ".git" && !(d.Type().IsRegular() && st.Size == 0)
 		s.inodes = append(s.inodes, uint64(st.Ino))
 		times := []time.Time{fi.ModTime(), time.Unix(st.Ctim.Unix())}
 		if w.Changed != nil {
@@ -112,7 +122,8 @@ func (w WindowTmp) scan(p string, dev uint64) (s scanned) {
 			}
 		}
 		if !d.IsDir() {
-			s.bytes += allocatedBytes(fi)
+			// A file linked from several places frees its space with the last.
+			s.bytes += allocatedBytes(fi) / max(int64(st.Nlink), 1)
 		}
 		return nil
 	})
@@ -122,7 +133,7 @@ func (w WindowTmp) scan(p string, dev uint64) (s scanned) {
 
 // Run does the pass.
 func (w WindowTmp) Run() WindowTmpReport {
-	rep := WindowTmpReport{At: w.Now, Apply: w.Apply}
+	rep := WindowTmpReport{At: w.Now, Apply: w.Apply, Pressed: w.Pressed}
 	var root unix.Stat_t
 	if err := unix.Stat(w.Root, &root); err != nil {
 		rep.Error = err.Error()
@@ -142,6 +153,10 @@ func (w WindowTmp) Run() WindowTmpReport {
 		}
 		return inodes
 	})
+	if use, ok := w.pnpmStore(uint64(root.Dev), held); ok {
+		w.remove(w.Root, &use, uint64(root.Dev), &rep)
+		rep.Windows = append(rep.Windows, use)
+	}
 	ids, _ := os.ReadDir(filepath.Join(w.Home, "windows"))
 	for _, id := range ids {
 		dir := filepath.Join(w.Root, WindowName(w.Home, id.Name()))
@@ -155,10 +170,18 @@ func (w WindowTmp) Run() WindowTmpReport {
 	return rep
 }
 
-// window judges the entries of one window's directory, caches first.
+// unheld reports that no process holds anything the scan saw; not knowing is
+// holding.
+func unheld(s scanned, held func() map[uint64]bool) bool {
+	in := held()
+	return in != nil && !slices.ContainsFunc(s.inodes, func(n uint64) bool { return in[n] })
+}
+
+// window judges the entries of one window's directory, caches first. An entry
+// that stays may still hold dependency directories that can go.
 func (w WindowTmp) window(id, dir string, dev uint64, held func() map[uint64]bool, rep *WindowTmpReport) WindowUse {
 	use := WindowUse{ID: id}
-	var due []WindowItem
+	tracked := &gitIndex{files: map[string][]string{}}
 	ents, _ := os.ReadDir(dir)
 	for _, e := range ents {
 		p := filepath.Join(dir, e.Name())
@@ -166,16 +189,16 @@ func (w WindowTmp) window(id, dir string, dev uint64, held func() map[uint64]boo
 		use.Bytes += s.bytes
 		_, tag := os.Lstat(filepath.Join(p, "CACHEDIR.TAG"))
 		it := WindowItem{Name: e.Name(), Bytes: s.bytes, Idle: w.Now.Sub(s.newest), Cache: e.IsDir() && (reCacheName.MatchString(e.Name()) || tag == nil)}
-		old := it.Idle >= windowKeep || (w.Pressed && it.Cache && it.Idle >= pressureIdle)
-		if !old || s.unsure || s.git {
-			continue
+		it.Short = it.Idle < windowKeep
+		old := !it.Short || (it.Cache && it.Idle >= pressureIdle)
+		switch {
+		case old && !s.unsure && !s.git && unheld(s, held):
+			use.Items = append(use.Items, it)
+		case e.IsDir():
+			use.Items = append(use.Items, w.dependencies(dir, p, dev, held, tracked)...)
 		}
-		if in := held(); in == nil || slices.ContainsFunc(s.inodes, func(n uint64) bool { return in[n] }) {
-			continue
-		}
-		due = append(due, it)
 	}
-	slices.SortStableFunc(due, func(a, b WindowItem) int {
+	slices.SortStableFunc(use.Items, func(a, b WindowItem) int {
 		switch {
 		case a.Cache == b.Cache:
 			return 0
@@ -184,21 +207,31 @@ func (w WindowTmp) window(id, dir string, dev uint64, held func() map[uint64]boo
 		}
 		return 1
 	})
-	for _, it := range due {
-		if w.Apply {
-			p := filepath.Join(dir, it.Name)
-			// Look again: something may have been written since the first walk.
-			if s := w.scan(p, dev); s.unsure || s.git || s.newest.After(w.Now.Add(-it.Idle)) {
-				continue
-			}
-			if err := RemoveAll(p); err != nil {
-				rep.Error = err.Error()
-				continue
-			}
-		}
-		use.Items = append(use.Items, it)
-	}
+	w.remove(dir, &use, dev, rep)
 	return use
+}
+
+// remove deletes the items of use that are due now, and drops the ones it could
+// not delete. A report-only pass deletes nothing.
+func (w WindowTmp) remove(dir string, use *WindowUse, dev uint64, rep *WindowTmpReport) {
+	if !w.Apply {
+		return
+	}
+	use.Items = slices.DeleteFunc(use.Items, func(it WindowItem) bool {
+		if it.Short && !w.Pressed {
+			return false
+		}
+		p := filepath.Join(dir, it.Name)
+		// Look again: something may have been written since the first walk.
+		if s := w.scan(p, dev); s.unsure || (s.git && !it.ownGit) || s.newest.After(w.Now.Add(-it.Idle)) {
+			return true
+		}
+		if err := RemoveAll(p); err != nil {
+			rep.Error = err.Error()
+			return true
+		}
+		return false
+	})
 }
 
 // openInodes asks lsof for the inodes this user's processes hold. Inodes, not
@@ -237,6 +270,23 @@ func bySize(items []WindowItem) []WindowItem {
 	return slices.SortedStableFunc(slices.Values(items), func(a, b WindowItem) int { return cmp.Compare(b.Bytes, a.Bytes) })
 }
 
+type tally struct {
+	n     int
+	bytes int64
+}
+
+// split counts what goes any time and what only when space is short.
+func split(items []WindowItem) (any, short tally) {
+	for _, it := range items {
+		t := &any
+		if it.Short {
+			t = &short
+		}
+		t.n, t.bytes = t.n+1, t.bytes+it.Bytes
+	}
+	return any, short
+}
+
 // windowTmpEvery is how often a pass is due with room to spare.
 const windowTmpEvery = time.Hour
 
@@ -257,21 +307,32 @@ func (w WindowTmp) Due(now time.Time) []string {
 	}
 	rep := w.Run()
 	rep.At = now
-	verb := "would remove"
-	if rep.Apply {
-		verb = "removed"
-	}
 	var lines []string
 	for _, u := range rep.Windows {
 		items := bySize(u.Items)
+		if rep.Apply { // what only waits for a short disk was not removed
+			items = slices.DeleteFunc(items, func(it WindowItem) bool { return it.Short && !rep.Pressed })
+		}
+		all := len(items)
 		if !rep.Apply {
-			items = items[:min(windowTmpLogged, len(items))]
+			items = items[:min(windowTmpLogged, all)]
 		}
 		for _, it := range items {
-			lines = append(lines, fmt.Sprintf("window tmp %s: %s %s (%d MiB, idle %dh)", u.ID, verb, quoteName(it.Name), it.Bytes>>20, int(it.Idle.Hours())))
+			verb, when := "would remove", ""
+			if rep.Apply {
+				verb = "removed"
+			}
+			if it.Short {
+				when = " when short of space"
+			}
+			lines = append(lines, fmt.Sprintf("window tmp %s: %s %s (%d MiB, idle %dh)%s", u.ID, verb, quoteName(it.Name), it.Bytes>>20, int(it.Idle.Hours()), when))
 		}
-		if n := len(u.Items) - len(items); n > 0 {
+		if n := all - len(items); n > 0 {
 			lines = append(lines, fmt.Sprintf("window tmp %s: and %d more, all listed in %s", u.ID, n, windowTmpRecord(w.Home)))
+		}
+		if !rep.Apply && len(u.Items) > 0 {
+			any, short := split(u.Items)
+			lines = append(lines, fmt.Sprintf("window tmp %s: would remove any time %d entries (%d MiB), only when short of space %d more (%d MiB)", u.ID, any.n, any.bytes>>20, short.n, short.bytes>>20))
 		}
 	}
 	if rep.Error != "" {
@@ -301,20 +362,26 @@ func WindowTmpStatus(home string, loc *time.Location) string {
 	if !ok || len(rep.Windows) == 0 && rep.Error == "" {
 		return ""
 	}
-	mode, did := "仅记录，未删除", "本来会删"
+	mode, anyTime, short := "仅记录，未删除", "平时会删", "紧张时另删"
 	if rep.Apply {
-		mode, did = "已删除", "删了"
+		mode, anyTime = "已删除", "平时删了"
+		if rep.Pressed {
+			short = "紧张时另删了"
+		}
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "需求窗口临时目录（%s 清理，%s）：\n", rep.At.In(loc).Format("01-02 15:04"), mode)
 	for _, u := range rep.Windows {
-		var freed int64
+		id := u.ID
+		if id == volumeRoot {
+			id = "卷根"
+		}
 		names := make([]string, 0, len(u.Items))
 		for _, it := range bySize(u.Items) {
-			freed += it.Bytes
 			names = append(names, fmt.Sprintf("%s（%d MiB，%d 小时未动）", quoteName(it.Name), it.Bytes>>20, int(it.Idle.Hours())))
 		}
-		fmt.Fprintf(&b, "  %s：占用 %d MiB；%s %d 项，%d MiB", u.ID, u.Bytes>>20, did, len(u.Items), freed>>20)
+		a, s := split(u.Items)
+		fmt.Fprintf(&b, "  %s：占用 %d MiB；%s %d 项（%d MiB），%s %d 项（%d MiB）", id, u.Bytes>>20, anyTime, a.n, a.bytes>>20, short, s.n, s.bytes>>20)
 		if len(names) > 0 {
 			b.WriteString("：" + strings.Join(names[:min(3, len(names))], "、"))
 		}

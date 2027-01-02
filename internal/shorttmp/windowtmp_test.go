@@ -3,6 +3,7 @@ package shorttmp
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -76,6 +77,9 @@ func (r *winRig) run() (names []string, rep WindowTmpReport) {
 	rep = r.pass.Run()
 	for _, w := range rep.Windows {
 		for _, it := range w.Items {
+			if it.Short && !r.pass.Pressed {
+				continue
+			}
 			names = append(names, it.Name)
 		}
 	}
@@ -210,15 +214,49 @@ func TestWindowTmpKeepsOpenReal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = in.Close(); _ = cmd.Wait() }()
+	// a program running out of a dependency directory holds it, short of space too
+	exe := r.file("proj/node_modules/.bin/tool", 9*days)
+	self, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, self, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(exe, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.file("proj/package.json", time.Minute) // the entry is in use: only its dependencies are judged
+	spare := r.file("proj/.venv/pyvenv.cfg", 9*days)
+	tool := exec.Command(exe, "-test.run=TestWindowTmpHelperHold")
+	tool.Env = append(os.Environ(), "SHORTTMP_HOLD=1")
+	tin, err := tool.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tout, err := tool.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := tool.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tin.Close(); _ = tool.Wait() }()
+	if _, err := tout.Read(make([]byte, 1)); err != nil {
+		t.Fatal(err)
+	}
+	r.date(exe, 9*days)
 	r.date(open, 9*days)
 	r.pass.Open = nil
+	r.pass.Pressed = true
+	r.pass.Now = r.pass.Now.Add(3 * time.Hour)
 
 	_, rep := r.run()
 	if rep.Error != "" {
 		t.Skipf("process listing unavailable here: %s", rep.Error)
 	}
-	there(t, true, open, cwd)
-	there(t, false, idle)
+	there(t, true, open, cwd, exe)
+	there(t, false, idle, spare)
 }
 
 // test:window-tmp-keeps-git-trees (D-736)
@@ -320,8 +358,18 @@ func TestWindowTmpLogLines(t *testing.T) {
 		switch {
 		case apply && len(lines) != 25:
 			t.Errorf("deleting: %d lines", len(lines))
-		case !apply && (len(lines) != 21 || !strings.Contains(lines[20], "and 5 more")):
+		case !apply && (len(lines) != 22 || !strings.Contains(lines[20], "and 5 more") || !strings.Contains(lines[21], "any time 25 entries")):
 			t.Errorf("report-only: %d lines, last %q", len(lines), lines[len(lines)-1])
 		}
 	}
+}
+
+// TestWindowTmpHelperHold is the program of TestWindowTmpKeepsOpenReal: it says
+// it runs and stays until its input closes.
+func TestWindowTmpHelperHold(t *testing.T) {
+	if os.Getenv("SHORTTMP_HOLD") == "" {
+		t.Skip("helper")
+	}
+	_, _ = os.Stdout.WriteString("x")
+	_, _ = io.Copy(io.Discard, os.Stdin)
 }

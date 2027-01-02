@@ -320,7 +320,7 @@ func TestTickCleansWindowTmp(t *testing.T) {
 	if got := log(); !strings.Contains(got, "window tmp demo: would remove stale (3 MiB, idle 96h)") {
 		t.Fatalf("report-only log:\n%s", got)
 	}
-	if got := shorttmp.WindowTmpStatus(e.home, time.UTC); !strings.Contains(got, "demo") || !strings.Contains(got, "本来会删 1 项") {
+	if got := shorttmp.WindowTmpStatus(e.home, time.UTC); !strings.Contains(got, "demo") || !strings.Contains(got, "平时会删 1 项") {
 		t.Fatalf("status:\n%s", got)
 	}
 
