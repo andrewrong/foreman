@@ -1473,9 +1473,8 @@ tests:
 - {"name":"test:pr-body-derive-unset-unchanged","covers":["D-258"]}
 - {"name":"test:pr-body-line-from-trailer","covers":["D-137"]}
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
-- {"name":"test:pr-body-update-privacy","covers":["D-738"]}
-- {"name":"test:pr-body-updated-before-push","covers":["D-235"]}
-- {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
+- {"name":"test:pr-body-updated-before-push","covers":["D-235","D-738"]}
+- {"name":"test:pr-body-updated-on-open-pr","covers":["D-137","D-738"]}
 - {"name":"test:pr-text-finding-or-trouble","covers":["D-708"]}
 - {"name":"test:pr-text-masks-phone-number","covers":["D-654"]}
 - {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}

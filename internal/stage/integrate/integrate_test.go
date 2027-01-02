@@ -358,7 +358,7 @@ func buildRepos(t testing.TB, root string, files map[string]string) string {
 // through the worlds' runners; raise it only for new cases.
 const (
 	fixturesEnv = "FOREMAN_TEST_INTEGRATE_FIXTURES"
-	gitCeiling  = 2100
+	gitCeiling  = 2180
 )
 
 func integIdentity() wsgit.Identity {

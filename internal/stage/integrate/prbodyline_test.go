@@ -7,7 +7,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/privguard"
 )
 
 // stepWithTrailer commits in the session and merges the commit back as step id.
@@ -109,6 +112,22 @@ func TestPrBodyUpdatedOnOpenPr(t *testing.T) {
 	if err != nil || res.Event == nil || patches() != 1 || w.gh.pr.Body != "old" {
 		t.Fatalf("a non-matching body must fail without an update: %+v err %v patches %d", res, err, patches())
 	}
+
+	// D-738: the body of an open PR is checked like a new one. A refused text
+	// sends no PATCH; a listed word reaches GitHub as a replaced line.
+	req.BodyMustMatch, req.Body = nil, "Retire the zorptag contract."
+	w.env.Check = refusing("zorptag")
+	_, err = Run(ctx, w.env, req)
+	if reason, ok := model.ActionReason(err); !ok || strings.Contains(reason, "zorptag") || patches() != 1 || w.gh.pr.Body != "old" {
+		t.Fatalf("a refused body was sent: err %v patches %d body %q", err, patches(), w.gh.pr.Body)
+	}
+	terms := filepath.Join(t.TempDir(), "terms.txt")
+	testkit.WriteFile(t, terms, "zorptag\n")
+	w.env.Check = privguard.TermsChecker{Path: terms}
+	if res, err := Run(ctx, w.env, req); err != nil || res.Event != nil || patches() != 2 ||
+		strings.Contains(w.gh.pr.Body, "zorptag") || !strings.Contains(w.gh.pr.Body, "Contracts: ") {
+		t.Fatalf("redacted update: %+v err %v patches %d body %q", res, err, patches(), w.gh.pr.Body)
+	}
 }
 
 // test:pr-body-updated-before-push: a changed requirement branch with an open
@@ -135,6 +154,25 @@ func TestPrBodyUpdatedBeforePush(t *testing.T) {
 	}
 	if w.gh.patchSawRemote != pushed {
 		t.Errorf("the body was edited after the push: remote tip %q at PATCH, want the old tip %q", w.gh.patchSawRemote, pushed)
+	}
+
+	// D-738: nor does a refused body go out on the way ahead of a push.
+	sent := w.gh.pr.Body
+	w.gh.patchSawRemote = ""
+	w.trailerOnlyStep("S3", "reword\n\nPR-Body: Contracts: held zorptag retired")
+	w.env.Check = refusing("zorptag")
+	if _, err := Run(ctx, w.env, req); err == nil || w.gh.patchSawRemote != "" || w.gh.pr.Body != sent {
+		t.Fatalf("a refused body was sent: err %v body %q", err, w.gh.pr.Body)
+	}
+}
+
+// refusing is a checker that refuses every text holding word.
+func refusing(word string) checkerFunc {
+	return func(text string) error {
+		if strings.Contains(text, word) {
+			return &privguard.Refusal{}
+		}
+		return nil
 	}
 }
 
