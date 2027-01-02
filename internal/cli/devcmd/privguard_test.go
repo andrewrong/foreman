@@ -161,3 +161,15 @@ func TestPrivguardScanApprovedImage(t *testing.T) {
 		t.Fatalf("approved: code %d\nstdout: %q\nstderr: %q", code, out, errb)
 	}
 }
+
+// A real-shaped IPv6 address blocks the first publication; an address of a
+// documentation range does not.
+func TestPrivguardScanIPv6Address(t *testing.T) {
+	home := homeWithTerms(t, "zorkmid\n")
+	real := strings.Join([]string{"2a01", "4f8", "c17", "", "b2d9"}, ":")
+	doc := strings.Join([]string{"2001", "db8", "", "1"}, ":")
+	dir := testkit.NewRepo(t, map[string]string{"a.txt": "doc " + doc + "\nhost " + real + "\n"})
+	first := testkit.Git(t, dir, "rev-parse", "HEAD")
+
+	wantScan(t, home, dir, "命中：a.txt:2: ipv6 [P2]\n命中：a.txt@"+first[:8]+":2: ipv6 [P2]\n", 2)
+}
