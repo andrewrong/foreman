@@ -75,9 +75,8 @@ func (s *suiteRun) enter(ctx context.Context, env Env, st l0Step, argv []string,
 }
 
 // input is how the related tests of a suite in dir of the checkout are chosen.
-// share is empty in the daemon: its environment is not the sandbox's (D-735).
-func input(repo, dir, runDir, share string, files, changed []string, run func([]string) ([]byte, error)) suite.Input {
-	return suite.Input{Files: suite.Under(files, dir), Changed: suite.Under(changed, dir), Share: share, Scratch: runDir,
+func input(repo, dir, runDir string, files, changed []string, run func([]string) ([]byte, error)) suite.Input {
+	return suite.Input{Files: suite.Under(files, dir), Changed: suite.Under(changed, dir), Scratch: runDir,
 		Read: func(p string) ([]byte, error) {
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(repo, dir, p)
@@ -100,7 +99,7 @@ func sessionSteps(ctx context.Context, req ScriptRequest, changed []string, step
 	for _, st := range steps {
 		cmds, dropped := [][]string{st.argv}, false
 		if !st.prepare {
-			cmds, dropped = suite.Session(st.argv, input(req.Repo, filepath.ToSlash(st.dir), req.RunDir, os.Getenv("FOREMAN_CPU_SHARE"), files, changed, func(argv []string) ([]byte, error) {
+			cmds, dropped = suite.Session(st.argv, input(req.Repo, filepath.ToSlash(st.dir), req.RunDir, files, changed, func(argv []string) ([]byte, error) {
 				cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 				cmd.Dir = filepath.Join(req.Repo, st.dir)
 				return cmd.Output()
@@ -152,7 +151,7 @@ func (s *suiteRun) leaveToCI(ctx context.Context, env Env, j l0Job, pol policy.P
 	}
 	j.Left.Jobs = append(j.Left.Jobs, jobs...)
 	fmt.Fprintf(log, "# whole suite left to CI job(s) %s (D-732): %s\n", strings.Join(jobs, ", "), strings.Join(st.argv, " "))
-	cmds, _ := suite.Session(st.argv, input(pol.SessionRepo(), dir, j.RunDir, "", s.step.Files, changed, func(argv []string) ([]byte, error) {
+	cmds, _ := suite.Session(st.argv, input(pol.SessionRepo(), dir, j.RunDir, s.step.Files, changed, func(argv []string) ([]byte, error) {
 		var out bytes.Buffer
 		exit, err := env.Launcher.RunRecorded(ctx, j.RunDir, pol, argv, launch.IO{Stdout: &out, Stderr: io.Discard, Nice: j.Nice, Dir: st.dir})
 		if err == nil && exit.Code != 0 {

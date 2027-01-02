@@ -53,7 +53,7 @@ func input(changed []string, files map[string]string) Input {
 	for f := range files {
 		all = append(all, f)
 	}
-	return Input{Files: all, Changed: changed, Share: "3", Scratch: "/scratch",
+	return Input{Files: all, Changed: changed, Scratch: "/scratch",
 		Read: func(p string) ([]byte, error) {
 			if v, ok := files[p]; ok {
 				return []byte(v), nil
@@ -75,6 +75,9 @@ func lines(cmds [][]string) []string {
 func TestSuiteSessionRelatedTests(t *testing.T) {
 	session := func(argv []string, in Input) []string {
 		cmds, _ := Session(argv, in)
+		for i := range cmds {
+			cmds[i] = Cap(cmds[i], []string{"FOREMAN_CPU_SHARE=3"}) // as it runs (D-735)
+		}
 		return lines(cmds)
 	}
 	check := func(name string, got, want []string) {
@@ -144,6 +147,11 @@ func TestSuiteSessionRelatedTests(t *testing.T) {
 	check("node URL literals", session([]string{"npx", "tsx", "--test"}, in),
 		[]string{"npx tsx --test --test-concurrency=3 tests/dynamic.test.ts tests/read.test.ts"})
 	check("node URL targets are analysed", entries[1:], []string{"ext/entry.ts ext/index.ts"})
+
+	for own, want := range map[string]string{"1": "1", "16": "3"} {
+		check("node own concurrency "+own, session([]string{"npx", "tsx", "--test", "--test-concurrency=" + own}, input([]string{"tests/c.test.ts"}, ts)),
+			[]string{"npx tsx --test --test-concurrency=" + want + " tests/c.test.ts"})
+	}
 
 	ts["package.json"] = `{"scripts":{"test":"node --test"}}`
 	check("npm test runs node", session([]string{"npm", "test"}, input([]string{"tests/b.test.ts"}, ts)),

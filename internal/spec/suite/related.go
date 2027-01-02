@@ -14,8 +14,6 @@ import (
 // Input is what Session reads the checkout through.
 type Input struct {
 	Files, Changed []string // relative to the command's directory
-	// Share is the session's CPU share (FOREMAN_CPU_SHARE); "" sets no node test concurrency.
-	Share string
 	// Scratch is a directory a selector may write its graph into.
 	Scratch string
 	Read    func(path string) ([]byte, error) // a file of the directory, or one under Scratch
@@ -307,19 +305,7 @@ func (c command) node(in Input) []string {
 	if len(sel) == 0 {
 		return nil
 	}
-	out := slices.Clone(c.prefix)
-	if in.Share != "" {
-		out = append(out, "--test-concurrency="+in.Share)
-	}
-	for i := 0; i < len(flags); i++ {
-		switch {
-		case flags[i] == "--test-concurrency":
-			i++
-		case !strings.HasPrefix(flags[i], "--test-concurrency="):
-			out = append(out, flags[i])
-		}
-	}
-	return append(out, sel...)
+	return slices.Concat(c.prefix, flags, sel) // Cap sets the concurrency where it runs (D-735)
 }
 
 // script reads what "npm test" runs and selects with that runner.
