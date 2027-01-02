@@ -28,6 +28,7 @@ type shipEnv struct {
 	home, repo string
 	remote     string
 	deployReqs int // inbox entries seen when the service was probed
+	clk        *clock.Fake
 	// now dates the CI runs the fake GitHub reports.
 	now     func() time.Time
 	webLags bool // foreman-web never switches to the pushed release (D-498)
@@ -95,7 +96,9 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	e.git(e.repo, "commit", "-q", "-m", "feature")
 	e.git(e.repo, "checkout", "-q", "dev/v1")
 
-	e.now = clock.Real().Now
+	// A fake clock per env (C-05); the local GitHub dates its runs by it.
+	e.clk = clock.NewFake(time.Unix(1_800_000_000, 0))
+	e.now = e.clk.Now
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if e.actions != nil {
 			e.actions(w, r)
@@ -145,7 +148,7 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 
 func (e *shipEnv) ship(args ...string) (code int, out string) {
 	var o, er bytes.Buffer
-	code = shipcmd.RunHome(e.home, clock.Real(), shipcmd.RealGates, append([]string{"--dir", e.repo}, args...), &o, &er)
+	code = shipcmd.RunHome(e.home, stepClock{e.clk}, shipcmd.RealGates, append([]string{"--dir", e.repo}, args...), &o, &er)
 	return code, o.String() + er.String()
 }
 
@@ -156,11 +159,11 @@ func (e *shipEnv) ship(args ...string) (code int, out string) {
 // that commit live and healthy.
 func TestShipCommandFlow(t *testing.T) {
 	e := newShipEnv(t)
-	// Through Run itself, which takes the home from the environment; the other
-	// tests name it and run in parallel.
+	// With the home taken from the environment, as Run takes it; the other tests
+	// name it and run in parallel.
 	t.Setenv("FOREMAN_HOME", e.home)
 	var o, er bytes.Buffer
-	code := shipcmd.Run([]string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	code := shipcmd.RunClock(stepClock{e.clk}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
 	out := o.String() + er.String()
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
@@ -308,9 +311,8 @@ func TestShipCommandCosourcedOutput(t *testing.T) {
 func TestShipCommandCosourcedLag(t *testing.T) {
 	t.Parallel()
 	e := newShipEnvFull(t, "", "1s", true)
-	fake := clock.NewFake(clock.Real().Now()) // the local GitHub stamps its runs with the wall time
 	var o, er bytes.Buffer
-	code := shipcmd.RunHome(e.home, stepClock{fake}, shipcmd.RealGates, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	code := shipcmd.RunHome(e.home, stepClock{e.clk}, shipcmd.RealGates, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
 	out := o.String() + er.String()
 	if code != 30 {
 		t.Fatalf("exit %d, want 30:\n%s", code, out)

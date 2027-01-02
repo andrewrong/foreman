@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
@@ -425,9 +426,8 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 		switch {
 		case timedOut && showsTestFailure(env.redact(own.String())) && EnvSignature(own.String()) == "":
 			// D-579: the tests themselves failed or hung; the coder gets the log with the limit named.
-			return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: ctxmd.FailingTests(env.redact(own.String())),
-				LogTail: logTail(fmt.Sprintf("command: %s\nL0 command %q timed out after %s (l0_budget.timeout): its tests failed or hung\n%s",
-					strings.Join(shown, " "), shown[0], env.L0Timeout, env.redact(log.String())))}, nil
+			return model.Event{Name: model.EventCheckFail, Head: head, FailingTests: faillog.FailingTests(env.redact(own.String())),
+				LogTail: logTail(fmt.Sprintf("command: %s\nL0 command %q timed out after %s (l0_budget.timeout): its tests failed or hung\n%s", strings.Join(shown, " "), shown[0], env.L0Timeout, env.redact(log.String())))}, nil
 		case timedOut: // D-195: the launcher killed the process group when cctx ended
 			j.cut(env.L0Timeout)
 			return model.Event{Name: model.EventInfra, Head: head, LogTail: logTail(env.redact(log.String())),
@@ -544,7 +544,7 @@ func failedCommand(ctx context.Context, j l0Job, shown []string, code int, out, 
 	}
 	// The command comes first: a failure that is not a go test names no test, and
 	// the coder must still learn which gate failed (D-242).
-	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: ctxmd.FailingTests(out), LogTail: logTail(fmt.Sprintf("command: %s (exit %d)\n%s", strings.Join(shown, " "), code, out))}, false
+	return model.Event{Name: model.EventCheckFail, Head: j.Head, FailingTests: faillog.FailingTests(out), LogTail: logTail(fmt.Sprintf("command: %s (exit %d)\n%s", strings.Join(shown, " "), code, out))}, false
 }
 
 // forbidden is check:forbidden-paths: a head whose real diff against the
