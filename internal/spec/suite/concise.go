@@ -1,4 +1,4 @@
-package check
+package suite
 
 import (
 	"slices"
@@ -40,11 +40,11 @@ func insertFlags(argv []string, at int, flags []string) []string {
 	return append(out, argv[at:]...)
 }
 
-// conciseArgv adds the one-issue-per-line, color-free output flags to a
+// Concise adds the one-issue-per-line, color-free output flags to a
 // golangci-lint run or go-arch-lint check command and leaves every other
 // command alone. Used where the check stage and the coder's L0 script build
 // the command line, so both show the same issue list (D-224 4).
-func conciseArgv(argv []string) []string {
+func Concise(argv []string) []string {
 	at, tool, ok := model.LinterAt(argv)
 	if !ok {
 		return argv
@@ -55,13 +55,13 @@ func conciseArgv(argv []string) []string {
 	return insertFlags(argv, at, archLintConcise())
 }
 
-// autofixArgv is the --fix form of a golangci-lint run command, for the coder's
+// Autofix is the --fix form of a golangci-lint run command, for the coder's
 // session only: it fixes mechanical findings in the session's worktree before
 // the read-only check runs (D-224 1). ok is false for any other command.
-func autofixArgv(argv []string) (fix []string, ok bool) {
+func Autofix(argv []string) (fix []string, ok bool) {
 	at, tool, found := model.LinterAt(argv)
 	if !found || tool != "golangci-lint" {
 		return nil, false
 	}
-	return insertFlags(conciseArgv(argv), at, []string{"--fix"}), true
+	return insertFlags(Concise(argv), at, []string{"--fix"}), true
 }

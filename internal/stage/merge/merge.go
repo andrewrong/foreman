@@ -69,6 +69,9 @@ type Request struct {
 	// CIJobs are the CI jobs named by verify=ci acceptance items (D-296): each must
 	// have concluded success on the head being merged.
 	CIJobs []string
+	// Unproven says why suites left to CI are no longer proven at head; ""
+	// or nil: they are (D-732).
+	Unproven func(ctx context.Context, head string) (string, error)
 	// Claim is asked right before the merge request goes out: false means the
 	// requirement no longer waits for its merge (D-720). nil always merges.
 	Claim func(ctx context.Context) (bool, error)
@@ -208,6 +211,12 @@ func guarded(ctx context.Context, env Env, r Request, call ops.Call, pr ops.PR) 
 	}
 	if ev, err := rereview(ctx, env, r, head); err != nil || ev != nil {
 		return ev, false, err
+	}
+	if r.Unproven != nil { // D-732: do not merge on the job name alone
+		why, err := r.Unproven(ctx, head)
+		if err != nil || why != "" {
+			return &model.Event{Name: model.EventSuiteUnproven, PR: r.PR, Head: head, Detail: why}, false, err
+		}
 	}
 	if ev, ok, err := l1(ctx, env, r, call, head); err != nil || !ok {
 		return ev, false, err

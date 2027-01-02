@@ -129,6 +129,8 @@ func exceptionRows() []Row {
 		r("B125", "checking", "mark_needs_owner", G{"counter": "below"}, Queued, "inc:mark_rounds", "set:next_session=continue", "add_findings:check"),
 		r("B75", "merging", "ci_progress", G{"counter": "below"}, Merging, "extend_deadline", "inc:merge_waits"),
 		r("B76", "merging", "ci_progress", G{"counter": "at_cap"}, HandedOff, "kill_run", "notify_handoff"),
+		r("B133", "merging", "suite_unproven", G{"counter": "below"}, Checking, "inc:suite_rechecks", "start_check"),
+		r("B134", "merging", "suite_unproven", G{"counter": "at_cap"}, hs, "notify_handoff"),
 		r("B77", "merging", "base_moved", G{"counter": "below"}, CIWait, "inc:base_moves", "create_run:ci_watch"),
 		r("B78", "merging", "base_moved", G{"counter": "at_cap"}, HandedOff, "notify_handoff"),
 		r("B79", "merging", "infra", G{"counter": "below"}, Waiting, "inc:infra", "set:reason=infra", "set:resume_stage=merging"),

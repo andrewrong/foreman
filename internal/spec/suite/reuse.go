@@ -21,6 +21,19 @@ type Runs interface {
 	Record(ctx context.Context, tree, key, runID string)
 	// Forget drops every pass recorded for tree.
 	Forget(ctx context.Context, tree string)
+	// Cover reports the CI jobs that run the whole suite of c on a pull request,
+	// and records that integrate and merge require them (D-732).
+	Cover(ctx context.Context, c Claim) (jobs []string, why string, err error)
+}
+
+// Claim is one whole suite asked to be left to CI.
+type Claim struct {
+	Req  string // the requirement (id or branch); "": nothing is recorded
+	Dir  string
+	Argv []string
+	// Base is the commit the change is compared with ("": no change, as in a
+	// health check) and Head the one checked.
+	Base, Head string
 }
 
 // Step applies Runs to one command of a run on a tree.

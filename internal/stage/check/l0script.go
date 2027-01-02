@@ -16,6 +16,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/suite"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/privguard"
 )
@@ -51,6 +52,8 @@ type ScriptRequest struct {
 	// instead of in the check stage (D-242). The owner's terms list stays out
 	// of the session.
 	Privacy bool
+	// Forced are the tests the previous round failed in, tested again (D-732).
+	Forced []string
 	// Approved reads the project's approved images when the script is written;
 	// WriteScript copies them into the plan as ApprovedImages (D-636).
 	Approved       func() []privguard.ApprovedImage `json:"-"`
@@ -184,14 +187,14 @@ func runL0Script(ctx context.Context, planPath string, out io.Writer) int {
 	fixed := map[string]bool{}
 	for _, st := range steps {
 		argv := withBase(st.argv, base)
-		if fix, ok := autofixArgv(argv); ok && !fixed[st.dir+"\x00"+strings.Join(fix, "\x00")] {
+		if fix, ok := suite.Autofix(argv); ok && !fixed[st.dir+"\x00"+strings.Join(fix, "\x00")] {
 			// The coder's session fixes what golangci-lint can fix itself before
 			// the read-only run; the check stage never does (D-224 1).
 			fixed[st.dir+"\x00"+strings.Join(fix, "\x00")] = true
 			fr := runStep(ctx, req.Repo, st, fix, base, logf)
 			fmt.Fprintf(out, "autofix %s (exit %d)\n", fr.name(), fr.code)
 		}
-		argv = conciseArgv(argv)
+		argv = suite.Concise(argv)
 		res := runOrSkip(ctx, req.Repo, st, argv, base, logf)
 		fmt.Fprintf(out, "%s\n", res.line())
 		if res.code != 0 {

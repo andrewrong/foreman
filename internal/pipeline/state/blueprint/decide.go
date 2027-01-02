@@ -85,6 +85,8 @@ func counterOf(state, event string) string {
 			return "base_moves"
 		}
 		return event
+	case "suite_unproven": // D-732
+		return "suite_rechecks"
 	case "mark_needs_owner": // D-709
 		return "mark_rounds"
 	case "coder_env_blocked":

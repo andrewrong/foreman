@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/spec/suite"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 )
 
@@ -100,5 +101,33 @@ func TestHealthCauseStructured(t *testing.T) {
 		if len(es) != 1 || es[0].Reason != c.verdict.Detail {
 			t.Errorf("issue log %+v, want reason %q", es, c.verdict.Detail)
 		}
+	}
+}
+
+// D-732: a reduced result is no pass of the whole suite: the next scheduled
+// health check reads CI's verdict again although the head did not move. Status
+// names the suite that ran here for want of a proof.
+func TestHealthReducedCheckedAgain(t *testing.T) {
+	r := newPreflightRig(t)
+	const why = "仓库根 的整套测试无 CI 证明"
+	r.verdict = stagecheck.Health{OK: true, Reduced: true, Left: suite.Left{Unproven: []string{why}}}
+	if !r.tick() {
+		t.Fatal("first check did not run")
+	}
+	if got := strings.Join(r.h.Lines(), "\n"); !strings.Contains(got, "："+why+"；合并检查和体检仍在本机跑整套测试") {
+		t.Errorf("status does not say why: %q", got)
+	}
+	r.clk.Advance(HealthEvery - time.Second)
+	if r.tick() {
+		t.Fatal("checked again before the schedule")
+	}
+	r.clk.Advance(time.Second)
+	r.verdict = stagecheck.Health{OK: true}
+	if !r.tick() {
+		t.Fatal("the reduced result was not checked again")
+	}
+	r.clk.Advance(HealthEvery)
+	if r.tick() {
+		t.Error("a full pass was checked again on the same head")
 	}
 }

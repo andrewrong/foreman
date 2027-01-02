@@ -152,7 +152,7 @@ func run(ctx context.Context, env Env, r Request) (model.Event, error) {
 		return model.Event{}, fmt.Errorf("check: base of the head: %w", err)
 	}
 	j := l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: head, Base: base, Commands: r.Commands, FullOn: r.FullOn,
-		Profiles: r.Profiles, Override: r.Override, Nice: true, Coder: true, ReqKey: r.SessionBranch}
+		Profiles: r.Profiles, Override: r.Override, Nice: true, Coder: true, ReqKey: r.SessionBranch, Left: &suite.Left{}}
 	if env.Routing != nil {
 		j.OnEnv = func(is Issue) { is.Step = r.StepID; env.Routing.Issue(is) }
 		j.Route = routeFailure(env, r, head)
@@ -241,6 +241,8 @@ type l0Job struct {
 	// itself: limit is l0_budget.timeout when that ran out, zero for a kill
 	// by signal (D-694).
 	Cut func(limit time.Duration)
+	// Left, if set, lets CI run the suites it proves (D-732) and is told which.
+	Left *suite.Left
 	// Route, if set, decides what a non-environment failure with named tests
 	// means (D-105 3); an unhandled result keeps the original flow.
 	Route func(ctx context.Context, cmd []string, fails []PkgFailure, out string) Routed
@@ -321,6 +323,27 @@ func logCommand(log *bytes.Buffer, dir string, argv []string) {
 	fmt.Fprintf(log, "$ %s\n", strings.Join(argv, " "))
 }
 
+// plannedSteps is what the Run executes, the toolchain probes first.
+func plannedSteps(ctx context.Context, env Env, pol policy.Policy, r l0Job, log *bytes.Buffer) (steps []l0Step, err error) {
+	if len(r.Profiles) > 0 {
+		steps, err = planLangSteps(ctx, env, pol, pol.SessionRepo(), r, log)
+	} else {
+		steps, err = planLegacySteps(ctx, env, pol, r, log)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if r.PrepareOnly {
+		steps = slices.DeleteFunc(steps, func(st l0Step) bool { return !st.prepare })
+	} else {
+		steps = append(steps, projectWideSteps(r)...)
+	}
+	for _, argv := range r.Extra {
+		steps = append(steps, l0Step{argv: argv, dir: "."})
+	}
+	return append(probeSteps(pol.SessionRepo(), r), steps...), nil
+}
+
 // runL0 exports the head to a throwaway checkout inside the Run's directory
 // and runs the L0 commands there under the sandbox policy.
 func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
@@ -350,27 +373,21 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 	// D-108: the log is also written to the Run directory, so a failed Run's
 	// evidence can be kept. It is redacted like the log tail (C-09).
 	defer writeRunLog(env, r, &log)
-	var steps []l0Step
-	if len(r.Profiles) > 0 {
-		steps, err = planLangSteps(ctx, env, pol, pol.SessionRepo(), r, &log)
-	} else {
-		steps, err = planLegacySteps(ctx, env, pol, r, &log)
-	}
+	steps, err := plannedSteps(ctx, env, pol, r, &log)
 	if err != nil {
 		return model.Event{}, err
 	}
-	if r.PrepareOnly {
-		steps = slices.DeleteFunc(steps, func(st l0Step) bool { return !st.prepare })
-	} else {
-		steps = append(steps, projectWideSteps(r)...)
-	}
-	for _, argv := range r.Extra {
-		steps = append(steps, l0Step{argv: argv, dir: "."})
-	}
-	steps = append(probeSteps(pol.SessionRepo(), r), steps...)
 	sr.begin(ctx, env, head, pol.SessionRepo())
-	for _, st := range steps {
-		argv := conciseArgv(withBase(st.argv, r.Base))
+	for i := 0; i < len(steps); i++ {
+		st := steps[i]
+		next, ok, err := sr.leaveToCI(ctx, env, r, pol, st, &log)
+		if err != nil {
+			return model.Event{}, err
+		} else if ok {
+			steps, i = slices.Replace(steps, i, i+1, next...), i-1
+			continue
+		}
+		argv := suite.Concise(withBase(st.argv, r.Base))
 		logCommand(&log, st.dir, argv)
 		shown := argv
 		if r.Failed != nil {
