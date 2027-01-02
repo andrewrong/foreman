@@ -243,6 +243,9 @@ func handoffMessage(reqID string, before blueprint.Machine, out blueprint.Outcom
 	if why := reasonText(ev); why != "" {
 		fmt.Fprintf(&sb, "\n失败原因：\n%s", why)
 	}
+	if m.HandoffPublished { // D-741: the reason above says what to do
+		return sb.String()
+	}
 	sb.WriteString("\n处理：在该分支上手工修好并推送后执行 foreman continue " + reqID + "；分支没动也可以执行，foreman 会带着上面的失败原因重新修一轮；或让 foreman 放弃该需求。")
 	return sb.String()
 }
@@ -288,6 +291,11 @@ func askFor(m blueprint.Machine, detail string) holdAsk {
 			return holdAsk{h: "H5", what: "foreman 自身故障，开发会话处理中。失败原因：" + firstNonEmpty(detail, "（未记录）") + "\n你要做的：无需操作（不用点按钮；修复后的新版本上线会自动重试，点“继续”只是提前重试）",
 				changes: "开发会话修复后用 foreman continue 继续；foreman cancel 放弃",
 				options: []map[string]string{opt("retry", "继续", "再修一轮"), drop}, recommended: "retry"}
+		}
+		if m.HandoffPublished { // D-741
+			return holdAsk{h: "H5", what: "需求已转人工接手。" + firstNonEmpty(detail, model.PublishedRefusalPrefix) + "\n你要做的：分支改写好后点“已改写，继续”；或点“放弃”。",
+				changes: "选继续：foreman 取改写后的分支重跑 CI 与门禁，不派 coder；分支没改写会再次停下。选放弃则需求结束",
+				options: []map[string]string{opt("retry", "已改写，继续", "重跑 CI 与门禁"), drop}, recommended: "retry"}
 		}
 		return holdAsk{h: "H5", what: fmt.Sprintf("需求已转人工接手（修复 %d/%d 轮）。失败原因：%s\n点“重试”让 foreman 带着失败原因再修一轮；也可以放弃。\n你要做的：点“重试”或“放弃”其中一个按钮（需求本身的问题，需要你定）", m.RepairRounds, blueprint.RepairCap, firstNonEmpty(detail, "（未记录）")),
 			changes: "选重试：分支没动也接受，修复轮重新计数；选放弃则需求结束",
@@ -518,7 +526,7 @@ func firstNonEmpty(ss ...string) string {
 // EventOf is the machine's event for a stage's finish event: the name is the
 // same, the facts the owner is told travel along.
 func EventOf(ev model.Event) blueprint.Event {
-	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Conflict: ev.Conflict, BaseRed: ev.BaseRed, CIQuota: ev.CIQuota, Mechanical: ev.Mechanical}
+	b := blueprint.Event{Name: ev.Name, Head: ev.Head, Detail: ev.Detail, Turns: ev.Usage.Turns, FailingTests: ev.FailingTests, LogTail: ev.LogTail, Conflict: ev.Conflict, Published: strings.HasPrefix(ev.Detail, model.PublishedRefusalPrefix), BaseRed: ev.BaseRed, CIQuota: ev.CIQuota, Mechanical: ev.Mechanical}
 	for _, f := range ev.Findings {
 		b.Findings = append(b.Findings, blueprint.Finding{Severity: f.Severity, Path: f.Path, Line: f.Line, Problem: f.Problem, CloseWhen: f.CloseWhen})
 	}

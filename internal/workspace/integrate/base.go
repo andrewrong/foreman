@@ -41,47 +41,87 @@ var ErrDiverged = errors.New("integrate: remote branch diverged from the local t
 // diverges in content is an error (ErrDiverged): foremand never rewinds its
 // own work.
 func (d *Dir) AdoptRemote(ctx context.Context, reqID string) (string, error) {
+	tip, _, err := d.adopt(ctx, reqID)
+	return tip, err
+}
+
+// adopt is AdoptRemote with the remote tip it fetched.
+func (d *Dir) adopt(ctx context.Context, reqID string) (adopted, remote string, err error) {
 	branch, err := git.RequirementBranch(reqID)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	ref := remoteRefPrefix + branch
 	fr, err := d.authRunner(ctx) // a private origin rejects an unauthenticated fetch
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if _, err := fr.Run(ctx, d.Path, "-c", "fetch.fsckObjects=true", "fetch", "--no-tags", "--no-recurse-submodules",
 		"origin", "+refs/heads/"+branch+":"+ref); err != nil {
-		return "", d.scrub(err)
+		return "", "", d.scrub(err)
 	}
 	d.maintain(ctx)
 	tip, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", ref+"^{commit}")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	local, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "refs/heads/"+branch)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if local == tip {
-		return tip, nil
+		return tip, tip, nil
+	}
+	if rewritten, err := d.adoptRewrite(ctx, branch, local, tip); err != nil || rewritten {
+		return tip, tip, err
 	}
 	if _, err := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", local, tip); err != nil {
 		if _, aerr := d.r.Run(ctx, d.Path, "merge-base", "--is-ancestor", tip, local); aerr == nil { // unpushed local work
-			return local, nil
+			return local, tip, nil
 		}
 		if same, terr := d.sameTree(ctx, local, tip); terr == nil && same { // two equivalent base merges: no work is lost
 			if _, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, tip, local); err != nil {
-				return "", err
+				return "", "", err
 			}
-			return tip, nil
+			return tip, tip, nil
 		}
-		return "", fmt.Errorf("integrate: remote %s (%s) does not contain the local tip %s: %w: %w", branch, tip, local, ErrDiverged, err)
+		return "", "", fmt.Errorf("integrate: remote %s (%s) does not contain the local tip %s: %w: %w", branch, tip, local, ErrDiverged, err)
 	}
 	if _, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, tip, local); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return tip, nil
+	return tip, tip, nil
+}
+
+// AdoptPushed is AdoptRemote for a local tip known to be on the remote: a
+// remote behind it lost commits there, which is ErrDiverged too (D-741).
+func (d *Dir) AdoptPushed(ctx context.Context, reqID string) (string, error) {
+	tip, remote, err := d.adopt(ctx, reqID)
+	if err == nil && remote != tip {
+		return "", fmt.Errorf("integrate: remote %s went back to %s from %s: %w", reqID, remote, tip, ErrDiverged)
+	}
+	return tip, err
+}
+
+// refusedRefPrefix keeps the head of a branch the merge gate refused (D-741):
+// only a rewrite of the branch clears that, so one that no longer holds the head
+// replaces the local branch.
+const refusedRefPrefix = StepRefPrefix + "refused/"
+
+func (d *Dir) adoptRewrite(ctx context.Context, branch, local, tip string) (bool, error) {
+	ref := refusedRefPrefix + branch
+	refused, err := d.r.Line(ctx, d.Path, "for-each-ref", "--format=%(objectname)", ref)
+	if err != nil || refused == "" {
+		return false, err
+	}
+	if has, err := d.Contains(ctx, tip, refused); err != nil || has {
+		return false, err
+	}
+	if _, err := d.r.Run(ctx, d.Path, "update-ref", "refs/heads/"+branch, tip, local); err != nil {
+		return false, err
+	}
+	_, err = d.r.Run(ctx, d.Path, "update-ref", "-d", ref)
+	return true, err
 }
 
 // Tree is the git tree of commit rev: what a suite pass is recorded for (D-731).

@@ -121,7 +121,7 @@ func TestBlueprintNoStageAfterHandoff(t *testing.T) {
 			}
 			if out.To != st {
 				// A leaving transition (continue, drop) is the only way out.
-				if st != HandedOff || !slices.Contains([]string{"B08", "B97", "B99", "B101", "B102", "B106", "B111", "B112", "B121"}, out.RowID) {
+				if st != HandedOff || !slices.Contains([]string{"B08", "B97", "B99", "B101", "B102", "B106", "B111", "B112", "B121", "B135"}, out.RowID) {
 					t.Errorf("%s left through %s", st, out.RowID)
 				}
 				continue

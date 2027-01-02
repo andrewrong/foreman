@@ -2,9 +2,11 @@ package integrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/andrewrong/foreman/internal/workspace/git"
+	"github.com/andrewrong/privguard"
 )
 
 type mergeCheckKey struct{}
@@ -16,7 +18,14 @@ func (d *Dir) CheckHead(ctx context.Context, reqID, head string) error {
 	if err != nil {
 		return err
 	}
-	return d.guardHead(context.WithValue(ctx, mergeCheckKey{}, true), branch, head)
+	err = d.guardHead(context.WithValue(ctx, mergeCheckKey{}, true), branch, head)
+	var refused *privguard.Refusal
+	if errors.As(err, &refused) {
+		if _, rerr := d.r.Run(ctx, d.Path, "update-ref", refusedRefPrefix+branch, head); rerr != nil {
+			return rerr
+		}
+	}
+	return err
 }
 
 // MergeCheck reports whether the guard is asked before a merge, not a push.

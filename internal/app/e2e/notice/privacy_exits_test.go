@@ -205,9 +205,7 @@ func TestPrivacyGateAtEveryGithubExit(t *testing.T) {
 	if why := holdText(t, a); len(gh.Merges) != 0 || !strings.Contains(why, "outside.txt@") || !strings.Contains(why, ":2") || strings.Contains(why, "quxmarker") {
 		t.Fatalf("merges %v, asked %q", gh.Merges, why)
 	}
-	writeList(t, list, listed+"co-authored\n")
-	q.Push(api.RoleCoder, CoderCommits("go on", map[string]string{"more.txt": "more\n"}))
-	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	writeList(t, list, listed+"co-authored\n") // D-741: continuing runs no session
 	if _, err := a.Resume(ctx, ReqID, ""); err != nil {
 		t.Fatal(err)
 	}

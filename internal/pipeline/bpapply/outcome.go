@@ -75,7 +75,11 @@ func queueHandoffOutcome(ctx context.Context, tx *sql.Tx, reqID string, before b
 	if out.To == blueprint.HandedOff {
 		msg += "；需求本身的问题"
 	}
-	action := "\n你要做的：去 " + project + " 窗口看 " + reqID + "（需求窗口已收到留言，重试或放弃在那边定；这里没有按钮）"
+	next := "重试"
+	if out.Machine.HandoffPublished {
+		next = "改写分支后继续"
+	}
+	action := "\n你要做的：去 " + project + " 窗口看 " + reqID + "（需求窗口已收到留言，" + next + "或放弃在那边定；这里没有按钮）"
 	return QueueOutcome(ctx, tx, kindOutcomeHandoff, reqID, reqID+"@"+now, model.ReqLineTx(ctx, tx, reqID, msg)+action, now)
 }
 
@@ -91,9 +95,11 @@ func windowNote(reqID string, before blueprint.Machine, out blueprint.Outcome, e
 	if why := reasonText(ev); why != "" {
 		b.WriteString("\n原因：" + why)
 	}
-	b.WriteString("\n如果是 spec 或需求本身冲突：先改需求或 spec，再重试。")
-	b.WriteString("\n重试（分支没动也可以，修复轮重新计数）：foreman continue " + reqID)
-	b.WriteString("\n放弃：foreman cancel " + reqID)
+	if !out.Machine.HandoffPublished { // D-741: the reason says what to do
+		b.WriteString("\n如果是 spec 或需求本身冲突：先改需求或 spec，再重试。")
+		b.WriteString("\n重试（分支没动也可以，修复轮重新计数）：foreman continue " + reqID)
+		b.WriteString("\n放弃：foreman cancel " + reqID)
+	}
 	return b.String()
 }
 

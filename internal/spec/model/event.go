@@ -108,3 +108,7 @@ type Usage struct {
 	// unknown. Not part of the stored usage, and known without a result event.
 	CPUMS int64
 }
+
+// PublishedRefusalPrefix opens the needs_action reason of a merge gate that
+// refused commits already on GitHub: no coder can fix those (D-741).
+const PublishedRefusalPrefix = "已推送的提交没有通过隐私门禁，未合并"

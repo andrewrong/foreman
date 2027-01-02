@@ -2050,3 +2050,9 @@ decisions:
     enforced_by: "test:merge-head-privacy-gate；test:merge-head-moved-is-rechecked；test:merge-head-gate-rerun；test:merge-message-refused；test:pr-text-builtin-rules；test:pr-text-scan-timeout；test:push-branch-name-gate"
     status: active
     # end D-740
+  - id: D-741
+    date: 2027-01-02
+    statement: "（任务 753；事因：2027-01-02 在 foreman-sandbox 演练，CI 等待期间别人往 PR 分支推了提交，ci_watch 一直当作 GitHub 还没看到自己的推送，35 分钟后记 CI never started；合并门禁命中该提交后又让 owner 点重试派 coder，coder 改写本地历史也走不通，最后报一个文件列表为空的合并冲突。补充 D-151、D-243、D-333、D-740，只在文本里引用，F8。）D-741：① ci_wait 与 merging 中 PR head 与 foreman 的 head 不同（本次调用刚推送的除外）时先取远端分支：远端仍是 foreman 的 head 即 GitHub 滞后，照旧等；远端是其后代即采纳为新 head，立即按它看 CI，合并前照旧过 D-740 门禁；远端不再含 foreman 的提交（分叉或倒退）转人工，不合并、不强推。② 合并门禁命中的都是已推送的提交，coder 改不了：交接不派任何会话，询问写明提交号、文件:行号、类别（不含原文），只给两种做法：推提交的人改写分支后继续，或取消需求。③ 门禁拒绝时在集成目录记下被拒的 head；远端分支不再含它即视为改写，以远端替换本地分支（不算 ① 的分叉）。继续走 B135 回到 ci_wait，重跑 CI 与门禁，不派会话，此后任何失败直接转人工；没改写则门禁再次拒绝。④ 合回需求分支的冲突没有任何内容不同的文件可列时，写明原因（会话改写了需求分支上已有的提交）。限度：改写后的内容不重新过 reviewer（与 ① 的外部提交一致）；改写后会话仓库不刷新（交接后不派会话）。"
+    enforced_by: "test:external-commit-rewritten-to-merge；test:external-commit-lost-handed-off；test:external-commit-lost-never-merged；test:merge-back-conflict-names-cause"
+    status: active
+    # end D-741
