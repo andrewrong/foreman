@@ -2032,3 +2032,9 @@ decisions:
     enforced_by: "test:ship-forge-ci-names-failures；test:ship-ci-first-failure-recorded；test:ship-command-names-first-ci-failure；test:required-terms-broken-global-list-holds-all；test:ci-shard-shipcmd-alone；test:ci-shard-keeps-no-over-budget-results"
     status: active
     # end D-737
+  - id: D-739
+    date: 2027-01-02
+    statement: "（任务 751；事因：任务 744、749 合并时 foreman ship 的回退闸门误拦：测试文件搬到另一目录，旧路径变成“不存在”，与引入它的近期提交之前的内容相同。补充 D-329 ③；D-329 本身是补充条目且 D-267 已被它补充，F8 不允许再写 amends，只在文本里引用。）D-739：① 某文件按 D-329 ③ 判为改回旧内容时，再看分支相对合并基的整个 diff（--no-renames，git 的 --color-moved=blocks 与 --color-moved-ws=ignore-all-space）：该文件被拿掉的行全部被 git 标为搬到别处（至少一行），且没有任何行被写回该文件，则不算回退。② 判定只用 git 的整块搬动检测（连续行且至少 20 个字母数字字符，并且是本分支在别处新增的行），不查别处“有没有同样的行”，所以 }、return nil 等常见短行不能证明已搬走。③ 不计入的脚手架行：没有字母和数字的行；.go 文件的 package 子句与 import 行（编译器会查，搬动必然改写；空白导入 _ 仍计入）。④ 搬走了一部分、另一部分没了或旧行被写回时仍拦（退出 11），原有提示行不变，其后以 lost: 与 restored: 逐行列出真正消失与写回的行（每类至多 10 行）；什么都没搬走的普通回退输出与以前相同。二进制文件、git 读不出 diff 时照旧拦。⑤ 已知限度：搬动时顺手改写过的行算消失（任务 744 的重构仍会拦，用 SHIP_ALLOW_REVERT=1 放行）；多份相同代码块删多增少、或样板代码块恰好与别处新增的相同时可能漏拦；只改空白的变化不算消失。"
+    enforced_by: "test:ship-revert-gate-moves；test:ship-revert-gate-moved-content-ships"
+    status: active
+    # end D-739

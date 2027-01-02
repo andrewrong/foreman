@@ -2010,6 +2010,8 @@ tests:
 - {"name":"test:ship-refusals","covers":["D-267"]}
 - {"name":"test:ship-refuses-busy-machine","covers":["D-587"]}
 - {"name":"test:ship-revert-gate","covers":["D-329"]}
+- {"name":"test:ship-revert-gate-moved-content-ships","covers":["D-739"]}
+- {"name":"test:ship-revert-gate-moves","covers":["D-739"]}
 - {"name":"test:ship-signal-exit","covers":["D-267"]}
 - {"name":"test:ship-slow-gate-failure","covers":["D-267"]}
 - {"name":"test:ship-spec-automerge","covers":["D-267"]}
