@@ -10,10 +10,12 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
+
+// noneOpen is a process listing with nothing held.
+func noneOpen() (map[uint64]bool, error) { return map[uint64]bool{}, nil }
 
 // winRig is a tmp root with the TMPDIR of one registered window.
 type winRig struct {
@@ -40,7 +42,7 @@ func newWinRig(t *testing.T) *winRig {
 	}
 	// Change times cannot be dated by a test, so they are switched off here.
 	r.pass = WindowTmp{Root: root, Home: home, Apply: true, Now: now,
-		Open: func() (map[uint64]bool, error) { return map[uint64]bool{}, nil }, Changed: func(string) time.Time { return time.Time{} }}
+		Open: noneOpen, Changed: func(string) time.Time { return time.Time{} }}
 	if err := os.MkdirAll(r.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -63,9 +65,14 @@ func (r *winRig) file(rel string, age time.Duration) string {
 }
 
 func (r *winRig) date(p string, age time.Duration) {
+	r.dateBelow(r.dir, p, age)
+}
+
+// dateBelow dates p, and every directory above it below top, age ago.
+func (r *winRig) dateBelow(top, p string, age time.Duration) {
 	r.t.Helper()
 	when := r.pass.Now.Add(-age)
-	for q := p; q != r.dir; q = filepath.Dir(q) {
+	for q := p; q != top; q = filepath.Dir(q) {
 		if err := os.Chtimes(q, when, when); err != nil {
 			r.t.Fatal(err)
 		}
@@ -171,12 +178,7 @@ func TestWindowTmpKeepsOpen(t *testing.T) {
 	r := newWinRig(t)
 	held := r.file("open/f", 9*days)
 	idle := r.file("idle/f", 9*days)
-	fi, err := os.Stat(held)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ino := fi.Sys().(*syscall.Stat_t).Ino
-	r.pass.Open = func() (map[uint64]bool, error) { return map[uint64]bool{uint64(ino): true}, nil }
+	r.inode(held)
 	r.run()
 	there(t, true, held)
 	there(t, false, idle)

@@ -160,14 +160,18 @@ func (w WindowTmp) Run() WindowTmpReport {
 	ids, _ := os.ReadDir(filepath.Join(w.Home, "windows"))
 	for _, id := range ids {
 		dir := filepath.Join(w.Root, WindowName(w.Home, id.Name()))
-		var st unix.Stat_t
-		// Only a real directory of ours on the root's device.
-		if !id.IsDir() || unix.Lstat(dir, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || st.Dev != root.Dev || int(st.Uid) != os.Getuid() {
+		if !id.IsDir() || !ownDir(dir, uint64(root.Dev)) {
 			continue
 		}
 		rep.Windows = append(rep.Windows, w.window(id.Name(), dir, uint64(root.Dev), held, &rep))
 	}
 	return rep
+}
+
+// ownDir reports a real directory (no link) of this user on device dev.
+func ownDir(p string, dev uint64) bool {
+	var st unix.Stat_t
+	return unix.Lstat(p, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFDIR && uint64(st.Dev) == dev && int(st.Uid) == os.Getuid()
 }
 
 // unheld reports that no process holds anything the scan saw; not knowing is

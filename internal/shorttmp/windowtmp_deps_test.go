@@ -139,12 +139,7 @@ func TestWindowTmpPnpmStore(t *testing.T) {
 	file := filepath.Join(store, "v11", "files", "00", "f")
 	write := func(age time.Duration) {
 		testkit.WriteFile(t, file, "data")
-		for q := file; q != r.root; q = filepath.Dir(q) {
-			when := r.pass.Now.Add(-age)
-			if err := os.Chtimes(q, when, when); err != nil {
-				t.Fatal(err)
-			}
-		}
+		r.dateBelow(r.root, file, age)
 	}
 	write(71 * time.Hour)
 	r.pass.OnVolume = true
@@ -154,7 +149,7 @@ func TestWindowTmpPnpmStore(t *testing.T) {
 	r.pass.Pressed = true
 	r.run()
 	there(t, true, file) // held
-	r.pass.Open = func() (map[uint64]bool, error) { return map[uint64]bool{}, nil }
+	r.pass.Open = noneOpen
 	r.pass.OnVolume = false
 	r.run()
 	there(t, true, file) // not the root of a volume

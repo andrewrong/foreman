@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 	"unicode"
-
-	"golang.org/x/sys/unix"
 )
 
 // What a short disk may take out of an entry that stays (D-736): directories a
@@ -180,8 +178,7 @@ func lsFiles(index string) ([]string, error) {
 // after windowKeep, or pressureIdle when space is short. ok is false without one.
 func (w WindowTmp) pnpmStore(dev uint64, held func() map[uint64]bool) (use WindowUse, ok bool) {
 	p := filepath.Join(w.Root, pnpmStoreName)
-	var st unix.Stat_t
-	if !w.OnVolume || unix.Lstat(p, &st) != nil || st.Mode&unix.S_IFMT != unix.S_IFDIR || uint64(st.Dev) != dev || int(st.Uid) != os.Getuid() {
+	if !w.OnVolume || !ownDir(p, dev) {
 		return use, false
 	}
 	vers, _ := os.ReadDir(p)
