@@ -154,6 +154,7 @@ func (p Policy) Env() []string {
 		m["GOMAXPROCS"] = strconv.Itoa(n)
 		m[jsWorkersEnv] = strconv.Itoa(n) // D-607: JS test runners spawn one worker per core unless capped
 		m[cpuShareEnv] = strconv.Itoa(n)
+		capTests(m, n)
 	}
 	if in.Model != nil {
 		m[in.Model.Name] = in.Model.Value
@@ -171,6 +172,17 @@ func (p Policy) Env() []string {
 		out = append(out, k+"="+m[k])
 	}
 	return out
+}
+
+// capTests caps what GOMAXPROCS does not reach (D-735): cargo's build jobs and
+// test threads and pytest-xdist's "auto". A lower value the tool environment
+// set stays.
+func capTests(m map[string]string, share int) {
+	for _, name := range []string{"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "NEXTEST_TEST_THREADS", "PYTEST_XDIST_AUTO_NUM_WORKERS"} {
+		if v, err := strconv.Atoi(m[name]); err != nil || v < 1 || v > share {
+			m[name] = strconv.Itoa(share)
+		}
+	}
 }
 
 // procShare is the CPU share for one launch (D-614): the configured GoMaxProcs

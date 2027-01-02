@@ -148,7 +148,7 @@ func TestWorktreeSweepSavesDirtyPatch(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(w, "new.txt"), []byte("brand-new-content\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	r.age(w, 48*time.Hour)
+	r.age(w, 73*time.Hour)
 	leftovers := filepath.Join(t.TempDir(), "left")
 	r.opts.Apply, r.opts.Leftovers = true, leftovers
 	out := r.sweep()
@@ -167,6 +167,30 @@ func TestWorktreeSweepSavesDirtyPatch(t *testing.T) {
 	}
 	if !strings.Contains(out, "removed "+w+" (dirty, saved "+files[0]+")") {
 		t.Errorf("out = %q", out)
+	}
+}
+
+// test:worktree-sweep-keeps-dirty-for72h (D-734): unfinished work is a paused
+// worker's only copy, so a dirty worktree stays until idle for 72 hours.
+func TestWorktreeSweepKeepsDirtyFor72h(t *testing.T) {
+	r := newSweepRig(t)
+	w := r.add(".claude/worktrees/paused")
+	if err := os.WriteFile(filepath.Join(w, "new.txt"), []byte("unfinished\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	leftovers := filepath.Join(t.TempDir(), "left")
+	r.opts.Apply, r.opts.Leftovers = true, leftovers
+	r.age(w, 71*time.Hour)
+	out := r.sweep()
+	if !exists(filepath.Join(w, "new.txt")) || exists(leftovers) {
+		t.Fatalf("dirty worktree idle 71h was touched: out=%q", out)
+	}
+	if want := "keep " + w + " (dirty, modified within 72h0m0s)\n"; strings.Count(out, w) != 1 || !strings.Contains(out, want) {
+		t.Errorf("out = %q, want one line %q", out, want)
+	}
+	r.age(w, 73*time.Hour)
+	if out = r.sweep(); exists(w) || !strings.Contains(out, "removed "+w+" (dirty, saved ") {
+		t.Errorf("dirty worktree idle 73h not removed: out=%q", out)
 	}
 }
 
@@ -197,7 +221,7 @@ func TestWorktreeSweepDryRun(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.age(w, 48*time.Hour)
-	r.age(d, 48*time.Hour)
+	r.age(d, 73*time.Hour)
 	leftovers := filepath.Join(r.repo, ".local", "worktree-leftovers")
 	out := r.sweep()
 	if !exists(w) || !exists(d) || exists(leftovers) {

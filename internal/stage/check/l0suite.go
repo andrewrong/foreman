@@ -76,7 +76,7 @@ func (s *suiteRun) enter(ctx context.Context, env Env, st l0Step, argv []string,
 
 // input is how the related tests of a suite in dir of the checkout are chosen.
 func input(repo, dir, runDir string, files, changed []string, run func([]string) ([]byte, error)) suite.Input {
-	return suite.Input{Files: suite.Under(files, dir), Changed: suite.Under(changed, dir), Share: os.Getenv("FOREMAN_CPU_SHARE"), Scratch: runDir,
+	return suite.Input{Files: suite.Under(files, dir), Changed: suite.Under(changed, dir), Scratch: runDir,
 		Read: func(p string) ([]byte, error) {
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(repo, dir, p)

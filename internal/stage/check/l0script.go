@@ -273,9 +273,10 @@ func (r l0Result) line() string {
 func runStep(ctx context.Context, repo string, st l0Step, argv []string, base string, logf io.Writer) l0Result {
 	res := l0Result{dir: filepath.ToSlash(st.dir), argv: argv}
 	var buf bytes.Buffer
-	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
+	capped := suite.Cap(argv, os.Environ()) // D-735: this environment is the sandbox's
+	cmd := exec.CommandContext(ctx, capped[0], capped[1:]...)
 	cmd.Dir, cmd.Stdout, cmd.Stderr = filepath.Join(repo, st.dir), &buf, &buf
-	cmd.Env = os.Environ()
+	cmd.Env = suite.CargoEnv(os.Environ(), filepath.Join(repo, st.dir), os.ReadFile) // D-735
 	for k, v := range baseEnv(base) {
 		cmd.Env = append(cmd.Env, k+"="+v)
 	}

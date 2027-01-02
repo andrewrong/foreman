@@ -56,6 +56,13 @@ func suiteProjects() []suiteProject {
 	}
 }
 
+// capped is what every tool's environment must carry: the run's CPU share in
+// each language's own variable (D-735). It notes a check, health or session run without it; the cache
+// warm-up (under cache/) has its own environment and runs no test.
+const capped = `case $PWD in */cache/*) ;; *) s=${FOREMAN_CPU_SHARE:-none}; v="$GOMAXPROCS $CARGO_BUILD_JOBS $RUST_TEST_THREADS $PYTEST_XDIST_AUTO_NUM_WORKERS"
+case "$v" in "$s $s $s $s") ;; *) printf '%s|%s|%s\n' "$PWD" "$v" "$NODE_OPTIONS" >>"$0.uncapped";; esac;; esac
+`
+
 // toolRuns records every tool the daemon and the sessions start: "<directory>|<tool> <args>".
 func toolRuns(t *testing.T, dir string) (bin string, runs func() []string) {
 	t.Helper()
@@ -65,13 +72,18 @@ func toolRuns(t *testing.T, dir string) (bin string, runs func() []string) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"go", "npx", "npm", "uv", "cargo", "golangci-lint", "mise"} {
-		body := "#!/bin/sh\nprintf '%s|%s %s\\n' \"$PWD\" " + name + " \"$*\" >>'" + log + "'\n"
+		body := "#!/bin/sh\n" + capped + "printf '%s|%s %s\\n' \"$PWD\" " + name + " \"$*\" >>'" + log + "'\n"
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(body), 0o700); err != nil {
 			t.Fatal(err)
 		}
 	}
 	return bin, func() []string {
 		raw, _ := os.ReadFile(log)
+		bare, _ := filepath.Glob(bin + "/*.uncapped")
+		for _, f := range bare {
+			b, _ := os.ReadFile(f)
+			t.Errorf("%s ran without the CPU share (D-735):\n%s", filepath.Base(f), b)
+		}
 		// The share of the session (D-730) depends on the machine.
 		raw = regexp.MustCompile(`--test-concurrency=[1-9]\d*`).ReplaceAll(raw, []byte("--test-concurrency=N"))
 		return strings.Split(strings.TrimSpace(string(raw)), "\n")
@@ -83,7 +95,7 @@ func toolRuns(t *testing.T, dir string) (bin string, runs func() []string) {
 func counts(runs, healthRuns, suite []string) (session, check, health int) {
 	want := strings.Join(suite, " ")
 	if suite[0] == "sh" { // the shim sees what the shell expanded
-		want = "npx tsx --test tests/x.test.ts tests/y.test.ts"
+		want = "npx tsx --test --test-concurrency=N tests/x.test.ts tests/y.test.ts" // D-735
 	}
 	for _, r := range runs {
 		dir, cmd, _ := strings.Cut(r, "|")
@@ -128,7 +140,9 @@ func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, he
 		// [[ci]] l0 row and the top-level l0.
 		cfg.L0MaxProcs = 2 // the CPU share sessions get (D-730)
 		cfg.Profile = map[string]model.ProfileOverride{p.lang: {L0: &[][]string{p.suite}, Full: &[][]string{p.suite}},
-			model.ProjectWide: {L0: &[][]string{p.suite}}}
+			model.ProjectWide: {L0: &[][]string{p.suite, {"sh", "-c", "GOMAXPROCS=64 go vet ./."}}}}
+		// An explicit higher parallelism is lowered in every stage (D-735): the
+		// shims note a GOMAXPROCS other than the share.
 		cfg.L0 = [][]string{p.suite}
 		cfg.Logf = t.Logf
 		if p.rows != nil {
@@ -292,11 +306,6 @@ func TestCiProofLeavesSuitesToCi(t *testing.T) {
 			t.Errorf("full runs: session %d, check %d, health %d, want none\n%s", session, check, health, strings.Join(runs, "\n"))
 		}
 		for _, want := range p.related {
-			// The check stage runs in this process: it caps node's concurrency
-			// only when the process has a CPU share (D-730), which CI's has not.
-			if os.Getenv("FOREMAN_CPU_SHARE") == "" {
-				want = strings.Replace(want, " --test-concurrency=N", "", 1)
-			}
 			if !slices.ContainsFunc(runs, func(r string) bool { return !strings.Contains(r, "/sessions/") && strings.HasSuffix(r, "|"+want) }) {
 				t.Errorf("check did not run %q\n%s", want, strings.Join(runs, "\n"))
 			}
@@ -388,4 +397,18 @@ func TestCiProofWithdrawnAtMerge(t *testing.T) {
 		}
 	}
 	runSuiteProject(t, p, false)
+}
+
+// D-735: a node suite only npm test reaches cannot be capped; foreman status
+// says so in one line.
+func TestStatusSaysUncappedNodeScript(t *testing.T) {
+	t.Parallel()
+	p := suiteProjects()[1]
+	p.suite = []string{"npm", "test"}
+	p.files["package.json"] = `{"scripts":{"test":"node --test"}}` + "\n"
+	_, _, _, healths := runSuiteProject(t, p, false)
+	want := "项目 p：本机 node 测试没有限并行，因为命令经由脚本（npm test）"
+	if strings.Count(healths[0], want) != 1 {
+		t.Errorf("status lacks %q:\n%s", want, healths[0])
+	}
 }

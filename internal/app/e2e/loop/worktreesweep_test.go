@@ -104,6 +104,21 @@ func TestWorktreeSweepDaemonTick(t *testing.T) {
 	if sv.Out.String() != before {
 		t.Errorf("a sweep that removed nothing wrote to the log: %q", strings.TrimPrefix(sv.Out.String(), before))
 	}
+
+	// D-734: a dirty worktree idle for less than 72 hours stays, and each sweep
+	// says so in one line.
+	paused := repo.add("paused", 48*time.Hour)
+	testkit.WriteFileMode(t, filepath.Join(paused, "wip.txt"), "unfinished\n", 0o644)
+	at := w.Clk.Now().Add(-48 * time.Hour)
+	for _, p := range []string{filepath.Join(paused, "wip.txt"), paused} {
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sv.Step(time.Hour)
+	if added := strings.TrimPrefix(sv.Out.String(), before); !present(paused) || strings.Count(added, "keep "+paused+" (dirty, modified within 72h0m0s)") != 1 {
+		t.Errorf("paused worktree: present=%v, logged %q", present(paused), added)
+	}
 }
 
 // test:worktree-sweep-daemon-off (D-450): with no repos configured the daemon

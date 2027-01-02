@@ -326,6 +326,8 @@ tests:
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:cancelled-lang-warm-leaves-no-warmed-version","covers":["D-687"]}
 - {"name":"test:cancelled-warm-kills-tool-children","covers":["D-687"]}
+- {"name":"test:cap-lowers-explicit-parallelism","covers":["D-735"]}
+- {"name":"test:cargo-env-keeps-lower-config","covers":["D-735"]}
 - {"name":"test:cargo-target-follows-short-tmpdir","covers":["D-502"]}
 - {"name":"test:check-base-branch-baseline","covers":["D-538"]}
 - {"name":"test:check-base-branch-local","covers":["D-538"]}
@@ -1171,7 +1173,9 @@ tests:
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
 - {"name":"test:lang-warms-fetch-only-for-pnpm","covers":["D-549"]}
 - {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545","D-550"]}
+- {"name":"test:launch-caps-test-parallelism","covers":["D-735"]}
 - {"name":"test:launch-holds-go-cache-lock","covers":["D-629"]}
+- {"name":"test:launch-keeps-lower-project-limits","covers":["D-735"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607","D-730"]}
@@ -1404,7 +1408,7 @@ tests:
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546","D-729"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
-- {"name":"test:one-test-process-four-languages","covers":["D-731"]}
+- {"name":"test:one-test-process-four-languages","covers":["D-731","D-735"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}
 - {"name":"test:open-requirements-fault-listed-as-dev-session","covers":["D-368"]}
@@ -1680,7 +1684,7 @@ tests:
 - {"name":"test:rehearsal-privguard-rule-paths","covers":["D-634"]}
 - {"name":"test:rehearsal-privguard-strict-tree","covers":["D-425"]}
 - {"name":"test:rehearsal-report-conclusion-first","covers":["D-425"]}
-- {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464"]}
+- {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464","D-735"]}
 - {"name":"test:rehearsal-runs-shell-l0-verbatim","covers":["D-463"]}
 - {"name":"test:rehearsal-warm-retries-failed-head","covers":["D-484"]}
 - {"name":"test:rehearsal-warms-cache-first","covers":["D-484"]}
@@ -1860,6 +1864,7 @@ tests:
 - {"name":"test:scheduler-volume-loss-requeues-run","covers":["D-542"]}
 - {"name":"test:scheduler-volume-loss-requeues-stage-failures","covers":["D-542"]}
 - {"name":"test:scheduler-volume-requeue-bounded","covers":["D-542"]}
+- {"name":"test:script-node-suite-named","covers":["D-735"]}
 - {"name":"test:secret-file-check","covers":["D-026"]}
 - {"name":"test:secrets-dir-hygiene","covers":["privguard:P6"]}
 - {"name":"test:self-deploy-payload-from-new-binary","covers":["D-525"]}
@@ -2102,6 +2107,7 @@ tests:
 - {"name":"test:status-render-up","covers":["D-586"]}
 - {"name":"test:status-reports-stalled-keeper","covers":["D-628"]}
 - {"name":"test:status-reports-token-usage","covers":["D-504"]}
+- {"name":"test:status-says-uncapped-node-script","covers":["D-735"]}
 - {"name":"test:status-shows-cache-size","covers":["D-385"]}
 - {"name":"test:status-shows-check-problem","covers":["D-480"]}
 - {"name":"test:status-shows-checkout-lines","covers":["D-565"]}
@@ -2539,14 +2545,15 @@ tests:
 - {"name":"test:worktree-sweep-branch-target","covers":["D-670"]}
 - {"name":"test:worktree-sweep-config","covers":["D-450"]}
 - {"name":"test:worktree-sweep-daemon-off","covers":["D-450"]}
-- {"name":"test:worktree-sweep-daemon-tick","covers":["D-450"]}
+- {"name":"test:worktree-sweep-daemon-tick","covers":["D-450","D-734"]}
 - {"name":"test:worktree-sweep-deletes-merged-agent-branches","covers":["D-670"]}
-- {"name":"test:worktree-sweep-dry-run","covers":["D-450"]}
+- {"name":"test:worktree-sweep-dry-run","covers":["D-450","D-734"]}
+- {"name":"test:worktree-sweep-keeps-dirty-for72h","covers":["D-734"]}
 - {"name":"test:worktree-sweep-keeps-locked","covers":["D-450"]}
 - {"name":"test:worktree-sweep-keeps-recently-modified","covers":["D-450"]}
 - {"name":"test:worktree-sweep-only-under-subdir","covers":["D-450"]}
 - {"name":"test:worktree-sweep-removes-idle-clean","covers":["D-450"]}
-- {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450"]}
+- {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450","D-734"]}
 - {"name":"test:xdg-runtime-dir-follows-run-tmpdir","covers":["D-545"]}
 uncovered_active_items: []
 not_testable_or_v2:
