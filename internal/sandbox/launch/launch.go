@@ -239,14 +239,13 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 	if err := writePrivate(pol.GitConfigPath(), pol.GitConfig()); err != nil {
 		return Spec{}, err
 	}
-	// D-735: the preload NODE_OPTIONS names, and the command's own parallelism
-	// lowered to the same share.
-	if err := writePrivate(pol.NodeCapPath(), []byte(suite.NodeCap)); err != nil {
+	dir, err := workDir(pol.SessionRepo(), io.Dir)
+	if err != nil {
 		return Spec{}, err
 	}
-	base := pol.Env()
-	argv = suite.Cap(argv, base)
-	base = append(base, uvEnv...) // reserved: an ExtraEnv entry of these names is refused
+	base := suite.CargoEnv(pol.Env(), dir, os.ReadFile) // D-735
+	argv = suite.Cap(argv, base)                        // D-735: to the same share
+	base = append(base, uvEnv...)                       // reserved: an ExtraEnv entry of these names is refused
 	if lease != nil {
 		base = append(base, nodemods.VersionEnv+"="+lease.Dir) // D-673
 	}
@@ -272,10 +271,6 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 	}
 	if io.Nice {
 		path, args = NicePath, append([]string{"-n", "10", path}, args...)
-	}
-	dir, err := workDir(pol.SessionRepo(), io.Dir)
-	if err != nil {
-		return Spec{}, err
 	}
 	ok = true
 	return Spec{Path: path, Args: args, Env: env, Dir: dir, Stdin: io.Stdin, Stdout: io.Stdout, Stderr: io.Stderr, Lease: lease, Skip: cloned || io.SkipIfLinked && nodemods.Redundant(io.Dir, argv, linked)}, nil

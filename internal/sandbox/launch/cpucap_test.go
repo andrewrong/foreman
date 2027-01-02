@@ -3,10 +3,8 @@ package launch
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
@@ -53,6 +51,8 @@ func TestLaunchCapsTestParallelism(t *testing.T) {
 		{[]string{"cargo", "test", "--jobs=16"}, []string{"cargo", "test", "--jobs=3"}, []string{"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "NEXTEST_TEST_THREADS"}},
 		{[]string{"pytest", "-n", "16"}, []string{"pytest", "-n", "3"}, []string{"PYTEST_XDIST_AUTO_NUM_WORKERS"}},
 		{[]string{"npm", "test"}, []string{"npm", "test"}, []string{"FOREMAN_CPU_SHARE"}},
+		{[]string{"node", "--test", "a.test.js"}, []string{"node", "--test", "--test-concurrency=3", "a.test.js"}, nil},
+		{[]string{"/bin/sh", "-c", "exec npx tsx --test --test-concurrency=16"}, []string{"/bin/sh", "-c", "exec npx tsx --test --test-concurrency=3"}, nil},
 	} {
 		fr := &fakeRunner{}
 		if _, err := (Launcher{PassThrough: true, Runner: fr}).Run(context.Background(), p, c.argv, IO{}); err != nil {
@@ -67,8 +67,8 @@ func TestLaunchCapsTestParallelism(t *testing.T) {
 				t.Errorf("%q: %s = %q, want 3", c.argv, name, v)
 			}
 		}
-		if v := testkit.EnvValue(fr.got[0].Env, "NODE_OPTIONS"); !strings.HasPrefix(v, "--require ") {
-			t.Errorf("%q: NODE_OPTIONS = %q", c.argv, v)
+		if v := testkit.EnvValue(fr.got[0].Env, "NODE_OPTIONS"); v != "" {
+			t.Errorf("%q: NODE_OPTIONS = %q, want none", c.argv, v)
 		}
 	}
 	fr := &fakeRunner{}
@@ -76,57 +76,36 @@ func TestLaunchCapsTestParallelism(t *testing.T) {
 	if _, err := (Launcher{PassThrough: true, Runner: fr}).Run(context.Background(), bare, []string{"go", "test", "-p", "16"}, IO{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "PYTEST_XDIST_AUTO_NUM_WORKERS", "NODE_OPTIONS"} {
+	for _, name := range []string{"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "PYTEST_XDIST_AUTO_NUM_WORKERS"} {
 		if v := testkit.EnvValue(fr.got[0].Env, name); v != "" {
 			t.Errorf("without a budget: %s = %q", name, v)
 		}
 	}
 }
 
-// D-735: a lower value the project's tool environment sets stays, and its own
-// NODE_OPTIONS are kept.
-func TestLaunchKeepsLowerToolEnv(t *testing.T) {
+// D-735: a lower value the project's tool environment or its own cargo config
+// sets stays.
+func TestLaunchKeepsLowerProjectLimits(t *testing.T) {
 	p := capPolicy(t, func(in *policy.Inputs) {
-		in.ToolEnv = map[string]string{"RUST_TEST_THREADS": "1", "CARGO_BUILD_JOBS": "64", "NODE_OPTIONS": "--no-warnings"}
+		in.ToolEnv = map[string]string{"RUST_TEST_THREADS": "1", "CARGO_BUILD_JOBS": "64"}
 	})
 	env := p.Env()
 	if a, b := testkit.EnvValue(env, "RUST_TEST_THREADS"), testkit.EnvValue(env, "CARGO_BUILD_JOBS"); a != "1" || b != "3" {
 		t.Errorf("RUST_TEST_THREADS %q CARGO_BUILD_JOBS %q, want 1 3", a, b)
 	}
-	if v := testkit.EnvValue(env, "NODE_OPTIONS"); !strings.HasPrefix(v, "--no-warnings --require ") {
-		t.Errorf("NODE_OPTIONS = %q", v)
+	crate := filepath.Join(p.SessionRepo(), "core")
+	if err := os.MkdirAll(filepath.Join(crate, ".cargo"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-}
-
-// D-735: node has no variable for --test-concurrency; the file NODE_OPTIONS
-// preloads gives it to every test runner the command starts, one behind an npm
-// script included.
-func TestLaunchCapsNodeTestConcurrency(t *testing.T) {
-	out, err := exec.Command("node", "-p", "process.execPath").Output()
-	if err != nil {
-		t.Skip("no node")
+	testkit.WriteFileMode(t, filepath.Join(crate, ".cargo", "config.toml"), "[build]\njobs = 1\n", 0o600)
+	fr := &fakeRunner{}
+	if _, err := (Launcher{PassThrough: true, Runner: fr}).Run(context.Background(), p, []string{"cargo", "test"}, IO{Dir: "core"}); err != nil {
+		t.Fatal(err)
 	}
-	node := strings.TrimSpace(string(out))
-	p := capPolicy(t)
-	seen := filepath.Join(p.SessionRepo(), "seen")
-	testkit.WriteFileMode(t, filepath.Join(p.SessionRepo(), "a.test.js"),
-		"require('node:fs').appendFileSync('seen', process.execArgv.filter(a => a.startsWith('--test-concurrency=')).join() + '\\n')\n", 0o600)
-	for _, c := range []struct{ flag, want string }{
-		{"", "--test-concurrency=3"},
-		{"--test-concurrency=16", "--test-concurrency=3"},
-		{"--test-concurrency 2", "--test-concurrency=2"},
-	} {
-		os.Remove(seen)
-		// sh -c stands for the npm script that hides node from the argv.
-		var log strings.Builder
-		exit, err := (Launcher{PassThrough: true}).Run(context.Background(), p,
-			[]string{"/bin/sh", "-c", "exec " + node + " --test " + c.flag + " a.test.js"}, IO{Stdout: &log, Stderr: &log})
-		if err != nil || exit.Code != 0 {
-			t.Fatalf("%q: %v %+v\n%s", c.flag, err, exit, log.String())
-		}
-		got, _ := os.ReadFile(seen)
-		if strings.TrimSpace(string(got)) != c.want {
-			t.Errorf("%q: the test runner ran with %q, want %s", c.flag, got, c.want)
-		}
+	if v := testkit.EnvValue(fr.got[0].Env, "CARGO_BUILD_JOBS"); v != "" {
+		t.Errorf("CARGO_BUILD_JOBS = %q over the crate's jobs = 1", v)
+	}
+	if v := testkit.EnvValue(fr.got[0].Env, "NEXTEST_TEST_THREADS"); v != "3" {
+		t.Errorf("NEXTEST_TEST_THREADS = %q, want 3", v)
 	}
 }

@@ -80,8 +80,13 @@ func short7(sha string) string {
 
 // PreflightLines is the `foreman status` preflight line of the project, for
 // every project: not yet done, passed, or failed (D-384).
-func (h *Health) PreflightLines() []string {
+func (h *Health) PreflightLines() (out []string) {
 	rec := h.Last()
+	if h.Enabled && rec != nil && rec.Uncapped != "" {
+		defer func() { // D-735
+			out = append(out, fmt.Sprintf("项目 %s：本机 node 测试没有限并行，因为命令经由脚本（%s）", h.Project, rec.Uncapped))
+		}()
+	}
 	switch {
 	case !h.Enabled:
 		return nil
@@ -99,7 +104,7 @@ func (h *Health) PreflightLines() []string {
 		}
 		return []string{line}
 	}
-	out := h.Lines()
+	out = h.Lines()
 	out[0] = strings.Replace(out[0], "体检未通过", "开工前自检：未通过", 1)
 	return out
 }

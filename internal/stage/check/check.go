@@ -232,6 +232,9 @@ type l0Job struct {
 	Log *string
 	// Failed, if set, receives the argv of the command that failed.
 	Failed *[]string
+	// Uncapped, if set, receives the first node test command reached only
+	// through a package script (D-735).
+	Uncapped *string
 	// Failures, if set, receives the failing tests parsed from a failing go
 	// test log (nil when the log cannot be attributed to named tests).
 	Failures *[]PkgFailure
@@ -387,6 +390,7 @@ func runL0(ctx context.Context, env Env, j l0Job) (model.Event, error) {
 			steps, i = slices.Replace(steps, i, i+1, next...), i-1
 			continue
 		}
+		suite.NoteScriptNode(r.Uncapped, st.argv, func(p string) ([]byte, error) { return os.ReadFile(filepath.Join(pol.SessionRepo(), st.dir, p)) })
 		argv := suite.Concise(withBase(st.argv, r.Base))
 		logCommand(&log, st.dir, argv)
 		shown := argv

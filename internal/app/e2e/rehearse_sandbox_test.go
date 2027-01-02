@@ -55,7 +55,7 @@ import (
 func TestShare(t *testing.T) {
 	share := os.Getenv("FOREMAN_CPU_SHARE")
 	for _, n := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "PYTEST_XDIST_AUTO_NUM_WORKERS"} {
-		if share == "" || os.Getenv(n) != share || os.Getenv("NODE_OPTIONS") == "" {
+		if share == "" || os.Getenv(n) != share {
 			t.Fatalf("%s=%q, share %q", n, os.Getenv(n), share)
 		}
 	}

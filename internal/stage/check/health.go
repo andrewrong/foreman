@@ -40,6 +40,8 @@ type Health struct {
 	// Left and Reduced (CI has no verdict on Head yet) are D-732's.
 	Left    suite.Left
 	Reduced bool
+	// Uncapped is D-735's: see l0Job.
+	Uncapped string
 }
 
 // HealthRequest is one health check Run.
@@ -72,9 +74,10 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var failing []PkgFailure
 	var envSig string
 	var timedOut time.Duration
+	var uncapped string
 	var killed bool
 	ev, err := runL0(ctx, env, l0Job{Left: r.Left, RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
-		Profiles: r.Profiles, Override: r.Override, All: true, Probe: r.Probe, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
+		Profiles: r.Profiles, Override: r.Override, All: true, Probe: r.Probe, Persistent: true, Nice: true, Failed: &failed, Failures: &failing, Uncapped: &uncapped,
 		OnEnv: func(i Issue) { envSig = i.Signature },
 		Cut:   func(limit time.Duration) { timedOut, killed = limit, limit == 0 }})
 	// The run directory keeps the warm caches and l0.log for the next run; the
@@ -83,7 +86,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	if err != nil {
 		return Health{}, err
 	}
-	h := Health{Head: r.Head, Detail: ev.Detail, LogTail: ev.LogTail}
+	h := Health{Head: r.Head, Detail: ev.Detail, LogTail: ev.LogTail, Uncapped: uncapped}
 	switch ev.Name {
 	case model.EventCheckPass:
 		h.OK = true

@@ -64,6 +64,8 @@ type HealthRecord struct {
 	// is no pass of the whole suite; Unproven says why a suite ran here (D-732).
 	Reduced  bool     `json:"reduced,omitempty"`
 	Unproven []string `json:"unproven,omitempty"`
+	// Uncapped is the command whose node tests foreman could not cap (D-735).
+	Uncapped string `json:"uncapped,omitempty"`
 }
 
 // Health is the D-104 state of one project. The scheduler asks Open
@@ -315,7 +317,7 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		rec.Failing = res.Failing
 	}
 	rec.TimedOut, rec.Killed = res.TimedOut, res.Killed
-	rec.Reduced, rec.Unproven = res.Reduced, res.Left.Unproven
+	rec.Reduced, rec.Unproven, rec.Uncapped = res.Reduced, res.Left.Unproven, res.Uncapped
 	if now := h.Clock.Now(); prev != nil && rec.Env {
 		rec.RetryDay, rec.Retries = now.UTC().Format(time.DateOnly), prev.retries(now)
 		if prev.Env && prev.Head == sha {

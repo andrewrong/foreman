@@ -3,7 +3,6 @@ package policy
 import (
 	"fmt"
 	"math"
-	"path/filepath"
 	"regexp"
 	"runtime"
 	"sort"
@@ -155,7 +154,7 @@ func (p Policy) Env() []string {
 		m["GOMAXPROCS"] = strconv.Itoa(n)
 		m[jsWorkersEnv] = strconv.Itoa(n) // D-607: JS test runners spawn one worker per core unless capped
 		m[cpuShareEnv] = strconv.Itoa(n)
-		p.capTests(m, n)
+		capTests(m, n)
 	}
 	if in.Model != nil {
 		m[in.Model.Name] = in.Model.Value
@@ -176,20 +175,15 @@ func (p Policy) Env() []string {
 }
 
 // capTests caps what GOMAXPROCS does not reach (D-735): cargo's build jobs and
-// test threads, pytest-xdist's "auto" and, through a preloaded file, node's
-// test runner. A lower value the tool environment set stays.
-func (p Policy) capTests(m map[string]string, share int) {
+// test threads and pytest-xdist's "auto". A lower value the tool environment
+// set stays.
+func capTests(m map[string]string, share int) {
 	for _, name := range []string{"CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "NEXTEST_TEST_THREADS", "PYTEST_XDIST_AUTO_NUM_WORKERS"} {
 		if v, err := strconv.Atoi(m[name]); err != nil || v < 1 || v > share {
 			m[name] = strconv.Itoa(share)
 		}
 	}
-	require := `--require "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(p.NodeCapPath()) + `"`
-	m["NODE_OPTIONS"] = strings.TrimSpace(m["NODE_OPTIONS"] + " " + require)
 }
-
-// NodeCapPath is where the launcher writes suite.NodeCap, in the run HOME.
-func (p Policy) NodeCapPath() string { return filepath.Join(p.Home(), ".node-cap.cjs") }
 
 // procShare is the CPU share for one launch (D-614): the configured GoMaxProcs
 // is the ceiling; with a Machine reader the share shrinks to the cores the

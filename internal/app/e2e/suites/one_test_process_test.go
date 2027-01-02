@@ -57,11 +57,10 @@ func suiteProjects() []suiteProject {
 }
 
 // capped is what every tool's environment must carry: the run's CPU share in
-// each language's own variable and the preload that caps node's test runner
-// (D-735). It notes a check, health or session run without it; the cache
+// each language's own variable (D-735). It notes a check, health or session run without it; the cache
 // warm-up (under cache/) has its own environment and runs no test.
 const capped = `case $PWD in */cache/*) ;; *) s=${FOREMAN_CPU_SHARE:-none}; v="$GOMAXPROCS $CARGO_BUILD_JOBS $RUST_TEST_THREADS $PYTEST_XDIST_AUTO_NUM_WORKERS"
-case "$v|$NODE_OPTIONS" in "$s $s $s $s|--require "*) ;; *) printf '%s|%s|%s\n' "$PWD" "$v" "$NODE_OPTIONS" >>"$0.uncapped";; esac;; esac
+case "$v" in "$s $s $s $s") ;; *) printf '%s|%s|%s\n' "$PWD" "$v" "$NODE_OPTIONS" >>"$0.uncapped";; esac;; esac
 `
 
 // toolRuns records every tool the daemon and the sessions start: "<directory>|<tool> <args>".
@@ -96,7 +95,7 @@ func toolRuns(t *testing.T, dir string) (bin string, runs func() []string) {
 func counts(runs, healthRuns, suite []string) (session, check, health int) {
 	want := strings.Join(suite, " ")
 	if suite[0] == "sh" { // the shim sees what the shell expanded
-		want = "npx tsx --test tests/x.test.ts tests/y.test.ts"
+		want = "npx tsx --test --test-concurrency=N tests/x.test.ts tests/y.test.ts" // D-735
 	}
 	for _, r := range runs {
 		dir, cmd, _ := strings.Cut(r, "|")
@@ -307,9 +306,6 @@ func TestCiProofLeavesSuitesToCi(t *testing.T) {
 			t.Errorf("full runs: session %d, check %d, health %d, want none\n%s", session, check, health, strings.Join(runs, "\n"))
 		}
 		for _, want := range p.related {
-			// In the check stage node is capped by the sandbox's environment, not
-			// by a flag read from the daemon's (D-735).
-			want = strings.Replace(want, " --test-concurrency=N", "", 1)
 			if !slices.ContainsFunc(runs, func(r string) bool { return !strings.Contains(r, "/sessions/") && strings.HasSuffix(r, "|"+want) }) {
 				t.Errorf("check did not run %q\n%s", want, strings.Join(runs, "\n"))
 			}
@@ -401,4 +397,18 @@ func TestCiProofWithdrawnAtMerge(t *testing.T) {
 		}
 	}
 	runSuiteProject(t, p, false)
+}
+
+// D-735: a node suite only npm test reaches cannot be capped; foreman status
+// says so in one line.
+func TestStatusSaysUncappedNodeScript(t *testing.T) {
+	t.Parallel()
+	p := suiteProjects()[1]
+	p.suite = []string{"npm", "test"}
+	p.files["package.json"] = `{"scripts":{"test":"node --test"}}` + "\n"
+	_, _, _, healths := runSuiteProject(t, p, false)
+	want := "项目 p：本机 node 测试没有限并行，因为命令经由脚本（npm test）"
+	if strings.Count(healths[0], want) != 1 {
+		t.Errorf("status lacks %q:\n%s", want, healths[0])
+	}
 }
