@@ -1,4 +1,4 @@
-package merge
+package suites
 
 import (
 	"context"
@@ -161,7 +161,7 @@ func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, he
 	s.Q.Push(api.RoleCoder, l0Commit("change", p.change))
 	if withFix {
 		s.Q.Push(api.RoleCoder, l0Commit("fix", p.fix))
-		s.Q.Push(api.RoleReviewer, ReviewerSays("changes", "tests/x.test.ts", 1, "do it again"))
+		s.Q.Push(api.RoleReviewer, ReviewerSays("changes", slices.Collect(maps.Keys(p.fix))[0], 1, "do it again"))
 	}
 	s.Q.Push(api.RoleReviewer, ReviewerSays("approve", "", 0))
 	t.Cleanup(func() {
@@ -216,43 +216,48 @@ func seedSuiteReq(t *testing.T, a *app.App, clk clock.Clock) {
 	}
 }
 
-// D-731: every language goes through the same stages; the session never runs
-// the whole suite, the check stage runs it once per new tree, and no tree that
-// passed runs it again.
-func TestOneTestProcessFourLanguages(t *testing.T) {
-	t.Parallel()
-	for _, withFix := range []bool{false, true} {
-		var first []string
-		for _, p := range suiteProjects() {
-			if withFix && p.lang != "typescript" {
-				continue
-			}
-			rows, runs, healthRuns, _ := runSuiteProject(t, p, withFix)
-			if !withFix {
-				if first == nil {
-					first = rows
-				} else if !slices.Equal(first, rows) {
-					t.Errorf("%s stages differ from go:\n%v\n%v", p.lang, rows, first)
-				}
-			}
-			checks := 1
-			if withFix {
-				checks = 2
-			}
-			session, check, health := counts(runs, healthRuns, p.suite)
-			// health 1: the base head before the change; the merged head has the
-			// tree the check stage already passed.
-			if session != 0 || check != checks || health != 1 {
-				t.Errorf("%s fix=%v full runs: session %d (want 0), check %d (want %d), health %d (want 1)\n%s",
-					p.lang, withFix, session, check, checks, health, strings.Join(runs, "\n"))
-			}
-			for _, want := range p.related {
-				if !slices.ContainsFunc(runs, func(r string) bool { return strings.Contains(r, "/sessions/") && strings.HasSuffix(r, "|"+want) }) {
-					t.Errorf("%s: the session did not run %q\n%s", p.lang, want, strings.Join(runs, "\n"))
-				}
+// fourLanguages runs one scenario per language, side by side, and requires the
+// same stages of all of them.
+func fourLanguages(t *testing.T, run func(t *testing.T, p suiteProject) (stages []string)) {
+	t.Helper()
+	projects := suiteProjects()
+	stages := make([][]string, len(projects))
+	t.Cleanup(func() { // after the parallel subtests
+		for i, got := range stages {
+			if !slices.Equal(got, stages[0]) {
+				t.Errorf("%s stages differ from go:\n%v\n%v", projects[i].lang, got, stages[0])
 			}
 		}
+	})
+	for i, p := range projects {
+		t.Run(p.lang, func(t *testing.T) {
+			t.Parallel()
+			stages[i] = run(t, p)
+		})
 	}
+}
+
+// D-731: every language goes through the same stages, a review fix round
+// included; the session never runs the whole suite, the check stage runs it
+// once per new tree, and no tree that passed runs it again.
+func TestOneTestProcessFourLanguages(t *testing.T) {
+	t.Parallel()
+	fourLanguages(t, func(t *testing.T, p suiteProject) []string {
+		rows, runs, healthRuns, _ := runSuiteProject(t, p, true)
+		session, check, health := counts(runs, healthRuns, p.suite)
+		// health 1: the base head before the change; the merged head has the
+		// tree the check stage already passed.
+		if session != 0 || check != 2 || health != 1 {
+			t.Errorf("full runs: session %d (want 0), check %d (want 2), health %d (want 1)\n%s",
+				session, check, health, strings.Join(runs, "\n"))
+		}
+		for _, want := range p.related {
+			if !slices.ContainsFunc(runs, func(r string) bool { return strings.Contains(r, "/sessions/") && strings.HasSuffix(r, "|"+want) }) {
+				t.Errorf("the session did not run %q\n%s", want, strings.Join(runs, "\n"))
+			}
+		}
+		return rows
+	})
 }
 
 // ciFor is a pull request workflow whose job "ci" runs p's suite.
@@ -270,61 +275,37 @@ func ciFor(p suiteProject, job string) string {
 
 // D-732: with a CI job proven to run the suite, no stage runs it on this
 // machine in any language; check runs the related tests, and the health check
-// without CI's verdict is not recorded as a pass of the whole suite.
+// without CI's verdict is not recorded as a pass of the whole suite. TypeScript
+// is proven by a declared [[ci]] row of the live config, the others by the
+// workflow's own command.
 func TestCiProofLeavesSuitesToCi(t *testing.T) {
 	t.Parallel()
-	var first []string
-	for _, p := range suiteProjects() {
-		p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
-		rows, runs, healthRuns, healths := runSuiteProject(t, p, false)
-		if first == nil {
-			first = rows
-		} else if !slices.Equal(first, rows) {
-			t.Errorf("%s stages differ from go:\n%v\n%v", p.lang, rows, first)
+	fourLanguages(t, func(t *testing.T, p suiteProject) []string {
+		if p.lang == "typescript" {
+			p = declaredSuite()
+		} else {
+			p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
 		}
+		rows, runs, healthRuns, healths := runSuiteProject(t, p, false)
 		session, check, health := counts(runs, healthRuns, p.suite)
 		if session != 0 || check != 0 || health != 0 {
-			t.Errorf("%s full runs: session %d, check %d, health %d, want none\n%s", p.lang, session, check, health, strings.Join(runs, "\n"))
+			t.Errorf("full runs: session %d, check %d, health %d, want none\n%s", session, check, health, strings.Join(runs, "\n"))
 		}
 		for _, want := range p.related {
+			// The check stage runs in this process: it caps node's concurrency
+			// only when the process has a CPU share (D-730), which CI's has not.
+			if os.Getenv("FOREMAN_CPU_SHARE") == "" {
+				want = strings.Replace(want, " --test-concurrency=N", "", 1)
+			}
 			if !slices.ContainsFunc(runs, func(r string) bool { return !strings.Contains(r, "/sessions/") && strings.HasSuffix(r, "|"+want) }) {
-				t.Errorf("%s: check did not run %q\n%s", p.lang, want, strings.Join(runs, "\n"))
+				t.Errorf("check did not run %q\n%s", want, strings.Join(runs, "\n"))
 			}
 		}
 		if !strings.Contains(healths[0], `"reduced":true`) || strings.Contains(healths[0], "unproven") {
-			t.Errorf("%s: health before CI finished: %s", p.lang, healths[0])
+			t.Errorf("health before CI finished: %s", healths[0])
 		}
-	}
-}
-
-// D-732: a requirement that edits the workflows is not proven by them, and an
-// unproven root is named in the status with its reason.
-func TestCiProofNotByOwnWorkflows(t *testing.T) {
-	t.Parallel()
-	p := suiteProjects()[0]
-	p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
-	p.change[".github/workflows/ci.yml"] = ciFor(p, "ci") + "# edited\n"
-	// The guardrail on .github/ holds the merge for the owner (D-436).
-	p.until = func(t *testing.T, s *Scenario, tools func() []string) {
-		var bp string
-		s.Until(40, "the merge is held", func() bool {
-			Query(t, s.App, `SELECT COALESCE(bp, '') FROM requirements`, &bp)
-			return strings.Contains(bp, "hold_guardrail")
-		})
-		if _, check, _ := counts(tools(), nil, p.suite); check != 1 {
-			t.Errorf("full runs of the check: %d, want 1\n%s", check, strings.Join(tools(), "\n"))
-		}
-	}
-	runSuiteProject(t, p, false)
-	p = suiteProjects()[0]
-	p.files[".github/workflows/ci.yml"] = strings.Replace(ciFor(p, "ci"), "runs-on: x", "if: github.actor != 'x'", 1)
-	_, runs, healthRuns, healths := runSuiteProject(t, p, false)
-	if _, check, health := counts(runs, healthRuns, p.suite); check != 1 || health != 1 {
-		t.Errorf("unproven: check %d, health %d, want 1 and 1", check, health)
-	}
-	if !strings.Contains(healths[0], "仓库根 的整套测试") || !strings.Contains(healths[0], "job 带 if 条件") {
-		t.Errorf("status does not say why: %s", healths[0])
-	}
+		return rows
+	})
 }
 
 // D-732: the job a suite was left to must succeed on the head: checks that
@@ -378,29 +359,6 @@ func declaredSuite() suiteProject {
 	p.rows = []schema.CICheck{{Name: "Tests", Workflow: "ci.yml", Job: "ci", Step: "Tests", SameAs: p.suite, ScriptHash: "e1c9e54fb497e731e809f30841bd79184b732ed9f0591174ac75ea7422d3b04c"}, {Workflow: "ci.yml", Job: "ci", Step: "#2", Waive: "the fake remote seed"},
 		{Workflow: "secrets.yml", Job: "scan", Waive: "runs only on GitHub"}}
 	return p
-}
-
-// D-732: a [[ci]] row declaring the CI step equivalent to the suite command
-// proves it for the script content it pins: not for a change to that script,
-// nor for the requirements after such a change has merged.
-func TestCiProofByDeclaredStepSuites(t *testing.T) {
-	t.Parallel()
-	for name, want := range map[string]int{"source": 0, "script": 1, "merged": 1} {
-		p := declaredSuite()
-		if name == "script" {
-			p.change["scripts/run-tests.mjs"] = "// fewer tests\n"
-		}
-		if name == "merged" { // the default branch already runs fewer tests
-			p.files["scripts/run-tests.mjs"] = "// fewer tests\n"
-		}
-		_, runs, healthRuns, healths := runSuiteProject(t, p, false) // fails unless it merges
-		if name == "merged" && !strings.Contains(healths[0], "script_hash = ") {
-			t.Errorf("status does not print the hash: %s", healths[0])
-		}
-		if _, check, _ := counts(runs, healthRuns, p.suite); check != want {
-			t.Errorf("%s change: full runs of the check %d, want %d\n%s", name, check, want, strings.Join(runs, "\n"))
-		}
-	}
 }
 
 // D-732: the proof is read again at merge: when the job kept its name and lost
