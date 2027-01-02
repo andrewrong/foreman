@@ -2,10 +2,12 @@ package suite
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -24,6 +26,8 @@ type ciStep struct {
 	cmd            command
 	paths          []string // the pull_request path filter; nil: none
 	why            string   // why it proves nothing; "": it does
+	run            string
+	declared       [][]string // the commands a [[ci]] row calls this step; cmd is then unset
 }
 
 type wfDefaults struct {
@@ -51,6 +55,8 @@ type wfJob struct {
 	Env      map[string]any `yaml:"env"`
 	Defaults wfDefaults     `yaml:"defaults"`
 	Steps    []struct {
+		Name     string         `yaml:"name"`
+		ID       string         `yaml:"id"`
 		If       any            `yaml:"if"`
 		Continue any            `yaml:"continue-on-error"`
 		Run      string         `yaml:"run"`
@@ -199,8 +205,17 @@ func (f wfFile) reject(job wfJob) string {
 	return ""
 }
 
+// Row is a [[ci]] row declaring one workflow step equivalent to commands.
+type Row struct {
+	Workflow, Job, Step string
+	Argv                [][]string
+}
+
+// Versions reads a file before and after the change; "" when absent.
+type Versions func(path string) (before, after string)
+
 // Prove reads the workflow files of the default branch, by path.
-func Prove(workflows map[string]string) (p CI) {
+func Prove(workflows map[string]string, rows ...Row) (p CI) {
 	files := map[string]wfFile{}
 	names := map[string]int{} // how many jobs report a check run of this name
 	for file, text := range workflows {
@@ -220,13 +235,34 @@ func Prove(workflows map[string]string) (p CI) {
 			job := f.Jobs[id]
 			name := cmp.Or(job.Name, id)
 			why := cmp.Or(whyOn, f.reject(job), ambiguous(name, file, files, names))
-			for _, st := range f.steps(job, why) {
+			for _, st := range f.steps(job, why, declared(f, job, path.Base(file), id, rows)) {
 				st.job, st.file, st.paths = name, path.Base(file), paths
 				p.steps = append(p.steps, st)
 			}
 		}
 	}
 	return p
+}
+
+// declared maps the index of each step of the job a row names, and names only
+// once, to the commands it declares.
+func declared(f wfFile, job wfJob, file, id string, rows []Row) map[int][][]string {
+	out := map[int][][]string{}
+	for _, r := range rows {
+		if r.Workflow != file || r.Job != id || r.Step == "" {
+			continue
+		}
+		var at []int
+		for i, s := range job.Steps {
+			if r.Step == s.Name || r.Step == s.ID || r.Step == "#"+strconv.Itoa(i+1) {
+				at = append(at, i)
+			}
+		}
+		if len(at) == 1 {
+			out[at[0]] = append(out[at[0]], r.Argv...)
+		}
+	}
+	return out
 }
 
 // ambiguous is why a check run called name would not tell this job from others.
@@ -246,12 +282,13 @@ func ambiguous(name, file string, files map[string]wfFile, names map[string]int)
 }
 
 // steps are the test commands of job; why already says the job proves nothing.
-func (f wfFile) steps(job wfJob, why string) (out []ciStep) {
-	for _, s := range job.Steps {
+func (f wfFile) steps(job wfJob, why string, rows map[int][][]string) (out []ciStep) {
+	for i, s := range job.Steps {
 		if strings.HasPrefix(s.Uses, "actions/checkout@") && (s.With["ref"] != nil || s.With["repository"] != nil || s.With["sparse-checkout"] != nil) {
 			why = cmp.Or(why, "checkout 的不是 PR 的完整代码")
 		}
-		found, whyRun := runs(s.Run, path.Clean(cmp.Or(s.Dir, job.Defaults.Run.Dir, f.Defaults.Run.Dir, ".")))
+		dir := path.Clean(cmp.Or(s.Dir, job.Defaults.Run.Dir, f.Defaults.Run.Dir, "."))
+		found, whyRun := runs(s.Run, dir)
 		var env []string
 		for _, m := range []map[string]any{f.Env, job.Env, s.Env} {
 			env = slices.AppendSeq(env, maps.Keys(m))
@@ -268,8 +305,14 @@ func (f wfFile) steps(job wfJob, why string) (out []ciStep) {
 		case slices.ContainsFunc(env, narrowsEnv):
 			step = "环境变量可能缩小测试范围"
 		}
+		if rows[i] != nil && s.Run != "" {
+			if slices.ContainsFunc(parts(s.Run), func(p part) bool { return p.op == "|" }) {
+				step = cmp.Or(step, "测试命令在管道里")
+			}
+			found = append(found, ciStep{dir: dir, declared: rows[i]})
+		}
 		for _, st := range found {
-			st.why = cmp.Or(why, step, whyRun, st.why)
+			st.why, st.run = cmp.Or(why, step, whyRun, st.why), s.Run
 			out = append(out, st)
 		}
 	}
@@ -319,11 +362,64 @@ func skips(paths []string, dir string, changed []string) bool {
 	return !slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, dir+"/") })
 }
 
-// prove is the job that runs local in dir, or why none is proven to.
-func (p CI) prove(dir string, local command, files, changed []string) (job, why string) {
+// packageScripts are the scripts of dir's package.json after the change; edited
+// names them when the change alters them or they cannot be compared.
+func packageScripts(dir string, changed []string, at Versions) (named map[string]string, edited string) {
+	scripts := func(text string) (map[string]string, bool) {
+		var pkg struct{ Scripts map[string]string }
+		err := json.Unmarshal([]byte(text), &pkg)
+		return pkg.Scripts, err == nil
+	}
+	file := path.Join(dir, "package.json")
+	before, after := at(file)
+	now, ok := scripts(after)
+	if slices.Contains(changed, file) {
+		if was, readable := scripts(before); !ok || !readable || !maps.Equal(was, now) {
+			return now, file + " 的 scripts"
+		}
+	}
+	return now, ""
+}
+
+// through is the file a run line goes through to the tests, and changed edits:
+// a script it names, the Makefile, or the package.json whose scripts it runs.
+func through(dir, run string, changed []string, at Versions) string {
+	if len(changed) == 0 || at == nil {
+		return ""
+	}
+	seen := map[string]bool{}
+	for queue := []string{run}; len(queue) > 0; queue = queue[1:] {
+		for _, p := range parts(queue[0]) {
+			var named map[string]string
+			if slices.ContainsFunc(p.words, func(w string) bool { return slices.Contains([]string{"npm", "pnpm", "yarn", "bun"}, w) }) {
+				var edited string
+				if named, edited = packageScripts(dir, changed, at); edited != "" {
+					return edited
+				}
+			}
+			for _, w := range p.words {
+				if w == "make" {
+					w = "Makefile"
+				}
+				if f := path.Join(dir, w); slices.Contains(changed, f) {
+					return f
+				}
+				if named[w] != "" && !seen[w] {
+					seen[w], queue = true, append(queue, named["pre"+w], named[w], named["post"+w])
+				}
+			}
+		}
+	}
+	return ""
+}
+
+// prove is the job that runs local, the suite in argv, in dir, or why none is
+// proven to.
+func (p CI) prove(dir string, argv []string, local command, files, changed []string, at Versions) (job, why string) {
 	why = "默认分支的 CI 里没有认得出的整套测试步骤"
 	for _, s := range p.steps {
-		if s.dir != dir || s.cmd.kind != local.kind || !s.cmd.whole(files) {
+		declared := slices.ContainsFunc(s.declared, func(a []string) bool { return slices.Equal(a, argv) })
+		if s.dir != dir || !declared && (s.declared != nil || s.cmd.kind != local.kind || !s.cmd.whole(files)) {
 			continue
 		}
 		all := dir + "/**"
@@ -332,11 +428,15 @@ func (p CI) prove(dir string, local command, files, changed []string) (job, why 
 			why = s.file + "：" + s.why
 		case s.paths != nil && !slices.Contains(s.paths, "**") && (dir == "." || !slices.Contains(s.paths, all)):
 			why = s.file + "：paths 过滤不含整个语言根"
-		case !s.cmd.includes(local):
+		case !declared && !s.cmd.includes(local):
 			why = s.file + "：CI 的测试范围比本机命令窄"
 		case skips(s.paths, dir, changed):
 			why = s.file + "：本次改动不触发它的 paths 过滤"
 		default:
+			if f := through(s.dir, s.run, changed, at); f != "" {
+				why = s.file + "：本次改动了 CI 步骤经过的 " + f
+				continue
+			}
 			return s.job, ""
 		}
 	}
@@ -346,7 +446,7 @@ func (p CI) prove(dir string, local command, files, changed []string) (job, why 
 // Cover reports the CI jobs that run every whole suite of argv on a pull
 // request changing changed: argv runs in dir, whose files are files. reason is
 // set when a whole suite is not proven; both are empty without one.
-func (p CI) Cover(dir string, argv, files, changed []string) (jobs []string, reason string) {
+func (p CI) Cover(dir string, argv, files, changed []string, at Versions) (jobs []string, reason string) {
 	simple := true
 	var suites []command
 	var text []string
@@ -360,7 +460,7 @@ func (p CI) Cover(dir string, argv, files, changed []string) (jobs []string, rea
 		}
 	}
 	for i, c := range suites {
-		job, why := p.prove(dir, c, files, changed)
+		job, why := p.prove(dir, argv, c, files, changed, at)
 		if !simple {
 			why = "本机命令结构无法安全拆分"
 		}

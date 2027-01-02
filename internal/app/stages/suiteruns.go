@@ -11,8 +11,11 @@ import (
 	"time"
 
 	"github.com/andrewrong/foreman/internal/clock"
+	"github.com/andrewrong/foreman/internal/config/schema"
 	"github.com/andrewrong/foreman/internal/ops/cpubudget"
 	"github.com/andrewrong/foreman/internal/store/sqlite"
+	"github.com/andrewrong/foreman/internal/workspace/integrate"
+	"github.com/andrewrong/foreman/internal/workspace/session"
 )
 
 // suitePassFor is how long a pass counts: what changes outside the tree and the
@@ -22,6 +25,12 @@ const suitePassFor = 24 * time.Hour
 // SuiteRuns implements suite.Runs over global.db meta and one flock slot under
 // the foreman home.
 type SuiteRuns struct {
+	// Mirror and Integ read what a CI proof is made of (D-732); nil: no proof.
+	Mirror *session.Mirror
+	Integ  *integrate.Dir
+	// Rows are the project's [[ci]] rows in force; nil: none.
+	Rows func() []schema.CICheck
+
 	db              *sqlite.DB
 	project, config string
 	clock           clock.Clock

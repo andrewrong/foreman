@@ -15,7 +15,7 @@ type fakeRuns struct {
 	holding int
 }
 
-func (*fakeRuns) Need(context.Context, string, []string) error { return nil }
+func (*fakeRuns) Cover(context.Context, Claim) ([]string, string, error) { return nil, "", nil }
 
 func (f *fakeRuns) Slot(context.Context) (func(), error) {
 	f.did = append(f.did, "slot")

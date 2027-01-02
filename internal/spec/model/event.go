@@ -29,6 +29,7 @@ const (
 	EventOwnerMarkRevoked = "owner_mark_revoked" // the same after he let them through (D-720)
 	EventOwnerMarkReask   = "owner_mark_reask"   // the question may not have listed everything (D-720)
 	EventGuardrailHit     = "guardrail_hit"      // merge: the diff touches a guardrail path (S47)
+	EventSuiteUnproven    = "suite_unproven"     // merge: CI no longer proves a suite it was left (D-732)
 	EventNeedsRereview    = "needs_rereview"     // merge: base changed files of the PR after update-branch (S46)
 	EventDeadlinePassed   = "deadline_passed"    // waiting(ci): no run found, or queued without a runner (S33)
 	EventPlannerOK        = "planner_ok"         // a planner Run left a valid plan (Event.Plan)

@@ -1,4 +1,4 @@
-package e2e
+package merge
 
 import (
 	"context"
@@ -29,7 +29,8 @@ type suiteProject struct {
 	suite   []string
 	change  map[string]string
 	fix     map[string]string
-	related []string // tool invocations a session may make for the change
+	related []string         // tool invocations a session may make for the change
+	rows    []schema.CICheck // the project's [[ci]] rows
 	// until, if set, replaces the run to the end: the coder changes twice.
 	until func(t *testing.T, s *Scenario, tools func() []string)
 }
@@ -130,6 +131,9 @@ func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, he
 			model.ProjectWide: {L0: &[][]string{p.suite}}}
 		cfg.L0 = [][]string{p.suite}
 		cfg.Logf = t.Logf
+		if p.rows != nil {
+			cfg.CILive = func(string) schema.Project { return schema.Project{L0: [][]string{p.suite}, CI: p.rows} }
+		}
 	})
 	files := maps.Clone(p.files)
 	files["mise.toml"] = "[tools]\ngo = \"1\"\nnode = \"24\"\nuv = \"1\"\nrust = \"1\"\n"
@@ -360,6 +364,63 @@ func TestCiProofFailedTestsForced(t *testing.T) {
 		s.Until(40, "the fix round tests what failed", func() bool {
 			return slices.ContainsFunc(tools(), func(r string) bool { return strings.Contains(r, "/sessions/") && strings.HasSuffix(r, want) })
 		})
+	}
+	runSuiteProject(t, p, false)
+}
+
+// declaredSuite is the typescript project whose CI reaches its tests through a
+// package script, with the [[ci]] row that declares the step equivalent.
+func declaredSuite() suiteProject {
+	p := suiteProjects()[1]
+	p.files["package.json"] = `{"scripts":{"test":"node scripts/run-tests.mjs"}}` + "\n"
+	p.files["scripts/run-tests.mjs"] = "// every test\n"
+	p.files[".github/workflows/ci.yml"] = "name: CI\non: pull_request\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - name: Tests\n        run: npm test\n      - run: go test ./" + "...\n"
+	p.rows = []schema.CICheck{{Name: "Tests", Workflow: "ci.yml", Job: "ci", Step: "Tests", SameAs: p.suite}, {Workflow: "ci.yml", Job: "ci", Step: "#2", Waive: "the fake remote seed"},
+		{Workflow: "secrets.yml", Job: "scan", Waive: "runs only on GitHub"}}
+	return p
+}
+
+// D-732: a [[ci]] row declaring the CI step equivalent to the suite command
+// proves it; a change to the script that step runs through does not.
+func TestCiProofByDeclaredStepSuites(t *testing.T) {
+	t.Parallel()
+	for name, want := range map[string]int{"source": 0, "script": 1} {
+		p := declaredSuite()
+		if name == "script" {
+			p.change["scripts/run-tests.mjs"] = "// fewer tests\n"
+		}
+		_, runs, healthRuns, _ := runSuiteProject(t, p, false) // fails unless it merges
+		if _, check, _ := counts(runs, healthRuns, p.suite); check != want {
+			t.Errorf("%s change: full runs of the check %d, want %d\n%s", name, check, want, strings.Join(runs, "\n"))
+		}
+	}
+}
+
+// D-732: the proof is read again at merge: when the job kept its name and lost
+// its tests, the requirement goes back to check, which runs the suite here, and
+// merges without asking anyone.
+func TestCiProofWithdrawnAtMerge(t *testing.T) {
+	t.Parallel()
+	p := suiteProjects()[0]
+	p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
+	p.until = func(t *testing.T, s *Scenario, tools func() []string) {
+		var bp string
+		state := func(want string) func() bool {
+			return func() bool {
+				Query(t, s.App, `SELECT COALESCE(bp, '') FROM requirements`, &bp)
+				return strings.Contains(bp, want)
+			}
+		}
+		s.Until(40, "the suite was left to CI", state("ci_wait"))
+		if _, check, _ := counts(tools(), nil, p.suite); check != 0 || len(s.Gh.Merges) != 0 {
+			t.Fatalf("before: %d full runs, %d merges", check, len(s.Gh.Merges))
+		}
+		s.F.PushMain(map[string]string{".github/workflows/ci.yml": strings.Replace(ciFor(p, "ci"), "go test", "go vet", 1)}, "drop the tests from CI")
+		s.Q.Push(api.RoleReviewer, ReviewerSays("approve", "", 0))
+		s.Until(60, "merged after a local run", s.AllDone)
+		if _, check, _ := counts(tools(), nil, p.suite); check != 1 || len(s.Gh.Merges) != 1 {
+			t.Errorf("full runs %d (want 1), merges %d (want 1)\n%s", check, len(s.Gh.Merges), strings.Join(tools(), "\n"))
+		}
 	}
 	runSuiteProject(t, p, false)
 }

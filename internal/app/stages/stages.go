@@ -225,6 +225,11 @@ func (c Check) runEnv() stagecheck.Env {
 }
 
 func (c Check) l0Run(ctx context.Context, job sched.CheckJob) (model.Event, error) {
+	if s, ok := c.Suites.(*SuiteRuns); ok {
+		if err := s.Rechecking(ctx, job.SessionBranch); err != nil {
+			return model.Event{}, err
+		}
+	}
 	return stagecheck.Run(ctx, c.runEnv(),
 		stagecheck.Request{RunID: job.RunID, StepID: job.StepID, SessionRepo: job.SessionRepo, SessionBranch: job.SessionBranch,
 			RunDir: job.RunDir, Commands: c.L0, FullOn: c.L0FullOn, Profiles: c.Profiles, Override: c.Override, Acceptance: accItems(job.Acceptance), CIItems: ciItems(job.CIItems)})
@@ -349,7 +354,8 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
-			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: jobs, Claim: job.Claim})
+			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: jobs, Claim: job.Claim,
+			Unproven: func(ctx context.Context, head string) (string, error) { return m.Suites.Holds(ctx, job.ReqID, head) }})
 	if err == nil && m.Home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
 		files, warn := m.queueDeploy(ctx, job.Head)
 		res.Warnings = append(res.Warnings, warn...)

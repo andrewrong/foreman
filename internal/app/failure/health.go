@@ -234,6 +234,12 @@ func (h *Health) Due(ctx context.Context) (string, bool, error) {
 		return sha, true, nil
 	case h.Toolchain != nil && h.toolchainAt(ctx, sha) != rec.Toolchain:
 		return sha, true, nil
+	case rec.Head == sha && rec.Reduced: // D-732: CI's verdict of this head is still missing
+		at, err := time.Parse(time.RFC3339, rec.At)
+		if err == nil && h.Clock.Now().Sub(at) < HealthEvery {
+			return "", false, nil
+		}
+		return sha, true, nil
 	case rec.Head == sha:
 		if h.retryDue(*rec) {
 			return sha, true, nil

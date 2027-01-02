@@ -102,3 +102,26 @@ func TestHealthCauseStructured(t *testing.T) {
 		}
 	}
 }
+
+// D-732: a reduced result is no pass of the whole suite: the next scheduled
+// health check reads CI's verdict again although the head did not move.
+func TestHealthReducedCheckedAgain(t *testing.T) {
+	r := newPreflightRig(t)
+	r.verdict = stagecheck.Health{OK: true, Reduced: true}
+	if !r.tick() {
+		t.Fatal("first check did not run")
+	}
+	r.clk.Advance(HealthEvery - time.Second)
+	if r.tick() {
+		t.Fatal("checked again before the schedule")
+	}
+	r.clk.Advance(time.Second)
+	r.verdict = stagecheck.Health{OK: true}
+	if !r.tick() {
+		t.Fatal("the reduced result was not checked again")
+	}
+	r.clk.Advance(HealthEvery)
+	if r.tick() {
+		t.Error("a full pass was checked again on the same head")
+	}
+}

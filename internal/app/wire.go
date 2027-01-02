@@ -358,6 +358,7 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true, Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}}
 	}
 	suites := stages.NewSuiteRuns(a.Stores.Global, cfg.Home, cfg.Project, cfg.Clock, cfg.Logf, suiteSettings(cfg, cfg.projectConfigs()[0]), cfg.Profiles, cfg.Profile, cfg.L0, cfg.L0FullOn, cfg.LocalBind, cfg.SysvIPC)
+	suites.Mirror, suites.Integ, suites.Rows = p.Mirror, p.Integ, stages.LiveCIRows(cfg.CILive, cfg.Project)
 	check := stages.Check{Suites: suites, CI: a.Ops, Repo: cfg.Repo, Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()

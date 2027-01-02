@@ -8,7 +8,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
@@ -33,7 +32,6 @@ func (t toolRecorder) Toolchain(ctx context.Context, dir string) (launch.Toolcha
 type suiteRun struct {
 	step   suite.Step
 	reused []string
-	ci     *suite.CI
 	seen   map[string]bool
 }
 
@@ -131,8 +129,16 @@ func appendNew(kept []l0Step, seen map[string]bool, st l0Step, cmds [][]string) 
 // leaveToCI replaces a step whose suite CI proves for this head by its related
 // tests (D-732) and first records the jobs that must then succeed.
 func (s *suiteRun) leaveToCI(ctx context.Context, env Env, j l0Job, pol policy.Policy, st l0Step, log io.Writer) (next []l0Step, ok bool, err error) {
-	if j.Left == nil || env.Mirror == nil || env.Suites == nil || st.prepare || st.probe || st.related {
+	if j.Left == nil || env.Suites == nil || st.prepare || st.probe || st.related {
 		return nil, false, nil
+	}
+	dir := filepath.ToSlash(st.dir)
+	jobs, why, err := env.Suites.Cover(ctx, suite.Claim{Req: j.ReqKey, Dir: dir, Argv: st.argv, Base: j.Base, Head: j.Head})
+	if why != "" {
+		j.Left.Unproven = append(j.Left.Unproven, why)
+	}
+	if err != nil || len(jobs) == 0 {
+		return nil, false, err
 	}
 	var changed []string
 	if !j.All {
@@ -140,28 +146,8 @@ func (s *suiteRun) leaveToCI(ctx context.Context, env Env, j l0Job, pol policy.P
 			return nil, false, err
 		}
 	}
-	if s.ci == nil {
-		workflows, err := env.Mirror.WorkflowFiles(ctx)
-		if err != nil {
-			return nil, false, fmt.Errorf("check: read workflows: %w", err)
-		}
-		if slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, ".github/") }) {
-			workflows = nil // the requirement changes what would prove it
-		}
-		s.ci, s.seen = new(suite.Prove(workflows)), map[string]bool{}
-	}
-	dir := filepath.ToSlash(st.dir)
-	jobs, why := s.ci.Cover(dir, st.argv, suite.Under(s.step.Files, dir), changed)
-	if why != "" {
-		j.Left.Unproven = append(j.Left.Unproven, why)
-	}
-	if len(jobs) == 0 {
-		return nil, false, nil
-	}
-	if j.ReqKey != "" {
-		if err := env.Suites.Need(ctx, j.ReqKey, jobs); err != nil {
-			return nil, false, fmt.Errorf("check: %w", err)
-		}
+	if s.seen == nil {
+		s.seen = map[string]bool{}
 	}
 	j.Left.Jobs = append(j.Left.Jobs, jobs...)
 	fmt.Fprintf(log, "# whole suite left to CI job(s) %s (D-732): %s\n", strings.Join(jobs, ", "), strings.Join(st.argv, " "))

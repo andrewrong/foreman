@@ -402,11 +402,16 @@ tests:
 - {"name":"test:ci-log-step-output-bounded","covers":["D-653"]}
 - {"name":"test:ci-log-step-output-reaches-coder","covers":["D-653"]}
 - {"name":"test:ci-proof","covers":["D-732"]}
+- {"name":"test:ci-proof-by-declared-step","covers":["D-732"]}
+- {"name":"test:ci-proof-by-declared-step-suites","covers":["D-732"]}
 - {"name":"test:ci-proof-failed-tests-forced","covers":["D-732"]}
 - {"name":"test:ci-proof-four-languages","covers":["D-732"]}
+- {"name":"test:ci-proof-holds-at-head","covers":["D-732"]}
+- {"name":"test:ci-proof-indirection","covers":["D-732"]}
 - {"name":"test:ci-proof-job-required-for-merge","covers":["D-732"]}
 - {"name":"test:ci-proof-leaves-suites-to-ci","covers":["D-732"]}
 - {"name":"test:ci-proof-not-by-own-workflows","covers":["D-732"]}
+- {"name":"test:ci-proof-withdrawn-at-merge","covers":["D-732"]}
 - {"name":"test:ci-quota-notice-once-per-project","covers":["D-684"]}
 - {"name":"test:ci-quota-shape-without-annotations","covers":["D-684"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
@@ -920,6 +925,7 @@ tests:
 - {"name":"test:health-ok-before-cache-warm","covers":["D-241"]}
 - {"name":"test:health-ok-before-onboarding-checks","covers":["D-364"]}
 - {"name":"test:health-probe-accepts-redirect","covers":["D-487"]}
+- {"name":"test:health-reduced-checked-again","covers":["D-732"]}
 - {"name":"test:health-restart-new-version-forces","covers":["D-411"]}
 - {"name":"test:health-restart-own-config-forces","covers":["D-411"]}
 - {"name":"test:health-restart-record-without-version-forces","covers":["D-411"]}
