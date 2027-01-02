@@ -2,7 +2,6 @@ package suite
 
 import (
 	"cmp"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -27,7 +26,9 @@ type ciStep struct {
 	paths          []string // the pull_request path filter; nil: none
 	why            string   // why it proves nothing; "": it does
 	run            string
-	declared       [][]string // the commands a [[ci]] row calls this step; cmd is then unset
+	at             int  // the step's number in its job, from 1
+	row            bool // declared by a [[ci]] row; cmd is then unset
+	pin            stepRows
 }
 
 type wfDefaults struct {
@@ -209,10 +210,11 @@ func (f wfFile) reject(job wfJob) string {
 type Row struct {
 	Workflow, Job, Step string
 	Argv                [][]string
+	ScriptHash          string // pins what the step goes through to the tests
 }
 
-// Versions reads a file before and after the change; "" when absent.
-type Versions func(path string) (before, after string)
+// Reader reads a file of the commit being proven.
+type Reader func(path string) (string, bool)
 
 // Prove reads the workflow files of the default branch, by path.
 func Prove(workflows map[string]string, rows ...Row) (p CI) {
@@ -235,7 +237,7 @@ func Prove(workflows map[string]string, rows ...Row) (p CI) {
 			job := f.Jobs[id]
 			name := cmp.Or(job.Name, id)
 			why := cmp.Or(whyOn, f.reject(job), ambiguous(name, file, files, names))
-			for _, st := range f.steps(job, why, declared(f, job, path.Base(file), id, rows)) {
+			for _, st := range f.steps(job, why, declared(job, path.Base(file), id, rows)) {
 				st.job, st.file, st.paths = name, path.Base(file), paths
 				p.steps = append(p.steps, st)
 			}
@@ -244,10 +246,17 @@ func Prove(workflows map[string]string, rows ...Row) (p CI) {
 	return p
 }
 
+// stepRows is what the [[ci]] rows of one step say: the commands it stands for
+// and the script hashes recorded for it.
+type stepRows struct {
+	argv   [][]string
+	hashes []string
+}
+
 // declared maps the index of each step of the job a row names, and names only
-// once, to the commands it declares.
-func declared(f wfFile, job wfJob, file, id string, rows []Row) map[int][][]string {
-	out := map[int][][]string{}
+// once, to what its rows say.
+func declared(job wfJob, file, id string, rows []Row) map[int]stepRows {
+	out := map[int]stepRows{}
 	for _, r := range rows {
 		if r.Workflow != file || r.Job != id || r.Step == "" {
 			continue
@@ -259,7 +268,10 @@ func declared(f wfFile, job wfJob, file, id string, rows []Row) map[int][][]stri
 			}
 		}
 		if len(at) == 1 {
-			out[at[0]] = append(out[at[0]], r.Argv...)
+			p := out[at[0]]
+			p.argv = append(p.argv, slices.DeleteFunc(slices.Clone(r.Argv), func(a []string) bool { return len(a) == 0 })...)
+			p.hashes = append(p.hashes, r.ScriptHash)
+			out[at[0]] = p
 		}
 	}
 	return out
@@ -282,7 +294,7 @@ func ambiguous(name, file string, files map[string]wfFile, names map[string]int)
 }
 
 // steps are the test commands of job; why already says the job proves nothing.
-func (f wfFile) steps(job wfJob, why string, rows map[int][][]string) (out []ciStep) {
+func (f wfFile) steps(job wfJob, why string, rows map[int]stepRows) (out []ciStep) {
 	for i, s := range job.Steps {
 		if strings.HasPrefix(s.Uses, "actions/checkout@") && (s.With["ref"] != nil || s.With["repository"] != nil || s.With["sparse-checkout"] != nil) {
 			why = cmp.Or(why, "checkout 的不是 PR 的完整代码")
@@ -305,14 +317,14 @@ func (f wfFile) steps(job wfJob, why string, rows map[int][][]string) (out []ciS
 		case slices.ContainsFunc(env, narrowsEnv):
 			step = "环境变量可能缩小测试范围"
 		}
-		if rows[i] != nil && s.Run != "" {
+		if rows[i].argv != nil && s.Run != "" {
 			if slices.ContainsFunc(parts(s.Run), func(p part) bool { return p.op == "|" }) {
 				step = cmp.Or(step, "测试命令在管道里")
 			}
-			found = append(found, ciStep{dir: dir, declared: rows[i]})
+			found = append(found, ciStep{dir: dir, row: true})
 		}
 		for _, st := range found {
-			st.why, st.run = cmp.Or(why, step, whyRun, st.why), s.Run
+			st.why, st.run, st.at, st.pin = cmp.Or(why, step, whyRun, st.why), s.Run, i+1, rows[i]
 			out = append(out, st)
 		}
 	}
@@ -362,64 +374,13 @@ func skips(paths []string, dir string, changed []string) bool {
 	return !slices.ContainsFunc(changed, func(f string) bool { return strings.HasPrefix(f, dir+"/") })
 }
 
-// packageScripts are the scripts of dir's package.json after the change; edited
-// names them when the change alters them or they cannot be compared.
-func packageScripts(dir string, changed []string, at Versions) (named map[string]string, edited string) {
-	scripts := func(text string) (map[string]string, bool) {
-		var pkg struct{ Scripts map[string]string }
-		err := json.Unmarshal([]byte(text), &pkg)
-		return pkg.Scripts, err == nil
-	}
-	file := path.Join(dir, "package.json")
-	before, after := at(file)
-	now, ok := scripts(after)
-	if slices.Contains(changed, file) {
-		if was, readable := scripts(before); !ok || !readable || !maps.Equal(was, now) {
-			return now, file + " 的 scripts"
-		}
-	}
-	return now, ""
-}
-
-// through is the file a run line goes through to the tests, and changed edits:
-// a script it names, the Makefile, or the package.json whose scripts it runs.
-func through(dir, run string, changed []string, at Versions) string {
-	if len(changed) == 0 || at == nil {
-		return ""
-	}
-	seen := map[string]bool{}
-	for queue := []string{run}; len(queue) > 0; queue = queue[1:] {
-		for _, p := range parts(queue[0]) {
-			var named map[string]string
-			if slices.ContainsFunc(p.words, func(w string) bool { return slices.Contains([]string{"npm", "pnpm", "yarn", "bun"}, w) }) {
-				var edited string
-				if named, edited = packageScripts(dir, changed, at); edited != "" {
-					return edited
-				}
-			}
-			for _, w := range p.words {
-				if w == "make" {
-					w = "Makefile"
-				}
-				if f := path.Join(dir, w); slices.Contains(changed, f) {
-					return f
-				}
-				if named[w] != "" && !seen[w] {
-					seen[w], queue = true, append(queue, named["pre"+w], named[w], named["post"+w])
-				}
-			}
-		}
-	}
-	return ""
-}
-
 // prove is the job that runs local, the suite in argv, in dir, or why none is
 // proven to.
-func (p CI) prove(dir string, argv []string, local command, files, changed []string, at Versions) (job, why string) {
+func (p CI) prove(dir string, argv []string, local command, files, changed []string, read Reader) (job, why string) {
 	why = "默认分支的 CI 里没有认得出的整套测试步骤"
 	for _, s := range p.steps {
-		declared := slices.ContainsFunc(s.declared, func(a []string) bool { return slices.Equal(a, argv) })
-		if s.dir != dir || !declared && (s.declared != nil || s.cmd.kind != local.kind || !s.cmd.whole(files)) {
+		declared := s.row && slices.ContainsFunc(s.pin.argv, func(a []string) bool { return slices.Equal(a, argv) })
+		if s.dir != dir || !declared && (s.row || s.cmd.kind != local.kind || !s.cmd.whole(files)) {
 			continue
 		}
 		all := dir + "/**"
@@ -433,8 +394,8 @@ func (p CI) prove(dir string, argv []string, local command, files, changed []str
 		case skips(s.paths, dir, changed):
 			why = s.file + "：本次改动不触发它的 paths 过滤"
 		default:
-			if f := through(s.dir, s.run, changed, at); f != "" {
-				why = s.file + "：本次改动了 CI 步骤经过的 " + f
+			if whyPin := s.unpinned(read); whyPin != "" {
+				why = whyPin
 				continue
 			}
 			return s.job, ""
@@ -446,7 +407,7 @@ func (p CI) prove(dir string, argv []string, local command, files, changed []str
 // Cover reports the CI jobs that run every whole suite of argv on a pull
 // request changing changed: argv runs in dir, whose files are files. reason is
 // set when a whole suite is not proven; both are empty without one.
-func (p CI) Cover(dir string, argv, files, changed []string, at Versions) (jobs []string, reason string) {
+func (p CI) Cover(dir string, argv, files, changed []string, read Reader) (jobs []string, reason string) {
 	simple := true
 	var suites []command
 	var text []string
@@ -460,7 +421,7 @@ func (p CI) Cover(dir string, argv, files, changed []string, at Versions) (jobs 
 		}
 	}
 	for i, c := range suites {
-		job, why := p.prove(dir, argv, c, files, changed, at)
+		job, why := p.prove(dir, argv, c, files, changed, read)
 		if !simple {
 			why = "本机命令结构无法安全拆分"
 		}

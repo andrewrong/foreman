@@ -375,21 +375,28 @@ func declaredSuite() suiteProject {
 	p.files["package.json"] = `{"scripts":{"test":"node scripts/run-tests.mjs"}}` + "\n"
 	p.files["scripts/run-tests.mjs"] = "// every test\n"
 	p.files[".github/workflows/ci.yml"] = "name: CI\non: pull_request\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - name: Tests\n        run: npm test\n      - run: go test ./" + "...\n"
-	p.rows = []schema.CICheck{{Name: "Tests", Workflow: "ci.yml", Job: "ci", Step: "Tests", SameAs: p.suite}, {Workflow: "ci.yml", Job: "ci", Step: "#2", Waive: "the fake remote seed"},
+	p.rows = []schema.CICheck{{Name: "Tests", Workflow: "ci.yml", Job: "ci", Step: "Tests", SameAs: p.suite, ScriptHash: "e1c9e54fb497e731e809f30841bd79184b732ed9f0591174ac75ea7422d3b04c"}, {Workflow: "ci.yml", Job: "ci", Step: "#2", Waive: "the fake remote seed"},
 		{Workflow: "secrets.yml", Job: "scan", Waive: "runs only on GitHub"}}
 	return p
 }
 
 // D-732: a [[ci]] row declaring the CI step equivalent to the suite command
-// proves it; a change to the script that step runs through does not.
+// proves it for the script content it pins: not for a change to that script,
+// nor for the requirements after such a change has merged.
 func TestCiProofByDeclaredStepSuites(t *testing.T) {
 	t.Parallel()
-	for name, want := range map[string]int{"source": 0, "script": 1} {
+	for name, want := range map[string]int{"source": 0, "script": 1, "merged": 1} {
 		p := declaredSuite()
 		if name == "script" {
 			p.change["scripts/run-tests.mjs"] = "// fewer tests\n"
 		}
-		_, runs, healthRuns, _ := runSuiteProject(t, p, false) // fails unless it merges
+		if name == "merged" { // the default branch already runs fewer tests
+			p.files["scripts/run-tests.mjs"] = "// fewer tests\n"
+		}
+		_, runs, healthRuns, healths := runSuiteProject(t, p, false) // fails unless it merges
+		if name == "merged" && !strings.Contains(healths[0], "script_hash = ") {
+			t.Errorf("status does not print the hash: %s", healths[0])
+		}
 		if _, check, _ := counts(runs, healthRuns, p.suite); check != want {
 			t.Errorf("%s change: full runs of the check %d, want %d\n%s", name, check, want, strings.Join(runs, "\n"))
 		}

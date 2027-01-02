@@ -456,6 +456,9 @@ type CICheck struct {
 	// SameAs is a command the project's language L0 already runs (an element
 	// of l0, [profile.<lang>] l0/full, or of the language profile).
 	SameAs []string `toml:"same_as"`
+	// ScriptHash pins what a step reaching its tests through a script goes
+	// through (D-732); foreman status prints the current one.
+	ScriptHash string `toml:"script_hash"`
 	// Waive is why L0 does not run the check (needs docker, network, a browser).
 	Waive string `toml:"waive"`
 	// WaiveUntil is the optional last day (YYYY-MM-DD) the waive holds (D-192);

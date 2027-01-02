@@ -56,24 +56,25 @@ func (s *SuiteRuns) saveNeed(ctx context.Context, req string, n suiteNeed) error
 	})
 }
 
-// proofInput is what a proof of the change from its base to head reads besides
-// the workflows; base "" is no change, as in a health check.
-func (s *SuiteRuns) proofInput(ctx context.Context, base, head string) (files, changed []string, at suite.Versions, err error) {
-	if files, err = s.Integ.FilesAt(ctx, head); err != nil || base == "" {
-		return files, nil, nil, err
-	}
-	if changed, err = s.Integ.PRFiles(ctx, head); err != nil {
+// proofInput is what a proof of head reads besides the workflows: its files,
+// what it changes from base ("": no change, as in a health check) and the
+// contents of its files.
+func (s *SuiteRuns) proofInput(ctx context.Context, base, head string) (files, changed []string, read suite.Reader, err error) {
+	if files, err = s.Integ.FilesAt(ctx, head); err != nil {
 		return nil, nil, nil, err
 	}
-	from, err := s.Integ.MergeBase(ctx, head)
-	if err != nil {
-		return nil, nil, nil, err
+	if base != "" {
+		if changed, err = s.Integ.PRFiles(ctx, head); err != nil {
+			return nil, nil, nil, err
+		}
 	}
-	return files, changed, func(file string) (string, string) {
-		// A file that cannot be read is "": scripts that cannot be compared prove nothing.
-		before, _, _ := s.Integ.FileAt(ctx, from, file)
-		after, _, _ := s.Integ.FileAt(ctx, head, file)
-		return before, after
+	return files, changed, func(file string) (string, bool) {
+		if !slices.Contains(files, file) {
+			return "", false
+		}
+		// A file that cannot be read is not there: nothing is pinned by it.
+		text, ok, err := s.Integ.FileAt(ctx, head, file)
+		return text, ok && err == nil
 	}, nil
 }
 
@@ -86,7 +87,7 @@ func (s *SuiteRuns) prover(workflows map[string]string, changed []string) suite.
 	var rows []suite.Row
 	if s.Rows != nil {
 		for _, r := range s.Rows() {
-			rows = append(rows, suite.Row{Workflow: r.Workflow, Job: r.Job, Step: r.Step, Argv: [][]string{r.SameAs, r.L0}})
+			rows = append(rows, suite.Row{Workflow: r.Workflow, Job: r.Job, Step: r.Step, Argv: [][]string{r.SameAs, r.L0}, ScriptHash: r.ScriptHash})
 		}
 	}
 	return suite.Prove(workflows, rows...)
@@ -109,11 +110,11 @@ func (s *SuiteRuns) Cover(ctx context.Context, c suite.Claim) ([]string, string,
 	if err != nil {
 		return nil, "", fmt.Errorf("suite: read workflows: %w", err)
 	}
-	files, changed, at, err := s.proofInput(ctx, c.Base, c.Head)
+	files, changed, read, err := s.proofInput(ctx, c.Base, c.Head)
 	if err != nil {
 		return nil, "", err
 	}
-	jobs, why := s.prover(workflows, changed).Cover(c.Dir, c.Argv, suite.Under(files, c.Dir), changed, at)
+	jobs, why := s.prover(workflows, changed).Cover(c.Dir, c.Argv, suite.Under(files, c.Dir), changed, read)
 	if len(jobs) == 0 || c.Req == "" {
 		return jobs, why, nil
 	}
@@ -154,7 +155,7 @@ func (s *SuiteRuns) Holds(ctx context.Context, req, head string) (string, error)
 	if err != nil {
 		return "", err
 	}
-	files, changed, at, err := s.proofInput(ctx, base, head)
+	files, changed, read, err := s.proofInput(ctx, base, head)
 	if err != nil {
 		return "", err
 	}
@@ -169,7 +170,7 @@ func (s *SuiteRuns) Holds(ctx context.Context, req, head string) (string, error)
 	for _, workflows := range []map[string]string{def, own} {
 		p := s.prover(workflows, changed)
 		for _, c := range n.Claims {
-			jobs, why := p.Cover(c.Dir, c.Argv, suite.Under(files, c.Dir), changed, at)
+			jobs, why := p.Cover(c.Dir, c.Argv, suite.Under(files, c.Dir), changed, read)
 			if why == "" && len(jobs) > 0 && !slices.ContainsFunc(jobs, func(j string) bool { return !slices.Contains(c.Jobs, j) }) {
 				continue
 			}

@@ -1,6 +1,8 @@
 package suite
 
 import (
+	"maps"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -98,9 +100,11 @@ func TestCiProof(t *testing.T) {
 	}
 	// A subdirectory root, by working-directory and by cd; a path filter that
 	// the change does not match leaves the job out of the pull request.
-	for _, job := range []string{"    defaults:\n      run:\n        working-directory: web\n    steps:\n      - run: npm test\n", runStep("cd web && npm ci && npm test")} {
-		p := Prove(workflow("\n  pull_request:\n    paths: ['web/**']", job))
-		if jobs, why := p.Cover("web", []string{"npm", "test"}, nil, []string{"web/a.ts"}, nil); why != "" || len(jobs) != 1 {
+	for step, job := range map[string]string{"#1": "    defaults:\n      run:\n        working-directory: web\n    steps:\n      - run: npm test\n", "#2": runStep("cd web && npm ci && npm test")} {
+		wf := workflow("\n  pull_request:\n    paths: ['web/**']", job)
+		read := reader(map[string]string{"web/package.json": `{"scripts":{"test":"vitest run"}}`})
+		p := Prove(wf, pinned(t, wf, Row{Workflow: "ci.yml", Job: "unit", Step: step}, "web", []string{"npm", "test"}, read))
+		if jobs, why := p.Cover("web", []string{"npm", "test"}, nil, []string{"web/a.ts"}, read); why != "" || len(jobs) != 1 {
 			t.Errorf("web: %v %q", jobs, why)
 		}
 		if _, why := p.Cover("web", []string{"npm", "test"}, nil, []string{"README.md"}, nil); why == "" {
@@ -156,6 +160,27 @@ func TestForcedTests(t *testing.T) {
 	}
 }
 
+func reader(files map[string]string) Reader {
+	return func(p string) (string, bool) {
+		text, ok := files[p]
+		return text, ok
+	}
+}
+
+var pasted = regexp.MustCompile(`script_hash = "([0-9a-f]{64})"`)
+
+// pinned is row with the script_hash the proof asks the owner to paste.
+func pinned(t *testing.T, wf map[string]string, row Row, dir string, argv []string, read Reader) Row {
+	t.Helper()
+	_, why := Prove(wf, row).Cover(dir, argv, nil, nil, read)
+	m := pasted.FindStringSubmatch(why)
+	if m == nil || strings.Contains(why, "\n") {
+		t.Fatalf("no line to paste: %q", why)
+	}
+	row.ScriptHash = m[1]
+	return row
+}
+
 // D-732: a [[ci]] row declaring one step equivalent to the local suite command
 // proves it, under the same trigger and condition rules as a recognised step.
 func TestCiProofByDeclaredStep(t *testing.T) {
@@ -164,13 +189,15 @@ func TestCiProofByDeclaredStep(t *testing.T) {
 	row := Row{Workflow: "ci.yml", Job: "unit", Step: "Tests", Argv: [][]string{local}}
 	files := []string{"tests/a.test.ts", "tests/b.test.ts"}
 	named := "    steps:\n      - run: npm ci\n      - name: Tests\n        run: npm test\n"
-	jobs, why := Prove(workflow(" pull_request", named), row).Cover(".", local, files, []string{"src/a.ts"}, nil)
+	read := reader(map[string]string{"package.json": `{"scripts":{"test":"tsx --test tests/*.test.ts"}}`})
+	row = pinned(t, workflow(" pull_request", named), row, ".", local, read)
+	jobs, why := Prove(workflow(" pull_request", named), row).Cover(".", local, files, []string{"src/a.ts"}, read)
 	if why != "" || !slices.Equal(jobs, []string{"unit"}) {
 		t.Errorf("declared step: jobs %v, reason %q", jobs, why)
 	}
 	number, other, missing := row, row, row
 	number.Step, other.Argv, missing.Step = "#2", [][]string{{"npx", "tsc"}}, "Unit tests"
-	if _, why := Prove(workflow(" pull_request", named), number).Cover(".", local, files, nil, nil); why != "" {
+	if _, why := Prove(workflow(" pull_request", named), number).Cover(".", local, files, nil, read); why != "" {
 		t.Errorf("step by number: %q", why)
 	}
 	for name, c := range map[string]struct {
@@ -191,51 +218,76 @@ func TestCiProofByDeclaredStep(t *testing.T) {
 		"no run":          {" pull_request", "    steps:\n      - name: Tests\n        uses: x/test@v1\n", row},
 		"other directory": {" pull_request", "    steps:\n      - name: Tests\n        working-directory: web\n        run: npm test\n", row},
 	} {
-		if jobs, why := Prove(workflow(c.on, c.job), c.row).Cover(".", local, files, nil, nil); why == "" {
+		if jobs, why := Prove(workflow(c.on, c.job), c.row).Cover(".", local, files, nil, read); why == "" {
 			t.Errorf("%s: proven by %v", name, jobs)
 		}
 	}
 	// A declaration makes no suite of a command that is not a whole one.
 	one := []string{"npx", "tsx", "--test", "tests/a.test.ts"}
 	row.Argv = [][]string{one}
-	if jobs, why := Prove(workflow(" pull_request", named), row).Cover(".", one, files, nil, nil); jobs != nil || why != "" {
+	if jobs, why := Prove(workflow(" pull_request", named), row).Cover(".", one, files, nil, read); jobs != nil || why != "" {
 		t.Errorf("one file: jobs %v, reason %q", jobs, why)
 	}
 }
 
-// D-732: a change to the scripts a CI step goes through to the tests can shrink
-// what CI runs, so that change is not proven by it.
-func TestCiProofIndirection(t *testing.T) {
+// D-732: a step that reaches the tests through a script proves a suite only for
+// the script content its [[ci]] row pins; a direct command needs no pin.
+func TestCiProofScriptHash(t *testing.T) {
 	t.Parallel()
 	local := []string{"npx", "tsx", "--test", "tests/*.test.ts"}
 	files := []string{"tests/a.test.ts"}
 	row := Row{Workflow: "ci.yml", Job: "unit", Step: "#1", Argv: [][]string{local}}
-	before := `{"dependencies":{"a":"1"},"scripts":{"test":"node scripts/run.mjs","lint":"sh scripts/lint.sh"}}`
+	pkg := `{"dependencies":{"a":"1"},"scripts":{"test":"node scripts/run.mjs","lint":"sh scripts/lint.sh"}}`
+	tree := map[string]string{"package.json": pkg, "scripts/run.mjs": "all", "scripts/lint.sh": "lint", "scripts/test.sh": "go", "Makefile": "test:"}
 	for name, c := range map[string]struct {
-		run, after string
-		changed    []string
-		holds      bool
+		run, file, now string
+		holds          bool
 	}{
-		"source only":         {"npm test", before, []string{"src/a.ts", "tests/a.test.ts"}, true},
-		"dependency":          {"npm test", strings.Replace(before, `"1"`, `"2"`, 1), []string{"package.json"}, true},
-		"scripts":             {"npm test", strings.Replace(before, "run.mjs", "run.mjs tests/a.test.ts", 1), []string{"package.json"}, false},
-		"called file":         {"npm test", before, []string{"scripts/run.mjs"}, false},
-		"run name":            {"npm run test", before, []string{"scripts/run.mjs"}, false},
-		"another script file": {"npm test", before, []string{"scripts/lint.sh"}, true},
-		"shell script":        {"sh scripts/test.sh", before, []string{"scripts/test.sh"}, false},
-		"makefile":            {"make test", before, []string{"Makefile"}, false},
-		"unreadable package":  {"pnpm test", "{", []string{"package.json"}, false},
+		"unchanged":            {"npm test", "src/a.ts", "x", true},
+		"dependency":           {"npm test", "package.json", strings.Replace(pkg, `"1"`, `"2"`, 1), true},
+		"reordered scripts":    {"npm test", "package.json", `{"scripts":{"lint":"sh scripts/lint.sh","test":"node scripts/run.mjs"}}`, true},
+		"a file not named":     {"npm test", "scripts/lint.sh", "other", true},
+		"scripts":              {"npm test", "package.json", strings.Replace(pkg, "run.mjs", "run.mjs tests/a.test.ts", 1), false},
+		"called file":          {"npm test", "scripts/run.mjs", "fewer", false},
+		"run by name":          {"npm run test", "scripts/run.mjs", "fewer", false},
+		"shell script":         {"sh scripts/test.sh", "scripts/test.sh", "fewer", false},
+		"makefile":             {"make test", "Makefile", "other:", false},
+		"unreadable package":   {"pnpm test", "package.json", "{", false},
+		"another package root": {"pnpm -C web test", "src/a.ts", "x", false},
 	} {
 		wf := workflow(" pull_request", "    steps:\n      - run: "+c.run+"\n")
-		at := func(p string) (string, string) {
-			if p != "package.json" {
-				t.Errorf("%s: read %s", name, p)
+		_, why := Prove(wf, row).Cover(".", local, files, nil, reader(tree))
+		m := pasted.FindStringSubmatch(why)
+		if name == "another package root" {
+			if why == "" {
+				t.Errorf("%s: proven", name)
 			}
-			return before, c.after
+			continue
 		}
-		jobs, why := Prove(wf, row).Cover(".", local, files, c.changed, at)
+		if m == nil {
+			t.Errorf("%s: unpinned: %q", name, why)
+			continue
+		}
+		pin := row
+		pin.ScriptHash = m[1]
+		now := maps.Clone(tree)
+		now[c.file] = c.now
+		_, why = Prove(wf, pin).Cover(".", local, files, nil, reader(now))
 		if (why == "") != c.holds {
-			t.Errorf("%s: jobs %v, reason %q, want holds %v", name, jobs, why, c.holds)
+			t.Errorf("%s: reason %q, want holds %v", name, why, c.holds)
 		}
+	}
+	// A recognised package script step is pinned by a row that names it only.
+	wf := workflow(" pull_request", runStep("npm test"))
+	npm := []string{"npm", "test"}
+	if _, why := Prove(wf).Cover(".", npm, nil, nil, reader(tree)); why == "" {
+		t.Error("recognised package script: proven without a pin")
+	}
+	pin := pinned(t, wf, Row{Workflow: "ci.yml", Job: "unit", Step: "#2"}, ".", npm, reader(tree))
+	if _, why := Prove(wf, pin).Cover(".", npm, nil, nil, reader(tree)); why != "" {
+		t.Errorf("recognised package script, pinned: %q", why)
+	}
+	if _, why := Prove(workflow(" pull_request", runStep(goAll))).Cover(".", []string{"go", "test", "./..."}, nil, nil, reader(tree)); why != "" {
+		t.Errorf("direct command: %q", why)
 	}
 }
