@@ -79,7 +79,7 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	t.Parallel()
 	w := newTermsWorld(t)
 	a, cfg, list, runs, tick := w.a, w.cfg, w.list, w.runs, w.tick
-	tick(6)
+	tick(3) // p's coder is dispatched on the second
 	if runs("R-p-1") == 0 || !a.Onboard.Served("p") {
 		t.Fatalf("healthy project: %d runs, served %v: %q", runs("R-p-1"), a.Onboard.Served("p"), a.OnboardLines())
 	}
@@ -94,7 +94,7 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	}
 
 	writeList(t, app.ProjectTermsPath(cfg.Home, "q"), "quokka\n")
-	tick(6)
+	tick(3)
 	if runs("R-q-1") == 0 || !a.Onboard.Served("q") || strings.Contains(strings.Join(a.OnboardLines(), "\n"), "require_terms") {
 		t.Errorf("list restored, no restart: %d runs, served %v: %q", runs("R-q-1"), a.Onboard.Served("q"), a.OnboardLines())
 	}
@@ -145,8 +145,8 @@ func TestRequiredTermsBrokenGlobalListHoldsAll(t *testing.T) {
 	if !a.Onboard.Served("p") || !a.Onboard.Served("q") {
 		t.Errorf("global list restored: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
 	}
-	tick(20)
-	if got := states(); got == held {
-		t.Errorf("nothing resumed after the repair: %s", got)
+	tick(3) // not to the end: the coder dispatched for each is the resumption
+	if got := states(); got == held || w.runs("R-p-1") == 0 || w.runs("R-q-1") == 0 {
+		t.Errorf("not resumed after the repair: %s, %d and %d runs", got, w.runs("R-p-1"), w.runs("R-q-1"))
 	}
 }
