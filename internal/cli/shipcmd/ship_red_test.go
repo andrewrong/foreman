@@ -10,6 +10,7 @@ import (
 // wiring, --dry-run changes nothing on the remote and prints would-push lines;
 // a branch whose red check fails is dropped while the other ships.
 func TestShipCommandRedAndDryRun(t *testing.T) {
+	t.Parallel()
 	e := newShipEnv(t)
 	e.shipTwo()
 	e.redCheck("#!/bin/sh\n[ \"$2\" = task/feature ] && { echo \"no red for $2\"; exit 1; }\nexit 0\n")

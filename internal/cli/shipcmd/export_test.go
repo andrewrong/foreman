@@ -28,6 +28,15 @@ func NewDeployer(home string, svcs []*services.Service) interface {
 	return keeperDeployer{home: home, svcs: svcs}
 }
 
+// RunHome is RunGates for a foreman home given as a value: tests that name
+// their home this way can run in parallel.
+func RunHome(home string, clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, stdout, stderr io.Writer) int {
+	return runHome(home, clk, mk, args, stdout, stderr)
+}
+
+// RealGates are the gates Run uses.
+func RealGates(c gate.Config) ship.Gates { return gate.New(c) }
+
 // BuildShip is the run `foreman ship` wires from home and repo.
 func BuildShip(clk clock.Clock, mk func(gate.Config) ship.Gates, home, repo string, out io.Writer) (*ship.Ship, error) {
 	return buildShip(clk, mk, home, repo, out)

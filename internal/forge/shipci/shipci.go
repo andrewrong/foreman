@@ -2,6 +2,8 @@ package shipci
 
 import (
 	"context"
+	"errors"
+	"net/url"
 	"time"
 
 	"github.com/google/go-github/v93/github"
@@ -57,31 +59,51 @@ func (g CI) Rerun(ctx context.Context, id int64) error {
 // "job N: line" entry per interesting line.
 func (g CI) FailedLogs(ctx context.Context, id int64) ([]string, error) {
 	ctx = client.WithUse(ctx, free())
-	jobs, _, err := g.Client.REST().Actions.ListWorkflowJobs(ctx, g.Owner, g.Repo, id, &github.ListWorkflowJobsOptions{})
+	jobs, err := g.jobs(ctx, id)
 	if err != nil {
-		return nil, g.Client.MapError(free(), err)
+		return nil, err
 	}
 	var out []string
-	for _, j := range jobs.Jobs {
+	for _, j := range jobs {
 		if j.GetConclusion() != "failure" {
 			continue
 		}
-		u, _, err := g.Client.REST().Actions.GetWorkflowJobLogs(ctx, g.Owner, g.Repo, j.GetID(), 1)
+		body, err := g.jobLog(ctx, j.GetID())
 		if err != nil {
 			out = append(out, "job "+j.GetName()+": cannot fetch log: "+err.Error())
 			continue
 		}
-		body, err := g.Client.Download(ctx, u)
-		if err != nil {
-			out = append(out, "job "+j.GetName()+": cannot download log: "+err.Error())
-			continue
-		}
 		out = append(out, "job "+j.GetName()+" failed:")
-		for _, l := range failureLines(string(body)) {
+		for _, l := range failureLines(body) {
 			out = append(out, "  "+l)
 		}
 	}
 	return out, nil
+}
+
+// jobs lists the jobs of a run's latest attempt.
+func (g CI) jobs(ctx context.Context, id int64) ([]*github.WorkflowJob, error) {
+	jobs, _, err := g.Client.REST().Actions.ListWorkflowJobs(ctx, g.Owner, g.Repo, id,
+		&github.ListWorkflowJobsOptions{ListOptions: github.ListOptions{PerPage: 100}})
+	if err != nil {
+		return nil, g.Client.MapError(free(), err)
+	}
+	return jobs.Jobs, nil
+}
+
+// jobLog downloads one job's log. Its error does not carry the download
+// address, which is signed.
+func (g CI) jobLog(ctx context.Context, job int64) (string, error) {
+	u, _, err := g.Client.REST().Actions.GetWorkflowJobLogs(ctx, g.Owner, g.Repo, job, 1)
+	if err != nil {
+		return "", err
+	}
+	body, err := g.Client.Download(ctx, u)
+	var at *url.Error
+	if errors.As(err, &at) {
+		err = at.Err
+	}
+	return string(body), err
 }
 
 // Run is one CI workflow run as the forge reports it.

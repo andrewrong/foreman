@@ -111,9 +111,14 @@ type fakeCI struct {
 	polls  int
 	reruns []int64
 	logs   []string
-	head   func() string    // SHA given to runs scripted without one
-	onPoll func(n int)      // called before the n-th poll answers
-	now    func() time.Time // when set, runs are created "now" at poll time
+	failed []string // what FailedTests names
+	// failedErr fails FailedTests; asked records, per call, how many reruns
+	// had been requested before it.
+	failedErr error
+	asked     []int
+	head      func() string    // SHA given to runs scripted without one
+	onPoll    func(n int)      // called before the n-th poll answers
+	now       func() time.Time // when set, runs are created "now" at poll time
 }
 
 func (f *fakeCI) Runs(context.Context, string) ([]Run, error) {
@@ -147,6 +152,13 @@ func (f *fakeCI) Rerun(_ context.Context, id int64) error {
 }
 
 func (f *fakeCI) FailedLogs(context.Context, int64) ([]string, error) { return f.logs, nil }
+
+func (f *fakeCI) FailedTests(context.Context, int64) ([]string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.asked = append(f.asked, len(f.reruns))
+	return f.failed, f.failedErr
+}
 
 type fakeDeployer struct {
 	mu       sync.Mutex

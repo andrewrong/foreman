@@ -521,6 +521,8 @@ func (c *treeCI) Rerun(_ context.Context, id int64) error {
 
 func (c *treeCI) FailedLogs(context.Context, int64) ([]string, error) { return nil, nil }
 
+func (c *treeCI) FailedTests(context.Context, int64) ([]string, error) { return nil, nil }
+
 // test:ship-batch-ci-failure-falls-back (D-344): when CI rejects a batch of
 // branches the ship retries them one by one under the same lock: the good branch
 // still ships, the bad one is named, and the exit code is the CI failure.
