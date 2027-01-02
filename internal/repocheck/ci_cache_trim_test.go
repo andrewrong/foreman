@@ -80,3 +80,37 @@ func TestCiShardTrimsBeforeSave(t *testing.T) {
 	}
 	t.Error("test-shard has no step named \"save Go caches\"")
 }
+
+// TestCiShardKeepsNoOverBudgetResults is D-737: a run that failed the budget
+// step saves no Go cache. A rerun restores the newest cache, and a package
+// whose result is cached takes no time, so it would pass without running again.
+func TestCiShardKeepsNoOverBudgetResults(t *testing.T) {
+	t.Parallel()
+	raw, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "test.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct{ ID, Name, If, Run, Uses string }
+		}
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	budget, saves := "", 0
+	for _, s := range wf.Jobs["test-shard"].Steps {
+		if strings.Contains(s.Run, "^TestTest(Budget|Slow)$") {
+			budget = s.ID
+		}
+		if strings.HasPrefix(s.Uses, "actions/cache/save@") {
+			saves++
+			if budget == "" || !strings.Contains(s.If, "&& steps."+budget+".outcome != 'failure'") {
+				t.Errorf("%q saves the cache of a run over budget: if = %q", s.Name, s.If)
+			}
+		}
+	}
+	if saves != 1 {
+		t.Errorf("test-shard saves the cache %d times, want once", saves)
+	}
+}
