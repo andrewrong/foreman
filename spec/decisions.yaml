@@ -2007,3 +2007,9 @@ decisions:
     enforced_by: "test:suite-recognised-whole-commands；test:suite-session-related-tests；test:suite-pass-reused-only-for-foremans-own-pass；test:suite-key-tells-runs-apart；test:suite-records-expire-and-follow-config；test:suite-slot-one-per-host；test:one-test-process-four-languages"
     status: active
     # end D-731
+  - id: D-732
+    date: 2027-01-02
+    statement: "（任务 744；owner 定：GitHub CI 能证明跑了某语言根的整套测试时，本机的合并检查与主干体检不再跑整套，目标每个改到的语言根：会话 0、修复轮 0、check 0、体检 0、PR CI 每个 head 1；合并可靠性不得下降。修订 D-731 中“check 阶段照旧跑整套件”，补充 D-100、D-104、D-105、D-296，只在文本里引用，F8。）D-732：① 证明按命令与目录计算，来自默认分支的 workflow 文件（internal/spec/suite）：有 pull_request 触发且不带 branches/types/paths-ignore 过滤（paths 过滤只在含 <根>/** 或 ** 且无排除项、且本次改动命中该根时算数）；job、步骤及其依赖的 job 无 if，job 与步骤无 continue-on-error；无 matrix、无可复用 workflow、无自定义 shell、无缩小范围的环境变量或参数、checkout 不指定 ref/repository/sparse-checkout；job 名唯一且不与别的 workflow 同名；脚本里该命令不在管道、||、条件或 heredoc 里；命令按 D-731 的识别是整套件，且范围不窄于本机命令（-tags、-race、--features、--all-features、--all-targets、--workspace、cargo test 的 doc 测试、位置参数；两边 runner 种类须相同）。其余一律算未证明，不猜。② 已证明：check 把整套件命令换成 D-731 的相关测试（其余命令照跑，图工具在同一沙箱里跑），证明它的 job 按需求记录（global.db meta），integrate 与 merge 时并入必须在该 head 上成功的 CI job（缺失、skipped、cancelled、neutral 都不算）。需求自己的 diff 改了 .github/ 时按未证明处理。③ 未证明：照 D-731 在本机每 tree 跑一遍；foreman status 写明语言根与原因（取自最近一次体检）。本版不做 30 天后停收新需求。④ 已证明时体检不跑整套，按默认分支 head 的 CI check run 判定：job 失败则体检不通过（按项目自己的测试失败处理，不关 code 闸门）；job 缺失或未完成时记为 reduced，不算“base 整套通过”，不清除主干损坏记录。⑤ CI 与 L0 日志的失败测试解析在 go 之外认 node:test、pytest、cargo test 与 nextest；下一轮 coder 会话的 L0 脚本把这些测试所在文件并入改动集。接入演练与试运行照旧跑整套。限度：证明只看 workflow 文本，测试脚本内部（package.json、conftest、cargo 配置）的缩减看不出；check 阶段的相关测试不强制带入上一轮 CI 失败项。"
+    enforced_by: "test:ci-proof；test:ci-proof-four-languages；test:forced-tests；test:failing-tests-per-language；test:ci-proof-leaves-suites-to-ci；test:ci-proof-not-by-own-workflows；test:ci-proof-job-required-for-merge；test:ci-proof-failed-tests-forced"
+    status: active
+    # end D-732

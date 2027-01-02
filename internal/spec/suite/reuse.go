@@ -21,6 +21,8 @@ type Runs interface {
 	Record(ctx context.Context, tree, key, runID string)
 	// Forget drops every pass recorded for tree.
 	Forget(ctx context.Context, tree string)
+	// Need records the CI jobs requirement branch req left whole suites to (D-732).
+	Need(ctx context.Context, req string, jobs []string) error
 }
 
 // Step applies Runs to one command of a run on a tree.

@@ -20,6 +20,7 @@ type l0Step struct {
 	dir     string
 	prepare bool
 	probe   bool // a D-384 toolchain probe: failing it is the environment
+	related bool // already the related tests of a suite left to CI (D-732)
 }
 
 // planLegacySteps is the L0 of a project without profiles: the configured

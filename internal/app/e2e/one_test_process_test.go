@@ -30,6 +30,8 @@ type suiteProject struct {
 	change  map[string]string
 	fix     map[string]string
 	related []string // tool invocations a session may make for the change
+	// until, if set, replaces the run to the end: the coder changes twice.
+	until func(t *testing.T, s *Scenario, tools func() []string)
 }
 
 func suiteProjects() []suiteProject {
@@ -109,7 +111,7 @@ func l0Commit(msg string, files map[string]string) scripted.Script {
 // runSuiteProject takes one requirement of p from seeded to merged and health
 // checked, with a review fix round when asked, and returns the stages passed and
 // the tool runs.
-func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, healthRuns []string) {
+func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, healthRuns []string, healths []string) {
 	t.Helper()
 	profiles, err := schema.LoadEmbedded()
 	if err != nil {
@@ -174,6 +176,18 @@ func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, he
 		}
 		t.Log(out.String())
 		healthRuns = append(healthRuns, tools()[n:]...)
+		var rec string
+		if err := s.App.Stores.Global.Read(t.Context(), func(tx *sql.Tx) error {
+			return tx.QueryRow(`SELECT value FROM meta WHERE key = 'health/p'`).Scan(&rec)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		healths = append(healths, rec+strings.Join(s.App.HealthLines(), "\n"))
+	}
+	if p.until != nil {
+		s.Q.Push(api.RoleCoder, l0Commit("fix", p.fix))
+		p.until(t, s, tools)
+		return nil, tools(), nil, nil
 	}
 	s.Tick()
 	health() // the head before the change
@@ -184,7 +198,7 @@ func runSuiteProject(t *testing.T, p suiteProject, withFix bool) (rows, runs, he
 	restart(`UPDATE meta SET value = json_set(value, '$.version', 'older') WHERE key = 'health/p'`)
 	s.Tick() // the mirror sees the merge
 	health()
-	return s.Rows, tools(), healthRuns
+	return s.Rows, tools(), healthRuns, healths
 }
 
 func seedSuiteReq(t *testing.T, a *app.App, clk clock.Clock) {
@@ -209,7 +223,7 @@ func TestOneTestProcessFourLanguages(t *testing.T) {
 			if withFix && p.lang != "typescript" {
 				continue
 			}
-			rows, runs, healthRuns := runSuiteProject(t, p, withFix)
+			rows, runs, healthRuns, _ := runSuiteProject(t, p, withFix)
 			if !withFix {
 				if first == nil {
 					first = rows
@@ -235,4 +249,117 @@ func TestOneTestProcessFourLanguages(t *testing.T) {
 			}
 		}
 	}
+}
+
+// ciFor is a pull request workflow whose job "ci" runs p's suite.
+func ciFor(p suiteProject, job string) string {
+	cmd := strings.Join(p.suite, " ")
+	if p.suite[0] == "sh" {
+		cmd = p.suite[2]
+	}
+	// The fake remote is a Go module too: its suite is proven by the same job.
+	if p.lang != "go" {
+		cmd += "\n          go test ./..."
+	}
+	return "name: CI\non: pull_request\njobs:\n  " + job + ":\n    runs-on: x\n    steps:\n      - run: |\n          " + cmd + "\n"
+}
+
+// D-732: with a CI job proven to run the suite, no stage runs it on this
+// machine in any language; check runs the related tests, and the health check
+// without CI's verdict is not recorded as a pass of the whole suite.
+func TestCiProofLeavesSuitesToCi(t *testing.T) {
+	t.Parallel()
+	var first []string
+	for _, p := range suiteProjects() {
+		p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
+		rows, runs, healthRuns, healths := runSuiteProject(t, p, false)
+		if first == nil {
+			first = rows
+		} else if !slices.Equal(first, rows) {
+			t.Errorf("%s stages differ from go:\n%v\n%v", p.lang, rows, first)
+		}
+		session, check, health := counts(runs, healthRuns, p.suite)
+		if session != 0 || check != 0 || health != 0 {
+			t.Errorf("%s full runs: session %d, check %d, health %d, want none\n%s", p.lang, session, check, health, strings.Join(runs, "\n"))
+		}
+		for _, want := range p.related {
+			if !slices.ContainsFunc(runs, func(r string) bool { return !strings.Contains(r, "/sessions/") && strings.HasSuffix(r, "|"+want) }) {
+				t.Errorf("%s: check did not run %q\n%s", p.lang, want, strings.Join(runs, "\n"))
+			}
+		}
+		if !strings.Contains(healths[0], `"reduced":true`) || strings.Contains(healths[0], "unproven") {
+			t.Errorf("%s: health before CI finished: %s", p.lang, healths[0])
+		}
+	}
+}
+
+// D-732: a requirement that edits the workflows is not proven by them, and an
+// unproven root is named in the status with its reason.
+func TestCiProofNotByOwnWorkflows(t *testing.T) {
+	t.Parallel()
+	p := suiteProjects()[0]
+	p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
+	p.change[".github/workflows/ci.yml"] = ciFor(p, "ci") + "# edited\n"
+	// The guardrail on .github/ holds the merge for the owner (D-436).
+	p.until = func(t *testing.T, s *Scenario, tools func() []string) {
+		var bp string
+		s.Until(40, "the merge is held", func() bool {
+			Query(t, s.App, `SELECT COALESCE(bp, '') FROM requirements`, &bp)
+			return strings.Contains(bp, "hold_guardrail")
+		})
+		if _, check, _ := counts(tools(), nil, p.suite); check != 1 {
+			t.Errorf("full runs of the check: %d, want 1\n%s", check, strings.Join(tools(), "\n"))
+		}
+	}
+	runSuiteProject(t, p, false)
+	p = suiteProjects()[0]
+	p.files[".github/workflows/ci.yml"] = strings.Replace(ciFor(p, "ci"), "runs-on: x", "if: github.actor != 'x'", 1)
+	_, runs, healthRuns, healths := runSuiteProject(t, p, false)
+	if _, check, health := counts(runs, healthRuns, p.suite); check != 1 || health != 1 {
+		t.Errorf("unproven: check %d, health %d, want 1 and 1", check, health)
+	}
+	if !strings.Contains(healths[0], "仓库根 的整套测试") || !strings.Contains(healths[0], "job 带 if 条件") {
+		t.Errorf("status does not say why: %s", healths[0])
+	}
+}
+
+// D-732: the job a suite was left to must succeed on the head: checks that
+// pass without it do not merge.
+func TestCiProofJobRequiredForMerge(t *testing.T) {
+	t.Parallel()
+	p := suiteProjects()[0]
+	p.files[".github/workflows/ci.yml"] = ciFor(p, "unit")
+	p.until = func(t *testing.T, s *Scenario, _ func() []string) {
+		var found string
+		s.Until(40, "the missing job fails L1", func() bool {
+			Query(t, s.App, `SELECT COALESCE(group_concat(log_tail), '') FROM findings WHERE kind = 'check'`, &found)
+			return found != "" || len(s.Gh.Merges) > 0
+		})
+		if len(s.Gh.Merges) > 0 || !strings.Contains(found, "did not conclude success on this head: unit") {
+			t.Errorf("merges %d, findings %s", len(s.Gh.Merges), found)
+		}
+	}
+	runSuiteProject(t, p, false)
+}
+
+// D-732: the tests CI failed in are run by the fix round although the fix does
+// not touch them.
+func TestCiProofFailedTestsForced(t *testing.T) {
+	t.Parallel()
+	p := suiteProjects()[1]
+	p.files["tests/z.test.ts"] = "// z\n"
+	p.files[".github/workflows/ci.yml"] = ciFor(p, "ci")
+	p.until = func(t *testing.T, s *Scenario, tools func() []string) {
+		s.Gh.Plan = func(head string, _ int) CiOutcome {
+			if head == s.Gh.Pr.Head.SHA && len(s.Gh.Heads) == 1 {
+				return CiOutcome{Conclusion: "failure", Log: "test at tests/y.test.ts:3:1\n✖ adds numbers (2ms)\n"}
+			}
+			return CiOutcome{Conclusion: "success"}
+		}
+		want := "|npx tsx --test --test-concurrency=N tests/x.test.ts tests/y.test.ts"
+		s.Until(40, "the fix round tests what failed", func() bool {
+			return slices.ContainsFunc(tools(), func(r string) bool { return strings.Contains(r, "/sessions/") && strings.HasSuffix(r, want) })
+		})
+	}
+	runSuiteProject(t, p, false)
 }

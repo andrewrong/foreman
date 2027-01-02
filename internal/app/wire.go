@@ -357,7 +357,8 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 			Integ: p.Integ, RunExtra: sh.runExtra, OnLaunch: onLaunch, Finish: finish, SecretScanWaived: roleStage.SecretScanWaived, Limits: cfg.SessionLimits, SessionTimeout: cfg.SessionTimeout, MaxTurns: cfg.SessionMaxTurns, Rules: rules, ContextFiles: cfg.CoderContextFiles, AttachRoot: draft.AttachRoot(cfg.Home), Shell: cfg.HeadlessShell,
 			L0: &stagecheck.ScriptRequest{Commands: cfg.L0, FullOn: cfg.L0FullOn, Profiles: cfg.Profiles, Override: cfg.Profile, Privacy: true, Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}}
 	}
-	check := stages.Check{Suites: stages.NewSuiteRuns(a.Stores.Global, cfg.Home, cfg.Project, cfg.Clock, cfg.Logf, suiteSettings(cfg, cfg.projectConfigs()[0]), cfg.Profiles, cfg.Profile, cfg.L0, cfg.L0FullOn, cfg.LocalBind, cfg.SysvIPC), Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
+	suites := stages.NewSuiteRuns(a.Stores.Global, cfg.Home, cfg.Project, cfg.Clock, cfg.Logf, suiteSettings(cfg, cfg.projectConfigs()[0]), cfg.Profiles, cfg.Profile, cfg.L0, cfg.L0FullOn, cfg.LocalBind, cfg.SysvIPC)
+	check := stages.Check{Suites: suites, CI: a.Ops, Repo: cfg.Repo, Proof: a.gateProof(cfg), Integ: p.Integ, Mirror: p.Mirror, Ident: sh.session, TermsPath: TermsPath(cfg.Home), ProjectTerms: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project), Launcher: sh.launcher, Toolchain: cfg.Toolchain, Policy: policyIn, Forbidden: cfg.Forbidden,
 		L0: cfg.L0, L0FullOn: cfg.L0FullOn, L0Timeout: cfg.L0Timeout, Clock: cfg.Clock, Profiles: cfg.Profiles, Override: cfg.Profile}
 	p.checkEnv = check.Env()
 	p.try = newTryRunner(cfg.Home, cfg.Project, p, check)
@@ -404,13 +405,13 @@ func (a *App) wireProject(ctx context.Context, cfg Config, sh shared) (*Project,
 		Review:       failure.AuthWatch{SessionStage: reviewStage(stage(ctxmd.ReviewerPrompt(), merger.Finish), cfg.ReviewMaxTurns), Project: cfg.Project, B: a.breaker},
 		Intake:       failure.AuthWatch{SessionStage: stages.NewIntake(roleStage, localEnv), Project: cfg.Project, B: a.breaker},
 		Check:        check,
-		Integrate: stages.Integrate{Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
+		Integrate: stages.Integrate{Suites: suites, Integ: p.Integ, Mirror: p.Mirror, Ops: a.Ops, Repo: cfg.Repo, BodyAppend: cfg.PRBodyAppend, BodyMustMatch: cfg.PRBodyMustMatch, BodyCheck: cfg.PRBodyCheck, Derived: &stageintegrate.DeriveCache{}, RunBodyCheck: check.Env().BodyChecker(filepath.Join(filepath.Dir(p.Integ.Path), "bodycheck")), Live: cfg.PRLive, Project: cfg.Project, Log: cfg.Log, CIObs: a.ciObserve(cfg, p),
 			Check: a.textChecker(cfg)},
 		Served:   func() bool { return a.Onboard.Served(cfg.Project) },
 		Unserved: func() string { return a.Onboard.Unserved(cfg.Project) },
 		Held:     func() bool { return a.Onboard.ListsBroken(cfg.Project) },
 		Cleanup:  stages.Cleaner{Ops: a.Ops, Project: cfg.Project, Repo: cfg.Repo, SessionsDir: filepath.Join(cfg.Home, "projects", cfg.Project, "sessions"), CacheDir: filepath.Join(cfg.Home, "cache", cfg.Project), Integ: p.Integ, Mirror: p.Mirror},
-		Merge: stages.Merge{Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
+		Merge: stages.Merge{Suites: suites, Ops: a.Ops, Repo: cfg.Repo, Integ: p.Integ, Mirror: p.Mirror, Guardrails: cfg.Guardrails, CoAuthor: sh.session, Home: cfg.Home,
 			Check: a.textChecker(cfg)},
 	}, nil
 }

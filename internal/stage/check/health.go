@@ -8,6 +8,7 @@ import (
 
 	"github.com/andrewrong/foreman/internal/sandbox/launch"
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/spec/suite"
 )
 
 // Health is the verdict of one project health check (D-104).
@@ -36,6 +37,9 @@ type Health struct {
 	// Failing are the failing tests per package when the log names them all
 	// (D-105 2); nil otherwise.
 	Failing []PkgFailure
+	// Left and Reduced (CI has no verdict on Head yet) are D-732's.
+	Left    suite.Left
+	Reduced bool
 }
 
 // HealthRequest is one health check Run.
@@ -52,6 +56,8 @@ type HealthRequest struct {
 	// Probe adds the toolchain version probes (D-384); the project health
 	// check sets it, the per-language base run and the try run do not.
 	Probe bool
+	// Left, if set, lets CI run the whole suites it proves (D-732).
+	Left *suite.Left
 }
 
 // RunHealth runs the project's L0 commands on the clean checkout of Head in
@@ -67,7 +73,7 @@ func RunHealth(ctx context.Context, env Env, r HealthRequest) (Health, error) {
 	var envSig string
 	var timedOut time.Duration
 	var killed bool
-	ev, err := runL0(ctx, env, l0Job{RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
+	ev, err := runL0(ctx, env, l0Job{Left: r.Left, RunID: r.RunID, RunDir: r.RunDir, Head: r.Head, Base: r.Head, Commands: r.Commands,
 		Profiles: r.Profiles, Override: r.Override, All: true, Probe: r.Probe, Persistent: true, Nice: true, Failed: &failed, Failures: &failing,
 		OnEnv: func(i Issue) { envSig = i.Signature },
 		Cut:   func(limit time.Duration) { timedOut, killed = limit, limit == 0 }})

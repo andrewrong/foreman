@@ -183,6 +183,8 @@ func (w Workspace) Diff(ctx context.Context, d sched.DiffSpec) string {
 type Check struct {
 	// Suites keeps whole suites to one at a time and one pass per tree (D-731).
 	Suites       suite.Runs
+	CI           *ops.Ops // CI results of a head, for the health check (D-732)
+	Repo         ops.Repo
 	Integ        *integrate.Dir
 	Mirror       *session.Mirror // D-154: updated and merged into the head before L0
 	Launcher     launch.Launcher
@@ -248,6 +250,7 @@ func ciItems(in []sched.CIItem) []stagecheck.CIItem {
 
 // Integrate is sched.IntegrateStage over stage/integrate.
 type Integrate struct {
+	Suites *SuiteRuns // the CI jobs suites were left to (D-732); nil: none
 	Integ  *integrate.Dir
 	Mirror *session.Mirror
 	Ops    *ops.Ops
@@ -280,11 +283,15 @@ func (i Integrate) Run(ctx context.Context, job sched.IntegrateJob) (sched.Integ
 		i.BodyAppend, i.BodyMustMatch, i.BodyCheck, i.MigrationDirs, i.BodyDerive = pr.BodyAppend, pr.BodyMustMatch, pr.BodyCheck, pr.MigrationDirs, pr.BodyDerive
 	}
 	body := i.withCoverage(ctx, job)
+	jobs, err := i.Suites.Jobs(ctx, job.ReqID, job.CIJobs)
+	if err != nil {
+		return sched.IntegrateResult{}, err
+	}
 	res, err := stageintegrate.Run(ctx, stageintegrate.Env{Integ: i.Integ, Ops: i.Ops, Repo: i.Repo, Check: i.Check, Mirror: i.Mirror, BodyCheck: i.RunBodyCheck, Derived: i.Derived, Log: i.Log},
 		stageintegrate.Request{ReqID: job.ReqID, Title: job.Title, Body: body, BodyAppend: i.BodyAppend, BodyMustMatch: i.BodyMustMatch, BodyCheck: i.BodyCheck, BodyDerive: i.BodyDerive, MigrationDirs: i.MigrationDirs, PR: job.PR, Priority: job.Call.Priority,
 			Caller: job.Call.Caller, DeadlinePassed: job.DeadlinePassed, Reruns: job.Reruns, MarkRerun: job.MarkRerun,
 			RerunAt: job.RerunAt, ReworkedAt: job.ReworkedAt, Now: job.Now,
-			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo, CIJobs: job.CIJobs})
+			PushedHead: job.PushedHead, PollDue: job.PollDue, SessionRepo: job.SessionRepo, CIJobs: jobs})
 	i.logTiming(job.ReqID, res)
 	if i.CIObs != nil && res.Event != nil && !res.Event.CIQuota { // D-684: no CI result
 		i.CIObs(ctx, job.ReqID, *res.Event)
@@ -321,6 +328,7 @@ func (i Integrate) withCoverage(ctx context.Context, job sched.IntegrateJob) str
 
 // Merge is sched.MergeStage over stage/merge.
 type Merge struct {
+	Suites     *SuiteRuns // as Integrate.Suites
 	Ops        *ops.Ops
 	Repo       ops.Repo
 	Integ      *integrate.Dir
@@ -334,10 +342,14 @@ type Merge struct {
 }
 
 func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, error) {
+	jobs, err := m.Suites.Jobs(ctx, job.ReqID, job.CIJobs)
+	if err != nil {
+		return sched.MergeResult{}, err
+	}
 	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
-			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: job.CIJobs, Claim: job.Claim})
+			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: jobs, Claim: job.Claim})
 	if err == nil && m.Home != "" && res.Event != nil && res.Event.Name == model.EventMerged {
 		files, warn := m.queueDeploy(ctx, job.Head)
 		res.Warnings = append(res.Warnings, warn...)

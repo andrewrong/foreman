@@ -60,6 +60,10 @@ type HealthRecord struct {
 	// Version is the foreman version the record was made with (D-411); a record
 	// without one counts as made by another version.
 	Version string `json:"version,omitempty"`
+	// Reduced: suites were left to CI, whose verdict on Head is not in, so this
+	// is no pass of the whole suite; Unproven says why a suite ran here (D-732).
+	Reduced  bool     `json:"reduced,omitempty"`
+	Unproven []string `json:"unproven,omitempty"`
 }
 
 // Health is the D-104 state of one project. The scheduler asks Open
@@ -195,7 +199,7 @@ func (h *Health) PassedAt(sha string) bool {
 	h.mu.Lock()
 	rec := h.rec
 	h.mu.Unlock()
-	if rec == nil || !rec.OK || rec.Head != sha {
+	if rec == nil || !rec.OK || rec.Reduced || rec.Head != sha {
 		return false
 	}
 	at, err := time.Parse(time.RFC3339, rec.At)
@@ -305,6 +309,7 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 		rec.Failing = res.Failing
 	}
 	rec.TimedOut, rec.Killed = res.TimedOut, res.Killed
+	rec.Reduced, rec.Unproven = res.Reduced, res.Left.Unproven
 	if now := h.Clock.Now(); prev != nil && rec.Env {
 		rec.RetryDay, rec.Retries = now.UTC().Format(time.DateOnly), prev.retries(now)
 		if prev.Env && prev.Head == sha {
@@ -325,6 +330,7 @@ func (h *Health) Check(ctx context.Context, sha string) (HealthRecord, error) {
 	}
 	h.route(rec)
 	switch {
+	case rec.OK && rec.Reduced: // nothing is known of the suites left to CI
 	case rec.OK:
 		h.Broken.Passed(ctx)
 	case !rec.Env: // let through (Open): somebody has to be told (D-682)
@@ -363,8 +369,15 @@ func (h *Health) Lines() []string {
 	h.mu.Lock()
 	rec := h.rec
 	h.mu.Unlock()
-	if rec == nil || rec.OK || !rec.Env {
+	if rec == nil {
 		return nil
+	}
+	var unproven []string
+	for _, why := range rec.Unproven {
+		unproven = append(unproven, fmt.Sprintf("项目 %s：%s；合并检查和体检仍在本机跑整套测试", h.Project, why))
+	}
+	if rec.OK || !rec.Env {
+		return unproven
 	}
 	short := rec.Head
 	if len(short) > 7 {
@@ -387,7 +400,7 @@ func (h *Health) Lines() []string {
 			out = append(out, "  "+l)
 		}
 	}
-	return append(out, "  该项目暂停派发新的 code 会话，下次体检通过后恢复")
+	return append(append(out, "  该项目暂停派发新的 code 会话，下次体检通过后恢复"), unproven...)
 }
 
 // Last returns a copy of the last verdict; nil when the project was never checked.

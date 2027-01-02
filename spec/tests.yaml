@@ -401,6 +401,12 @@ tests:
 - {"name":"test:ci-log-several-failures-keep-headers","covers":["D-645"]}
 - {"name":"test:ci-log-step-output-bounded","covers":["D-653"]}
 - {"name":"test:ci-log-step-output-reaches-coder","covers":["D-653"]}
+- {"name":"test:ci-proof","covers":["D-732"]}
+- {"name":"test:ci-proof-failed-tests-forced","covers":["D-732"]}
+- {"name":"test:ci-proof-four-languages","covers":["D-732"]}
+- {"name":"test:ci-proof-job-required-for-merge","covers":["D-732"]}
+- {"name":"test:ci-proof-leaves-suites-to-ci","covers":["D-732"]}
+- {"name":"test:ci-proof-not-by-own-workflows","covers":["D-732"]}
 - {"name":"test:ci-quota-notice-once-per-project","covers":["D-684"]}
 - {"name":"test:ci-quota-shape-without-annotations","covers":["D-684"]}
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
@@ -783,6 +789,7 @@ tests:
 - {"name":"test:failed-language-warm-leaves-its-cache-out-of-the-record","covers":["D-178"]}
 - {"name":"test:failed-run-kept","covers":["D-108"]}
 - {"name":"test:failed-start-keeps-output-tail","covers":["D-200"]}
+- {"name":"test:failing-tests-per-language","covers":["D-732"]}
 - {"name":"test:failure-cut-keeps-failing-part-everywhere","covers":["D-539"]}
 - {"name":"test:failure-cut-leaves-short-reason-alone","covers":["D-539"]}
 - {"name":"test:failure-fallback-multi-project","covers":["D-110","D-694"]}
@@ -796,6 +803,7 @@ tests:
 - {"name":"test:files-read-failure-is-not-absence","covers":["D-697"]}
 - {"name":"test:files-read-in-one-batch","covers":["D-697"]}
 - {"name":"test:first-project-wire-failure-skips-project","covers":["D-306"]}
+- {"name":"test:forced-tests","covers":["D-732"]}
 - {"name":"test:foreman-defect-result-validated","covers":["protocol-run:PF-RESULT"]}
 - {"name":"test:foreman-drain-expires","covers":["D-140"]}
 - {"name":"test:foreman-health-follows-launches","covers":["D-140"]}

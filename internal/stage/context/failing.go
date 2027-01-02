@@ -1,19 +1,27 @@
 package context
 
-import "regexp"
+import (
+	"regexp"
+	"slices"
+	"strings"
+)
 
-var failRE = regexp.MustCompile(`(?m)^\s*--- FAIL: (\S+)`)
+// failRE matches one failing test per line: go test, pytest's summary, cargo
+// test, cargo nextest, and the TAP and spec reporters of node:test.
+var failRE = regexp.MustCompile(`(?m)^\s*(?:--- FAIL: (\S+)|(?:FAILED|ERROR) (\S+\.py(?:::[^\s\[]+(?:\[.*?\])?)?)|test (\S+) \.\.\. FAILED|FAIL \[[^\]]*\] \S+ (\S+)|not ok \d+ - ([^#\n]+?)[ \t]*$|test at ([^\n]+?):\d+:\d+[ \t]*\r?\n[ \t]*✖ ([^\n]+?)(?: \([\d.]+ms\))?[ \t]*$)`)
 
-// FailingTests lists the test names of "--- FAIL:" lines (go test output),
-// without duplicates. A build failure has none: the log tail carries it.
-// Shared by the check stage (L0 output) and the L1 reader (job logs).
+// FailingTests lists the failing tests a log names (D-732), without
+// duplicates; a node test whose file is known reads "file::name". A build
+// failure has none: the log tail carries it. Shared by the check stage (L0
+// output) and the L1 reader (job logs).
 func FailingTests(out string) []string {
 	seen := map[string]bool{}
 	names := []string{}
 	for _, m := range failRE.FindAllStringSubmatch(out, -1) {
-		if !seen[m[1]] {
-			seen[m[1]] = true
-			names = append(names, m[1])
+		parts := slices.DeleteFunc(m[1:], func(s string) bool { return s == "" })
+		if name := strings.Join(parts, "::"); !seen[name] {
+			seen[name] = true
+			names = append(names, name)
 		}
 	}
 	return names

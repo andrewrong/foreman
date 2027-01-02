@@ -82,8 +82,8 @@ func ReadL1(ctx context.Context, env L1Env, r L1Request) (L1Result, error) {
 	case "pass":
 		if missing := unprovenJobs(r.Checks, runs, r.CIJobs); len(missing) > 0 {
 			return L1Result{State: L1Fail, Event: &model.Event{Name: model.EventL1Fail, Head: r.Head, PR: r.PR, FailingTests: missing, FailedChecks: missing,
-				LogTail: "L1 passed, but the CI job(s) named by verify=ci acceptance items did not conclude success on this head: " + strings.Join(missing, ", ") +
-					" (the job did not run, was skipped, or is named differently); the acceptance item is not proven; " + seenNames(r.Checks, runs), CI: ciTiming(runs)}}, nil
+				LogTail: "L1 passed, but the CI job(s) that verify=ci acceptance items name, or that run a whole suite foreman left to CI (D-732), did not conclude success on this head: " + strings.Join(missing, ", ") +
+					" (the job did not run, was skipped, or is named differently); it is not proven; " + seenNames(r.Checks, runs), CI: ciTiming(runs)}}, nil
 		}
 		return L1Result{State: L1Pass, Event: &model.Event{Name: model.EventL1Pass, Head: r.Head, PR: r.PR, CI: ciTiming(runs)}}, nil
 	case "fail":

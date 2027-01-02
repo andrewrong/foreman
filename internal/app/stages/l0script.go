@@ -28,6 +28,9 @@ func (s Session) withL0Script(ctx context.Context, job sched.SessionJob, inv *ap
 	}
 	req := *s.L0
 	req.Repo, req.BaseRef, req.RunDir = job.SessionRepo, integrate.DefaultRef, job.RunDir
+	if f := job.Brief.LastFailure; f != nil {
+		req.Forced = f.FailingTests // D-732
+	}
 	bin := s.l0Bin()
 	if bin == "" {
 		return
