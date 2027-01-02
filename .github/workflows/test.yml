@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, prod-api, rest]
+        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, prod-api, ship, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -144,6 +144,7 @@ jobs:
           go test -v -race -json -timeout 8m $pkgs | tee "$RUNNER_TEMP/go-test.json" \
             | jq -Rrj 'fromjson? | select(.Action == "output") | .Output' | tee "$RUNNER_TEMP/go-test.log"
       - name: test budget (C-06)
+        id: budget
         # Fails when a package takes longer than 180s (C-06, internal/repocheck TestTestBudget).
         if: always()
         run: |
@@ -192,8 +193,10 @@ jobs:
       - name: trim Go build cache
         if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
         run: tools/ci/trim-go-cache.sh ~/.cache/go-build
+      # D-737: never after a failed budget. A rerun would restore that run's test results,
+      # and a cached package takes no time, so it would pass without running again.
       - name: save Go caches
-        if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && steps.gocache.outputs.cache-hit != 'true' && steps.budget.outcome != 'failure' }}
         uses: actions/cache/save@v4
         with:
           path: |

@@ -28,9 +28,12 @@ type shipEnv struct {
 	home, repo string
 	remote     string
 	deployReqs int // inbox entries seen when the service was probed
+	clk        *clock.Fake
 	// now dates the CI runs the fake GitHub reports.
 	now     func() time.Time
 	webLags bool // foreman-web never switches to the pushed release (D-498)
+	// actions, when set, answers every GitHub request instead of the passing run.
+	actions http.HandlerFunc
 }
 
 // switchTo makes the release of the pushed commit current for a service, the
@@ -52,6 +55,15 @@ func (e *shipEnv) write(dir, rel, body string) {
 	e.t.Helper()
 	p := filepath.Join(dir, rel)
 	testkit.WriteFileMode(e.t, p, body, 0o644)
+}
+
+// TestMain keeps the ships under test out of this machine's CPU budget: a wait
+// there moves a fake clock past ci_timeout.
+func TestMain(m *testing.M) {
+	if err := os.Setenv("FOREMAN_CPU_OFF", "1"); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
 }
 
 func newShipEnv(t *testing.T) *shipEnv { return newShipEnvWith(t, "") }
@@ -84,8 +96,14 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 	e.git(e.repo, "commit", "-q", "-m", "feature")
 	e.git(e.repo, "checkout", "-q", "dev/v1")
 
-	e.now = clock.Real().Now
+	// A fake clock per env (C-05); the local GitHub dates its runs by it.
+	e.clk = clock.NewFake(time.Unix(1_800_000_000, 0))
+	e.now = e.clk.Now
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if e.actions != nil {
+			e.actions(w, r)
+			return
+		}
 		if !strings.HasSuffix(r.URL.Path, "/actions/runs") {
 			http.NotFound(w, r)
 			return
@@ -125,16 +143,12 @@ func newShipEnvFull(t *testing.T, extraShip, verify string, webLags bool) *shipE
 		"sensitive-terms.txt":        globalWord + "\n",
 		"projects/foreman.terms.txt": projectWord + "\n",
 	})
-	t.Setenv("FOREMAN_HOME", e.home)
-	// The ship under test must not queue in this machine's CPU budget: a wait
-	// there moves a fake clock past ci_timeout.
-	t.Setenv("FOREMAN_CPU_OFF", "1")
 	return e
 }
 
 func (e *shipEnv) ship(args ...string) (code int, out string) {
 	var o, er bytes.Buffer
-	code = shipcmd.Run(append([]string{"--dir", e.repo}, args...), &o, &er)
+	code = shipcmd.RunHome(e.home, stepClock{e.clk}, shipcmd.RealGates, append([]string{"--dir", e.repo}, args...), &o, &er)
 	return code, o.String() + er.String()
 }
 
@@ -145,7 +159,12 @@ func (e *shipEnv) ship(args ...string) (code int, out string) {
 // that commit live and healthy.
 func TestShipCommandFlow(t *testing.T) {
 	e := newShipEnv(t)
-	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
+	// With the home taken from the environment, as Run takes it; the other tests
+	// name it and run in parallel.
+	t.Setenv("FOREMAN_HOME", e.home)
+	var o, er bytes.Buffer
+	code := shipcmd.RunClock(stepClock{e.clk}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	out := o.String() + er.String()
 	if code != 0 {
 		t.Fatalf("exit %d:\n%s", code, out)
 	}
@@ -193,6 +212,7 @@ func (e *shipEnv) shipTwo() {
 // shipped is refused with exit 2 before anything is pushed; the CI run's time
 // is printed as the "CI 用时" line.
 func TestShipCommandParityFlags(t *testing.T) {
+	t.Parallel()
 	e := newShipEnv(t)
 	e.shipTwo()
 	before := e.git(e.remote, "rev-parse", "dev/v1")
@@ -221,6 +241,7 @@ func TestShipCommandParityFlags(t *testing.T) {
 // runtime.toml runs in the repository after a successful deploy and its
 // "removed" lines reach the output; without the key nothing runs.
 func TestShipCommandCleanupConfig(t *testing.T) {
+	t.Parallel()
 	script := filepath.Join(clitest.ShortHome(t), "sweep.sh")
 	testkit.WriteFileMode(t, script, "#!/bin/sh\necho \"removed $(basename $(pwd)) ($1)\"\necho noise\n", 0o755)
 	e := newShipEnvWith(t, "cleanup_command = \""+script+" --apply\"\n")
@@ -239,6 +260,7 @@ func TestShipCommandCleanupConfig(t *testing.T) {
 // a gate that may not be skipped, the removed --ack-rollback flag and a run
 // inside the live service's process group, each with exit 2 and nothing pushed.
 func TestShipCommandRefusals(t *testing.T) {
+	t.Parallel()
 	e := newShipEnv(t)
 	before := e.git(e.remote, "rev-parse", "dev/v1")
 	for name, args := range map[string][]string{
@@ -269,6 +291,7 @@ func TestShipCommandRefusals(t *testing.T) {
 // test:ship-command-cosourced-output (D-498): the output of `foreman ship` names
 // each verified service with its version and health.
 func TestShipCommandCosourcedOutput(t *testing.T) {
+	t.Parallel()
 	e := newShipEnv(t)
 	code, out := e.ship("--skip", "deadcode", "--skip", "advisor", "task/feature")
 	if code != 0 {
@@ -286,10 +309,10 @@ func TestShipCommandCosourcedOutput(t *testing.T) {
 // commit but foreman-web stays on the old release, `foreman ship` exits 30 and
 // names foreman-web; foreman is not reported as the failure.
 func TestShipCommandCosourcedLag(t *testing.T) {
+	t.Parallel()
 	e := newShipEnvFull(t, "", "1s", true)
-	fake := clock.NewFake(clock.Real().Now()) // the local GitHub stamps its runs with the wall time
 	var o, er bytes.Buffer
-	code := shipcmd.RunClock(stepClock{fake}, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
+	code := shipcmd.RunHome(e.home, stepClock{e.clk}, shipcmd.RealGates, []string{"--dir", e.repo, "--skip", "deadcode", "--skip", "advisor", "task/feature"}, &o, &er)
 	out := o.String() + er.String()
 	if code != 30 {
 		t.Fatalf("exit %d, want 30:\n%s", code, out)

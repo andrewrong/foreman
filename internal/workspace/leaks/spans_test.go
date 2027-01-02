@@ -128,20 +128,31 @@ func TestLeaksOldMultiLineMarkNeedsItsWholeBlock(t *testing.T) {
 	key, body := fakeKey("one", inlineMark), strings.SplitAfter(fakeKey("two", ""), "\n")[1]
 	end := key[strings.Index(key, "-----END"):]
 	atEnd := endMarked("one", inlineMark)
-	r, base := newRepo(t, map[string]string{"k.txt": key + code, "e.txt": code + atEnd + code, "call.sh": "true\n" + curlCall("harmless"),
-		"c.sh": curlLines(inlineMark, "old"), "s.yaml": secretYaml(inlineMark, "old")})
-	store := &MarkStore{DB: openMeta(t)}
+	seed := map[string]string{"k.txt": key + code, "e.txt": code + atEnd + code, "call.sh": "true\n" + curlCall("harmless"),
+		"c.sh": curlLines(inlineMark, "old"), "s.yaml": secretYaml(inlineMark, "old")}
+	// Each case has a repository of its own and runs beside the others: one
+	// after another they took 64-70s on a loaded CI runner (D-268, D-737).
+	check := func(name string, steps []map[string]string, judge func(*testing.T, error)) {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, base := newRepo(t, seed)
+			for _, files := range steps {
+				r.commit(files)
+			}
+			judge(t, sorted(t, r, &MarkStore{DB: openMeta(t)}, privguard.PushGate{BuiltinOnly: true}, base, "demo"))
+		})
+	}
 	for name, files := range map[string]map[string]string{
 		"edits beside": {"k.txt": "above\n" + key + "changed\n" + code, "e.txt": atEnd + code, "call.sh": "false\n" + curlCall("harmless"),
 			"c.sh": "true\n" + curlLines(inlineMark, "old"), "s.yaml": "# note\n" + secretYaml(inlineMark, "old")},
 		"renamed, with other line ends": {"k.txt": "", "moved/k.txt": strings.ReplaceAll(key+code, "\n", "\r\n"),
 			"c.sh": "", "d.sh": curlLines(inlineMark, "old"), "s.yaml": "", "t.yaml": strings.ReplaceAll(secretYaml(inlineMark, "old"), "\n", "\r\n")},
 	} {
-		r.git("reset", "-q", "--hard", base)
-		r.commit(files)
-		if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
+		check(name, []map[string]string{files}, func(t *testing.T, err error) {
+			if err != nil {
+				t.Error(err)
+			}
+		})
 	}
 	const all = "curl-auth-header kubernetes-secret-yaml private-key"
 	for name, c := range map[string]struct {
@@ -158,23 +169,20 @@ func TestLeaksOldMultiLineMarkNeedsItsWholeBlock(t *testing.T) {
 		"swapped, mark deleted":         {all, []map[string]string{{"e.txt": code + endMarked("two", "") + code, "c.sh": curlLines("", "new"), "s.yaml": secretYaml("", "new")}}},
 		"swapped and renamed":           {all, []map[string]string{{"f.txt": code + endMarked("two", inlineMark) + code, "d.sh": curlLines(inlineMark, "new"), "t.yaml": secretYaml(inlineMark, "new")}}},
 	} {
-		r.git("reset", "-q", "--hard", base)
-		for _, files := range c.steps {
-			r.commit(files)
-		}
-		var refused *privguard.Refusal
-		if err := sorted(t, r, store, privguard.PushGate{BuiltinOnly: true}, base, "demo"); !errors.As(err, &refused) {
-			t.Errorf("%s: %v", name, err)
-			continue
-		}
-		var kinds []string
-		for _, f := range refused.Findings {
-			kinds = append(kinds, f.Kind)
-		}
-		slices.Sort(kinds)
-		if got := strings.Join(slices.Compact(kinds), " "); got != c.kinds {
-			t.Errorf("%s: refused for %q, want %q", name, got, c.kinds)
-		}
+		check(name, c.steps, func(t *testing.T, err error) {
+			var refused *privguard.Refusal
+			if !errors.As(err, &refused) {
+				t.Fatalf("not refused: %v", err)
+			}
+			var kinds []string
+			for _, f := range refused.Findings {
+				kinds = append(kinds, f.Kind)
+			}
+			slices.Sort(kinds)
+			if got := strings.Join(slices.Compact(kinds), " "); got != c.kinds {
+				t.Errorf("refused for %q, want %q", got, c.kinds)
+			}
+		})
 	}
 }
 

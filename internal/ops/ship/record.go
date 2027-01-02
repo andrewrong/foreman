@@ -29,6 +29,7 @@ type Record struct {
 	Dropped   []string  `json:"dropped,omitempty"` // branches the red check removed from this run
 	Pushed    string    `json:"pushed,omitempty"`
 	Flaky     []string  `json:"flaky,omitempty"`
+	CIFailed  []string  `json:"ci_failed,omitempty"` // what the first attempt of a rerun CI run named (D-737)
 	Message   string    `json:"message,omitempty"`
 }
 

@@ -62,6 +62,11 @@ func RunClock(clk clock.Clock, args []string, stdout, stderr io.Writer) int {
 // RunGates is RunClock with the gates built by mk; tests pass a stub so
 // the command wiring is checked without running the real tools (D-604).
 func RunGates(clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, stdout, stderr io.Writer) int {
+	return runHome(os.Getenv("FOREMAN_HOME"), clk, mk, args, stdout, stderr)
+}
+
+// runHome is RunGates for the foreman home it is given.
+func runHome(home string, clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("ship", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "merge and gate, then restore dev; push nothing")
@@ -96,7 +101,6 @@ func RunGates(clk clock.Clock, mk func(gate.Config) ship.Gates, args []string, s
 	if err := fs.Parse(args); err != nil {
 		return ship.ExitPrecondition
 	}
-	home := os.Getenv("FOREMAN_HOME")
 	if home == "" {
 		fmt.Fprintln(stderr, "foreman ship: FOREMAN_HOME is not set")
 		return ship.ExitPrecondition

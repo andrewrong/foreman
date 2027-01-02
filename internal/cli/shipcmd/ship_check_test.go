@@ -34,13 +34,14 @@ func (s *stubGates) Slow(context.Context, ship.GateInput) error { s.see("slow");
 // test:ship-check-command (D-519, D-604): `ship --check` from a linked worktree checks its branch plus --with
 // branches: a red check per branch, fast and slow gates on the merged tree, a verdict per gate, nothing pushed.
 func TestShipCheckCommand(t *testing.T) {
+	t.Parallel()
 	e := newShipEnv(t)
 	e.shipTwo()
 	stub, wt := &stubGates{}, filepath.Join(clitest.ShortHome(t), "wt")
 	e.git(e.repo, "worktree", "add", "-q", wt, "task/feature")
 	before, args := e.git(e.remote, "for-each-ref"), []string{"--dir", wt, "--check", "--skip", "deadcode", "--skip", "advisor", "--with", "task/other"}
 	var o bytes.Buffer
-	code := shipcmd.RunGates(clock.NewFake(time.Unix(1_800_000_000, 0)), func(gate.Config) ship.Gates { return stub }, args, &o, &o)
+	code := shipcmd.RunHome(e.home, clock.NewFake(time.Unix(1_800_000_000, 0)), func(gate.Config) ship.Gates { return stub }, args, &o, &o)
 	out := o.String()
 	for _, w := range []string{"merged task/feature", "merged task/other", "gate red: PASS", "gate merge: PASS", "gate fast: PASS", "gate slow: PASS", "check OK"} {
 		if !strings.Contains(out, w) {

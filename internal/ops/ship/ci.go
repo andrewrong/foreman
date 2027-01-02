@@ -18,6 +18,7 @@ type CI interface {
 	Runs(ctx context.Context, branch string) ([]Run, error)
 	Rerun(ctx context.Context, id int64) error
 	FailedLogs(ctx context.Context, id int64) ([]string, error)
+	FailedTests(ctx context.Context, id int64) ([]string, error)
 }
 
 // clockSkew tolerates the forge's clock running behind ours when comparing a
@@ -43,7 +44,7 @@ func pick(runs []Run, tested string, pushedAt time.Time) (Run, bool) {
 var errCITimeout = errors.New("CI did not finish in time")
 
 // waitCI polls the CI branch until the run of this push finishes. A failed run
-// is rerun once; only a run_attempt above the failed one is trusted afterwards.
+// is rerun once, after what failed in it is read; only a run_attempt above the failed one is trusted afterwards.
 // The deadline (CITimeout after the push) covers the rerun as well.
 func (s *Ship) waitCI(ctx context.Context, tested string, pushedAt time.Time, rec *Record) error {
 	deadline := pushedAt.Add(s.CITimeout)
@@ -70,6 +71,7 @@ func (s *Ship) waitCI(ctx context.Context, tested string, pushedAt time.Time, re
 					s.ciDuration(run)
 					return s.ciFailure(ctx, run)
 				}
+				s.firstFailure(ctx, run, rec)
 				s.say("CI run %d %s; rerunning once", run.ID, run.Conclusion)
 				if err := s.CI.Rerun(ctx, run.ID); err != nil {
 					return fmt.Errorf("rerun failed: %w (%v)", err, s.ciFailure(ctx, run))
@@ -86,6 +88,20 @@ func (s *Ship) waitCI(ctx context.Context, tested string, pushedAt time.Time, re
 		case <-s.Clock.After(s.CIPoll):
 		}
 	}
+}
+
+// firstFailure says and records what failed in the attempt a rerun is about to
+// replace (D-737): a rerun that passes leaves no other trace of it.
+func (s *Ship) firstFailure(ctx context.Context, run Run, rec *Record) {
+	names, err := s.CI.FailedTests(ctx, run.ID)
+	if err != nil {
+		s.say("cannot read what failed in CI run %d: %v", run.ID, err)
+		return
+	}
+	for _, n := range names {
+		s.say("  first attempt failed: %s", n)
+	}
+	rec.CIFailed = append(rec.CIFailed, names...)
 }
 
 // ciDuration prints how long the deciding CI run took, when the forge said.

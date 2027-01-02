@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/andrewrong/foreman/internal/faillog"
 	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/privguard"
@@ -321,7 +322,7 @@ func classify(ctx context.Context, env L1Env, r L1Request, failed []ops.CheckRun
 		}
 		text := privguard.Redact(cleanLog(string(log))) // job logs are untrusted text (C-09)
 		logs[c.ID] = text
-		names := FailingTests(text)
+		names := faillog.FailingTests(text)
 		tests = append(tests, names...)
 		if len(names) > 0 && !killed(text) {
 			transient = false
