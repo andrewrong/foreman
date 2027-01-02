@@ -135,19 +135,9 @@ func (d *Dir) remoteDefaultSHA(ctx context.Context, r *git.Runner) (string, erro
 // branch and the tip of the requirement branch. Without a guard, or when the
 // range cannot be determined, the push is refused.
 func (d *Dir) runGuard(ctx context.Context, branch string) error {
-	d.mu.Lock()
-	g := d.guard
-	d.mu.Unlock()
-	if g == nil {
-		return ErrNoPushGuard
-	}
 	head, err := d.r.Line(ctx, d.Path, "rev-parse", "--verify", "refs/heads/"+branch+"^{commit}")
 	if err != nil {
 		return err
 	}
-	base, err := d.MergeBase(ctx, head)
-	if err != nil {
-		return fmt.Errorf("integrate: push guard range: %w", err)
-	}
-	return g(context.WithValue(ctx, pushBranchKey{}, branch), d.Path, base, head)
+	return d.guardHead(ctx, branch, head)
 }

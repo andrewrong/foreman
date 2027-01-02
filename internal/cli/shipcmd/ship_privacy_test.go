@@ -3,6 +3,8 @@ package shipcmd_test
 import (
 	"bytes"
 	"context"
+	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
+	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,6 +59,19 @@ func (e *shipEnv) commit(rel, body, msg string) {
 	e.write(e.repo, rel, body)
 	e.git(e.repo, "add", "-A")
 	e.git(e.repo, "commit", "-q", "-m", msg)
+}
+
+// expired is a clock whose privacy gate time limit has already passed.
+type expired struct{ clock.Clock }
+
+func (c expired) NewTimer(d time.Duration) clock.Timer {
+	if d == stagecheck.GateTimeLimit {
+		fake := clock.NewFake(c.Now())
+		t := fake.NewTimer(0)
+		fake.Advance(time.Nanosecond)
+		return t
+	}
+	return c.Clock.NewTimer(d)
 }
 
 // wired is the run the command builds from this home and repository, on a fake
@@ -310,6 +325,28 @@ func TestShipOwnGate(t *testing.T) {
 		}
 		swap(t, pf, string(keep)+"secret_scan_waive = \"off\"\n")
 		e.refuses(clean, "gate could not run")
+	})
+
+	// D-740: neither a scan over its limit nor a report nobody can read passes.
+	t.Run("scanner report and limit", func(t *testing.T) {
+		e.t = t
+		bin := t.TempDir()
+		t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+		fake := func(scan string) {
+			testkit.WriteFileMode(t, filepath.Join(bin, "gitleaks"), "#!/bin/sh\n[ \"$1\" = version ] && { echo "+leaks.Version+"; exit 0; }\n"+scan+"\n", 0o755)
+		}
+		fake(`while [ $# -gt 0 ]; do [ "$1" = --report-path ] && echo nonsense > "$2"; shift; done`)
+		e.refuses(clean, "gate could not run", "no usable report")
+		fake("exec sleep 60") // killed when the gate gives up
+		var o bytes.Buffer
+		s, err := shipcmd.BuildShip(expired{clock.NewFake(time.Unix(1_800_000_000, 0))}, func(gate.Config) ship.Gates { return &stubGates{} }, e.home, e.repo, &o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = s.Privacy(context.Background(), e.repo, e.git(e.repo, "rev-parse", "dev/v1"), e.git(e.repo, "rev-parse", clean))
+		if err == nil || !strings.Contains(err.Error(), "time limit") {
+			t.Errorf("a scan over its limit: %v", err)
+		}
 	})
 
 	t.Run("clean", func(t *testing.T) {

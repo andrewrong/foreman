@@ -351,7 +351,7 @@ func (m Merge) Run(ctx context.Context, job sched.MergeJob) (sched.MergeResult, 
 	if err != nil {
 		return sched.MergeResult{}, err
 	}
-	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check},
+	res, err := stagemerge.Run(ctx, stagemerge.Env{Ops: m.Ops, Repo: m.Repo, Integ: m.Integ, Mirror: m.Mirror, Guardrails: m.Guardrails, CoAuthor: m.CoAuthor, Check: m.Check, Gate: m.Integ.CheckHead},
 		stagemerge.Request{ReqID: job.ReqID, PR: job.PR, Head: job.Head, Priority: job.Call.Priority, Caller: job.Call.Caller,
 			LastReviewed: job.LastReviewed, GuardrailApproved: job.GuardrailApproved, Reruns: job.Reruns,
 			MarkRerun: job.MarkRerun, DeadlinePassed: job.DeadlinePassed, CIJobs: jobs, Claim: job.Claim,

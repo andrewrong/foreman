@@ -1302,6 +1302,10 @@ tests:
 - {"name":"test:merge-claim-only-while-merging","covers":["D-720"]}
 - {"name":"test:merge-cleans-up","covers":["D-094"]}
 - {"name":"test:merge-gate-wait-reason","covers":["D-358"]}
+- {"name":"test:merge-head-gate-rerun","covers":["D-740"]}
+- {"name":"test:merge-head-moved-is-rechecked","covers":["D-740"]}
+- {"name":"test:merge-head-privacy-gate","covers":["D-740"]}
+- {"name":"test:merge-message-refused","covers":["D-740"]}
 - {"name":"test:merge-requires-ci-job-success","covers":["D-296"]}
 - {"name":"test:merge-stage-github-answers","covers":["D-196"]}
 - {"name":"test:merge-stage-text-finding-or-trouble","covers":["D-708"]}
@@ -1475,8 +1479,10 @@ tests:
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
 - {"name":"test:pr-body-updated-before-push","covers":["D-235","D-738"]}
 - {"name":"test:pr-body-updated-on-open-pr","covers":["D-137","D-738"]}
+- {"name":"test:pr-text-builtin-rules","covers":["D-740"]}
 - {"name":"test:pr-text-finding-or-trouble","covers":["D-708"]}
 - {"name":"test:pr-text-masks-phone-number","covers":["D-654"]}
+- {"name":"test:pr-text-scan-timeout","covers":["D-740"]}
 - {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}
 - {"name":"test:preflight-failure-reaches-main-and-owner","covers":["D-384"]}
 - {"name":"test:preflight-forced-after-start","covers":["D-384","D-411"]}

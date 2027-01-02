@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 
@@ -14,13 +13,18 @@ import (
 	"github.com/andrewrong/privguard"
 )
 
-// pushGuard scans what a push would publish; without it Push sends nothing
-// (D-126 1). The owner's global list must hold a word (D-708).
+// pushGuard scans what a push would publish, and what a merge would (D-740);
+// without it Push sends nothing (D-126 1). The owner's global list must hold a
+// word (D-708).
 func (a *App) pushGuard(cfg Config) integrate.PushGuard {
 	gate := privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets(), Warn: advisoryLogf(cfg), Approved: stages.LiveApprovedImages(cfg.CILive, cfg.Project)}
-	proof := a.gateProof(cfg)
+	proof, passed := a.gateProof(cfg), &leaks.Passes{}
 	return func(ctx context.Context, dir, base, head string) error {
-		return proof.Scan(ctx, gate, strings.TrimPrefix(integrate.PushBranch(ctx), "foreman/"), "", dir, base, head)
+		proof := proof
+		proof.Whole = integrate.MergeCheck(ctx)
+		return passed.Run(ctx, gate, dir, base, head, proof.Whole, func() error {
+			return proof.Scan(ctx, gate, strings.TrimPrefix(integrate.PushBranch(ctx), "foreman/"), "", dir, base, head)
+		})
 	}
 }
 
@@ -36,7 +40,9 @@ func (a *App) gateProof(cfg Config) stagecheck.GateProof {
 	return stagecheck.GateProof{Marks: marks, Project: cfg.Project, RequireTerms: cfg.RequireTerms, Leaks: scanner, LeaksWaived: cfg.SecretScanWaive, Clock: cfg.Clock,
 		Identities: []string{ident(foremanGit()), ident(cfg.SessionGit)},
 		Record: func(ctx context.Context, run stagecheck.GateRun) {
-			stagecheck.RecordGateRun(ctx, a.Stores.Global, cfg.Logf, run)
+			if a.Stores != nil {
+				stagecheck.RecordGateRun(ctx, a.Stores.Global, cfg.Logf, run)
+			}
 		}}
 }
 
@@ -48,43 +54,18 @@ func foremanGit() wsgit.Identity {
 func ident(i wsgit.Identity) string { return i.Name + " <" + i.Email + ">" }
 
 // textChecker checks what is sent to GitHub as a pull request's title and body
-// and as a merge message. Nothing is sent while the word lists cannot be used:
-// privguard reads a missing list as no words (D-708).
+// and as a merge message (leaks.TextChecker).
 func (a *App) textChecker(cfg Config) privguard.Checker {
-	terms := privguard.TermsChecker{Path: TermsPath(cfg.Home), ProjectPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}
-	lists := privguard.PushGate{TermsPath: terms.Path, ProjectTermsPath: terms.ProjectPath, OwnSecrets: terms.OwnSecrets}
-	checker := listedChecker{Checker: terms, lists: func() error { return a.gateProof(cfg).ListsReady(lists) },
-		marked: func(text string) error { return leaks.MarkedText(lists, text) }}
+	gate := privguard.PushGate{TermsPath: TermsPath(cfg.Home), ProjectTermsPath: ProjectTermsPath(cfg.Home, cfg.Project), OwnSecrets: cfg.OwnSecrets()}
+	ready := func() error { return a.gateProof(cfg).ListsReady(gate) }
 	if strings.TrimSpace(cfg.SecretScanWaive) != "" {
-		return checker
+		return leaks.TextChecker(gate, ready, nil, cfg.Log)
 	}
 	scanner, ok := cfg.Leaks.(leaks.Scanner)
 	if !ok {
 		scanner = leaks.Scanner{Clean: &sync.Map{}}
 	}
-	return leaks.Checker{Inner: checker, Scanner: scanner}
-}
-
-// listedChecker is Checker behind the lists it needs; marked refuses what
-// only a mark would let Checker pass (D-709).
-type listedChecker struct {
-	privguard.Checker
-	lists  func() error
-	marked func(string) error
-}
-
-func (c listedChecker) Check(text string) (out privguard.Checked, n int, err error) {
-	if err := c.lists(); err != nil {
-		return privguard.Checked{}, 0, err
-	}
-	err = leaks.Safely(func() (failed error) {
-		if failed = c.marked(text); failed != nil {
-			return fmt.Errorf("privacy gate: a marked line of the text matches, nothing sent: %w", failed)
-		}
-		out, n, failed = c.Checker.Check(text)
-		return failed
-	})
-	return out, n, err
+	return leaks.TextChecker(gate, ready, &scanner, cfg.Log)
 }
 
 // marks is what the owner let through (D-709).

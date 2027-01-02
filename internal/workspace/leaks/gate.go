@@ -3,6 +3,7 @@ package leaks
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -277,6 +278,7 @@ const textTimeLimit = time.Minute
 type Checker struct {
 	Inner   privguard.Checker
 	Scanner Scanner
+	Limit   time.Duration // of the gitleaks run; 0: textTimeLimit
 }
 
 // Check implements privguard.Checker: a gitleaks finding sends nothing and is a
@@ -286,7 +288,7 @@ func (c Checker) Check(text string) (privguard.Checked, int, error) {
 	if err != nil {
 		return privguard.Checked{}, 0, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), textTimeLimit) // real-clock: bounds an external program; Check has no context
+	ctx, cancel := context.WithTimeout(context.Background(), cmp.Or(c.Limit, textTimeLimit)) // real-clock: bounds an external program; Check has no context
 	defer cancel()
 	found, err := c.Scanner.Text(ctx, out.String())
 	if err != nil {

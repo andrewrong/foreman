@@ -2,6 +2,8 @@ package integrate
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
@@ -30,6 +32,11 @@ func GateListWarnings(gate privguard.PushGate) int {
 	return n
 }
 
+// GateWhole is leaks.Whole, the stops before a merge (D-740).
+func GateWhole(ctx context.Context, gate privguard.PushGate, dir, base, head string) ([]privguard.Finding, error) {
+	return leaks.Whole(ctx, gate, dir, base, head)
+}
+
 // GateLists stops a gate whose word lists are not there (leaks.CheckLists).
 func GateLists(gate privguard.PushGate, project string) error {
 	return leaks.CheckLists(gate, project)
@@ -53,3 +60,25 @@ func SessionCheck(ctx context.Context, gate privguard.PushGate, dir, base, head 
 
 // RefusalReport is leaks.Report, the refusal as the coder reads it.
 func RefusalReport(r *privguard.Refusal, what string) string { return leaks.Report(r, what) }
+
+// GateField and GateWhere are leaks.Field and leaks.Where, for the merge step
+// (MD-12).
+func GateField(c privguard.Checker, req, field string) privguard.Checker {
+	return leaks.Field(c, req, field)
+}
+
+func GateWhere(r *privguard.Refusal) string { return leaks.Where(r.Findings) }
+
+// GateReport names findings by file, line and kind, short enough that a message
+// to the owner keeps them.
+func GateReport(r *privguard.Refusal) string {
+	var out []string
+	for i, f := range r.Findings {
+		if i == 5 {
+			out = append(out, fmt.Sprintf("另有 %d 处", len(r.Findings)-i))
+			break
+		}
+		out = append(out, fmt.Sprintf("%s:%d %s", f.File, f.Line, f.Kind))
+	}
+	return strings.Join(out, "；")
+}

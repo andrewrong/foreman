@@ -19,7 +19,7 @@ func updateBodyBeforePush(ctx context.Context, env Env, r Request, head string) 
 	if err != nil {
 		return
 	}
-	body, probs, err := checkedBody(env, text, r.BodyMustMatch)
+	body, probs, err := checkedBody(env, r.ReqID, text, r.BodyMustMatch)
 	if err != nil || len(probs) > 0 {
 		return
 	}

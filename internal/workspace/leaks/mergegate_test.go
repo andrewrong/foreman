@@ -1,0 +1,104 @@
+package leaks
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/andrewrong/foreman/internal/testkit"
+	"github.com/andrewrong/privguard"
+)
+
+const gateWord = "fixtureownerword"
+
+// test:merge-head-gate-rerun (D-740): before a merge, a head that passed is not
+// scanned again while the word lists stay; a scan that fails is no pass.
+// What is cheap still looks at every commit, one GitHub has and foreman did
+// not make too, binary files included.
+func TestMergeHeadGateRerun(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := testkit.ShortDir(t, "mg")
+	testkit.Git(t, dir, "init", "-q", "-b", "main")
+	testkit.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "seed")
+	base := strings.TrimSpace(testkit.Git(t, dir, "rev-parse", "HEAD"))
+	commit := func(files map[string]string) string {
+		testkit.WriteFiles(t, dir, files)
+		testkit.Git(t, dir, "add", "-A")
+		testkit.Git(t, dir, "commit", "-q", "-m", "change")
+		return strings.TrimSpace(testkit.Git(t, dir, "rev-parse", "HEAD"))
+	}
+	terms := filepath.Join(t.TempDir(), "terms.txt")
+	testkit.WriteFile(t, terms, gateWord+"\n")
+	gate := privguard.PushGate{TermsPath: terms}
+	head := commit(map[string]string{"a.txt": "clean\n"})
+
+	var p Passes
+	broken := errors.New("gitleaks gate could not run")
+	result, scans := broken, 0
+	run := func(head string, merge bool) error {
+		return p.Run(ctx, gate, dir, base, head, merge, func() error { scans++; return result })
+	}
+	if err := run(head, true); !errors.Is(err, broken) {
+		t.Fatalf("a scan that fails: %v", err)
+	}
+	result = nil
+	if err := run(head, false); err != nil { // the push
+		t.Fatal(err)
+	}
+	result = broken
+	if err := run(head, true); err != nil || scans != 2 {
+		t.Fatalf("a head that passed was scanned again: %v, %d scans", err, scans)
+	}
+	testkit.WriteFile(t, terms, gateWord+"\nanotherfixtureword\n")
+	if err := run(head, true); !errors.Is(err, broken) {
+		t.Fatalf("new words, yet the head was not checked again: %v", err)
+	}
+
+	// A passed head that holds a binary file with a listed word, as a push over
+	// a commit made on GitHub leaves it: the merge still finds it.
+	testkit.Git(t, dir, "config", "user.name", "someone")
+	dirty := commit(map[string]string{"blob.bin": "\x00\x01 " + gateWord + " \x00"})
+	result = nil
+	if err := run(dirty, false); err != nil {
+		t.Fatal(err)
+	}
+	var refused *privguard.Refusal
+	if err := run(dirty, true); !errors.As(err, &refused) || !strings.Contains(refused.Findings[0].File, "blob.bin") {
+		t.Fatalf("a listed word in a binary file: %v", err)
+	}
+}
+
+// test:pr-text-builtin-rules (D-740): the built-in rules reach every text sent
+// to GitHub, not only the word list.
+// What is replaced leaves a log line with the
+// requirement, field, line, kind and count, and not the word.
+func TestPrTextBuiltinRules(t *testing.T) {
+	t.Parallel()
+	terms := filepath.Join(t.TempDir(), "terms.txt")
+	testkit.WriteFile(t, terms, gateWord+"\n")
+	var log bytes.Buffer
+	c := Field(TextChecker(privguard.PushGate{TermsPath: terms}, func() error { return nil }, nil, slog.New(slog.NewTextHandler(&log, nil))), "r9", "body")
+	if _, _, err := c.Check("clean"); err != nil || log.Len() != 0 {
+		t.Fatalf("a clean text: err %v log %s", err, log.String())
+	}
+	private := []string{"someone@" + "corp-fixture.io", "/" + "Us" + "ers/someone/x", "db.corp-fixture.io:" + "5432", "10.20." + "30.40", "with " + gateWord}
+	out, n, err := c.Check("keep\n" + strings.Join(private, "\n"))
+	if err != nil || n != len(private) {
+		t.Errorf("replaced %d of %d, err %v:\n%s", n, len(private), err, out.String())
+	}
+	for i, p := range private {
+		if strings.Contains(out.String(), p) || strings.Contains(log.String(), p) {
+			t.Errorf("line %d was sent or logged", i+2)
+		}
+	}
+	for _, want := range []string{"req=r9", "field=body", "2:email", "6:owner-literal", "count=5"} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("log lacks %s: %s", want, log.String())
+		}
+	}
+}

@@ -75,6 +75,11 @@ func (g *gitHub) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 	case "PUT " + base + "/pulls/7/merge":
 		var body map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		if body["sha"] != head { // like GitHub: the sha pins the head (D-740)
+			rw.WriteHeader(http.StatusConflict)
+			out(map[string]string{"message": "Head branch was modified. Review and try the merge again."})
+			return
+		}
 		g.merges = append(g.merges, body)
 		g.merged = true
 		out(ops.MergeResult{SHA: "m3rge", Merged: true})
@@ -238,6 +243,7 @@ func newWorld(t *testing.T, pr map[string]string) *world {
 		t.Fatal(err)
 	}
 	w.env = Env{Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Integ: integ, Mirror: m, Check: noTerms,
+		Gate:       integ.CheckHead,
 		Guardrails: []model.Guardrail{{ID: "G-05", Glob: ".github/**"}, {ID: "G-09", Glob: "internal/workspace/**"}}}
 	return w
 }

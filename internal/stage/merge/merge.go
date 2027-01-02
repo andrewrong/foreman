@@ -45,6 +45,9 @@ type Env struct {
 	// Check turns the squash commit message into privguard.Checked (D-126 5);
 	// without it, or when it fails, nothing is merged.
 	Check ops.Checker
+	// Gate checks what merging head would publish (D-740); without it, or when
+	// it fails, nothing is merged.
+	Gate func(ctx context.Context, reqID, head string) error
 }
 
 // Request is one merge attempt.
@@ -338,13 +341,17 @@ func Merge(ctx context.Context, env Env, call ops.Call, pr int, head string) (*m
 
 func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) (*model.Event, error) {
 	pr := r.PR
-	msg, err := ops.Check(env.Check, squashMessage(env, r.ReqID))
+	msg, err := ops.Check(wsintegrate.GateField(env.Check, r.ReqID, "merge message"), squashMessage(env, r.ReqID))
 	if err != nil {
 		err = fmt.Errorf("merge: squash message not sent: %w", err)
 		var refused *privguard.Refusal
 		if errors.As(err, &refused) { // a finding needs a person; a scanner that fails is retried
-			err = model.NeedsAction("合并提交信息没有通过隐私检查（owner 词表或隐私规则）；请检查需求标题与目标文字", err)
+			err = model.NeedsAction("合并提交信息"+wsintegrate.GateWhere(refused)+"没有通过隐私检查（owner 词表或隐私规则），未合并；"+
+				"这条信息只由需求号和 session_git 的姓名、邮箱组成，请检查它们与检查器配置", err)
 		}
+		return nil, err
+	}
+	if err := headGate(ctx, env, r.ReqID, head); err != nil {
 		return nil, err
 	}
 	if r.Claim != nil {
@@ -372,6 +379,26 @@ func merge(ctx context.Context, env Env, call ops.Call, r Request, head string) 
 		return nil, fmt.Errorf("merge: PR %d not merged: %s", pr, res.Message)
 	}
 	return &model.Event{Name: model.EventMerged, PR: pr, Head: res.SHA}, nil
+}
+
+// headGate checks the head that is about to be merged, whoever pushed it
+// (D-740): a finding needs a person, a check that cannot run is retried. The
+// merge request names this head, so one that moves is checked again.
+func headGate(ctx context.Context, env Env, reqID, head string) error {
+	if env.Gate == nil {
+		return errors.New("merge: no privacy gate set, nothing is merged")
+	}
+	err := env.Gate(ctx, reqID, head)
+	if err == nil {
+		return nil
+	}
+	err = fmt.Errorf("merge: head %s not merged: %w", short(head), err)
+	var refused *privguard.Refusal
+	if errors.As(err, &refused) {
+		err = model.NeedsAction("将要合并的提交没有通过隐私门禁，未合并。分支 foreman/"+reqID+" 上的这些提交需要改写（后续提交删掉不算）或确认词表，处理后用 foreman resume 继续：\n"+
+			wsintegrate.GateReport(refused), err)
+	}
+	return err
 }
 
 // conflictEvent is merge_conflict (S58) for GitHub's answer that the PR does
