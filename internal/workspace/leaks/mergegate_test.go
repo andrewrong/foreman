@@ -102,3 +102,40 @@ func TestPrTextBuiltinRules(t *testing.T) {
 		}
 	}
 }
+
+// Before a merge only two things of a commit object refuse nothing (D-740):
+// whose it is, and the signature GitHub puts on its own commits. Any other
+// header no scanner reads does.
+func TestMergeHeadWholeHeaders(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dir := testkit.ShortDir(t, "wh")
+	testkit.Git(t, dir, "init", "-q", "-b", "main")
+	testkit.Git(t, dir, "commit", "-q", "--allow-empty", "-m", "seed")
+	base := strings.TrimSpace(testkit.Git(t, dir, "rev-parse", "HEAD"))
+	tree := strings.TrimSpace(testkit.Git(t, dir, "rev-parse", "HEAD^{tree}"))
+	terms := filepath.Join(t.TempDir(), "terms.txt")
+	testkit.WriteFile(t, terms, gateWord+"\n")
+	const github = "GitHub <noreply@github.com>"
+	const other = "someone <someone@users.noreply.example>"
+	const signature = "gpgsig -----BEGIN PGP SIGNATURE-----\n \n abc\n -----END PGP SIGNATURE-----\n"
+	for _, c := range []struct {
+		name, committer, headers string
+		refused                  bool
+	}{
+		{"someone else's commit", other, "", false},
+		{"signed by GitHub", github, signature, false},
+		{"signed by someone", other, signature, true},
+		{"a tag behind GitHub's signature", github, signature + "mergetag object " + base + "\n", true},
+		{"an unknown header", github, "x-note held\n", true},
+	} {
+		file := filepath.Join(t.TempDir(), "commit")
+		testkit.WriteFile(t, file, "tree "+tree+"\nparent "+base+"\nauthor "+other+" 1800000000 +0000\ncommitter "+
+			c.committer+" 1800000000 +0000\n"+c.headers+"\nchange\n")
+		sha := strings.TrimSpace(testkit.Git(t, dir, "hash-object", "-t", "commit", "-w", file))
+		found, err := Whole(ctx, privguard.PushGate{TermsPath: terms}, dir, base, sha)
+		if err != nil || (len(found) > 0) != c.refused || (c.refused && found[0].Kind != "commit-header") {
+			t.Errorf("%s: found %v, err %v", c.name, found, err)
+		}
+	}
+}

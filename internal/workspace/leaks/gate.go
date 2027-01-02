@@ -29,6 +29,12 @@ import (
 // credentials of a fixed shape and, unless gate is built-in only, listed words
 // in the bytes a commit adds to a file holding a NUL byte, whatever its name.
 func Commits(ctx context.Context, gate privguard.PushGate, identities []string, dir string, revs ...string) ([]privguard.Finding, error) {
+	return commits(ctx, gate, identities, false, dir, revs...)
+}
+
+// commits is Commits; githubSigns lets through the signature on a commit GitHub
+// says it made itself.
+func commits(ctx context.Context, gate privguard.PushGate, identities []string, githubSigns bool, dir string, revs ...string) ([]privguard.Finding, error) {
 	scanners, err := rawScanners(gate)
 	if err != nil {
 		return nil, err
@@ -48,7 +54,7 @@ func Commits(ctx context.Context, gate privguard.PushGate, identities []string, 
 		if err != nil {
 			return nil, err
 		}
-		if kind := hidden(string(object), identities); kind != "" {
+		if kind := hidden(string(object), identities, githubSigns); kind != "" {
 			out = append(out, privguard.Finding{Rule: privguard.RuleCommit, Kind: kind, File: "commit:" + id[:8]})
 		}
 		changed, err := changedBlobs(ctx, dir, id, parents)
@@ -81,14 +87,23 @@ var identLine = regexp.MustCompile(`^(?:author|committer) (.*) \d+ [+-]\d{4}$`)
 // a control character (other than tab and line ends), a header foreman does not
 // write (a signature and a mergetag are never scanned), or an identity that is
 // not a configured one (the name in a noreply address is never scanned).
-func hidden(object string, identities []string) string {
+func hidden(object string, identities []string, githubSigns bool) string {
 	text := strings.ReplaceAll(object, "\r\n", "\n")
 	if strings.ContainsFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }) {
 		return "control-character"
 	}
 	head, _, _ := strings.Cut(text, "\n\n")
+	githubSigns = githubSigns && strings.Contains(head, "\ncommitter GitHub <noreply@github.com> ")
+	signature := false // within one: its further lines start with a space
 	for _, line := range strings.Split(strings.TrimRight(head, "\n"), "\n") {
-		switch key, _, _ := strings.Cut(line, " "); key {
+		key, _, _ := strings.Cut(line, " ")
+		if signature && key == "" {
+			continue
+		}
+		if signature = githubSigns && (key == "gpgsig" || key == "gpgsig-sha256"); signature {
+			continue
+		}
+		switch key {
 		case "tree", "parent":
 		case "author", "committer":
 			if m := identLine.FindStringSubmatch(line); len(identities) > 0 && (m == nil || !slices.Contains(identities, m[1])) {

@@ -12,8 +12,12 @@ import (
 // GateStops are the refusals of the privacy gate that no setting turns off
 // (D-708) in the commits of base..head GitHub does not have yet: what is
 // neither on defaultRef ("" when unknown) nor on a published requirement
-// branch. See leaks.Commits.
-func GateStops(ctx context.Context, gate privguard.PushGate, identities []string, dir, base, head, defaultRef string) ([]privguard.Finding, error) {
+// branch. See leaks.Commits. whole (before a merge, D-740) is leaks.Whole
+// instead, which covers all of that and the published commits too.
+func GateStops(ctx context.Context, gate privguard.PushGate, identities []string, dir, base, head, defaultRef string, whole bool) ([]privguard.Finding, error) {
+	if whole {
+		return leaks.Whole(ctx, gate, dir, base, head)
+	}
 	revs := []string{head, "^" + base}
 	if defaultRef != "" {
 		revs = append(revs, "^"+defaultRef)
@@ -30,11 +34,6 @@ func GateListWarnings(gate privguard.PushGate) int {
 		n += len(warnings)
 	}
 	return n
-}
-
-// GateWhole is leaks.Whole, the stops before a merge (D-740).
-func GateWhole(ctx context.Context, gate privguard.PushGate, dir, base, head string) ([]privguard.Finding, error) {
-	return leaks.Whole(ctx, gate, dir, base, head)
 }
 
 // GateLists stops a gate whose word lists are not there (leaks.CheckLists).

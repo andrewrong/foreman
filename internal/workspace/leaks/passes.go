@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
-	"slices"
 	"sync"
 
 	"github.com/andrewrong/privguard"
@@ -16,8 +15,7 @@ import (
 // (D-740). Whose a commit is, and the signature GitHub puts on its own, refuse
 // nothing there.
 func Whole(ctx context.Context, gate privguard.PushGate, dir, base, head string) ([]privguard.Finding, error) {
-	found, err := Commits(ctx, gate, nil, dir, head, "^"+base)
-	return slices.DeleteFunc(found, func(f privguard.Finding) bool { return f.Kind == "commit-header" }), err
+	return commits(ctx, gate, nil, true, dir, head, "^"+base)
 }
 
 // Passes remembers the heads a scan let through, in memory: a restart scans

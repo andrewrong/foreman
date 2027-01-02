@@ -2046,7 +2046,7 @@ decisions:
     # end D-738
   - id: D-740
     date: 2027-01-02
-    statement: "（任务 752；owner 要求补上隐私门禁的漏口。补充 D-126、D-708、D-738 ③，只在文本里引用，F8。）D-740：① 发出合并请求前，对将要合并的 head 跑与推送相同的门禁（merge-base..head）；提交对象与二进制文件的检查这里覆盖 GitHub 已有的提交，提交者身份与 GitHub 自己的签名头不作为拒绝理由。命中不合并、转人工，信息给文件:行号与类别、不含原文；扫描起不来、超时、报告无法解析按基建错误重试。合并请求带已检查的 head sha，head 变了由 GitHub 拒绝、下一轮重查。同一 head 通过后，词表不变时不重跑扫描器（结果只在内存，重启后再扫一次；上述提交对象与二进制检查仍每次合并前做）。② PR 文字被词表或内置规则替换时记一条日志：需求号、字段、行号、类别、个数，不含原文，不通知 owner。③ PR 文字与合并信息被拒的转人工提示写明字段、行号、类别。④ 分支名 foreman/<需求号> 在推送前按词表与内置规则检查，命中不推送、转人工，提示不复述分支名；命名规则不变。内置规则含 privguard 1.4.0 的 IPv6。"
+    statement: "（任务 752；owner 要求补上隐私门禁的漏口。补充 D-126、D-708、D-738 ③，只在文本里引用，F8。）D-740：① 发出合并请求前，对将要合并的 head 跑与推送相同的门禁（merge-base..head）；提交对象与二进制文件的检查这里覆盖 GitHub 已有的提交，提交者身份与 GitHub 自己的签名头不作为拒绝理由，只排除这两类（别人的签名、mergetag 等其他提交头仍拒绝）。命中不合并、转人工，信息给文件:行号与类别、不含原文；扫描起不来、超时、报告无法解析按基建错误重试。合并请求带已检查的 head sha，head 变了由 GitHub 拒绝、下一轮重查。同一 head 通过后，词表不变时不重跑扫描器（结果只在内存，重启后再扫一次；上述提交对象与二进制检查仍每次合并前做）。② PR 文字被词表或内置规则替换时记一条日志：需求号、字段、行号、类别、个数，不含原文，不通知 owner。③ PR 文字与合并信息被拒的转人工提示写明字段、行号、类别。④ 分支名 foreman/<需求号> 在推送前按词表与内置规则检查，命中不推送、转人工，提示不复述分支名；命名规则不变。内置规则含 privguard 1.4.0 的 IPv6。"
     enforced_by: "test:merge-head-privacy-gate；test:merge-head-moved-is-rechecked；test:merge-head-gate-rerun；test:merge-message-refused；test:pr-text-builtin-rules；test:pr-text-scan-timeout；test:push-branch-name-gate"
     status: active
     # end D-740

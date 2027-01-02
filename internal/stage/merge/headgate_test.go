@@ -2,11 +2,14 @@ package merge
 
 import (
 	"context"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/andrewrong/foreman/internal/spec/model"
+	"github.com/andrewrong/foreman/internal/testkit"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
+	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
 	"github.com/andrewrong/privguard"
 )
 
@@ -118,4 +121,46 @@ type refusedAt struct{}
 
 func (refusedAt) Check(string) (privguard.Checked, int, error) {
 	return privguard.Checked{}, 0, &privguard.Refusal{Findings: []privguard.Finding{{Rule: "gitleaks", Kind: "token", Line: 3}}}
+}
+
+// A header no scanner reads, on a head foreman did not push, merges nothing
+// (D-740); the reason names the commit and the kind.
+func TestMergeHeadHiddenHeader(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newWorld(t, map[string]string{"c.txt": "c\n"})
+	terms := filepath.Join(t.TempDir(), "terms.txt")
+	testkit.WriteFile(t, terms, "fixtureownerword\n")
+	w.integ.UsePushGuard(func(ctx context.Context, dir, base, head string) error { // the stops of the daemon's gate
+		found, err := wsintegrate.GateStops(ctx, privguard.PushGate{TermsPath: terms}, nil, dir, base, head, "", wsintegrate.MergeCheck(ctx))
+		if err == nil && len(found) > 0 {
+			err = &privguard.Refusal{Findings: found}
+		}
+		return err
+	})
+	w.outside(map[string]string{"d.txt": "d\n"})
+	w.run("fetch", "-q", w.remote, "foreman/r1")
+	object, err := w.git.Run(ctx, w.work, "cat-file", "commit", "FETCH_HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	headers, message, _ := strings.Cut(object, "\n\n")
+	file := filepath.Join(t.TempDir(), "commit")
+	testkit.WriteFile(t, file, headers+"\nmergetag held here\n\n"+message+"\n")
+	sha, err := w.git.Line(ctx, w.work, "hash-object", "-t", "commit", "-w", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.run("push", "-q", "-f", w.remote, sha+":refs/heads/foreman/r1")
+
+	_, err = Run(ctx, w.env, w.req())
+	reason, ok := model.ActionReason(err)
+	if !ok || len(w.gh.merges) != 0 {
+		t.Fatalf("want a hand-off and no merge, got %v, merges %v", err, w.gh.merges)
+	}
+	for _, want := range []string{"commit:" + sha[:8], "commit-header"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("reason lacks %q: %s", want, reason)
+		}
+	}
 }

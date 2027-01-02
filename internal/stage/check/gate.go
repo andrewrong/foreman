@@ -101,10 +101,7 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 // both runs the stops no setting turns off (D-708), privguard and, unless
 // waived, gitleaks; one refusal holds them all.
 func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base, head string) error {
-	stopped, err := integrate.GateStops(ctx, gate, p.Identities, dir, base, head, p.DefaultRef)
-	if p.Whole && err == nil {
-		stopped, err = integrate.GateWhole(ctx, gate, dir, base, head)
-	}
+	stopped, err := integrate.GateStops(ctx, gate, p.Identities, dir, base, head, p.DefaultRef, p.Whole)
 	if err != nil {
 		return err
 	}
