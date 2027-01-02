@@ -1473,8 +1473,8 @@ tests:
 - {"name":"test:pr-body-derive-unset-unchanged","covers":["D-258"]}
 - {"name":"test:pr-body-line-from-trailer","covers":["D-137"]}
 - {"name":"test:pr-body-must-match","covers":["D-100"]}
-- {"name":"test:pr-body-updated-before-push","covers":["D-235"]}
-- {"name":"test:pr-body-updated-on-open-pr","covers":["D-137"]}
+- {"name":"test:pr-body-updated-before-push","covers":["D-235","D-738"]}
+- {"name":"test:pr-body-updated-on-open-pr","covers":["D-137","D-738"]}
 - {"name":"test:pr-text-finding-or-trouble","covers":["D-708"]}
 - {"name":"test:pr-text-masks-phone-number","covers":["D-654"]}
 - {"name":"test:preflight-blocks-dispatch-and-hands-to-main","covers":["D-384"]}
@@ -1493,10 +1493,12 @@ tests:
 - {"name":"test:privacy-ask-answers-bare-json","covers":["D-660"]}
 - {"name":"test:privacy-ask-command","covers":["D-660","D-661"]}
 - {"name":"test:privacy-ask-refuses-anything-else","covers":["D-660"]}
+- {"name":"test:privacy-gate-at-every-github-exit","covers":["D-738"]}
 - {"name":"test:privacy-gate-panic-fails-closed","covers":["D-692"]}
 - {"name":"test:privacy-gate-required-list-missing-refuses","covers":["D-692"]}
 - {"name":"test:privacy-gate-run-is-recorded","covers":["D-692"]}
 - {"name":"test:privacy-gate-timeout-fails-closed","covers":["D-692"]}
+- {"name":"test:privacy-push-message-refused","covers":["D-738"]}
 - {"name":"test:privacy-repeat-restated-to-coder","covers":["D-160"]}
 - {"name":"test:privacy-review-attempt-limit-is-interrupted","covers":["D-660"]}
 - {"name":"test:privacy-review-config","covers":["D-660"]}

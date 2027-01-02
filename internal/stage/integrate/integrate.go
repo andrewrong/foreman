@@ -247,6 +247,10 @@ func pushBranch(ctx context.Context, env Env, r Request, head string) (string, *
 	if errors.As(err, &refused) {
 		return head, pushRefused(head, r.PR, refused), nil
 	}
+	var unsent *wsintegrate.GuardError
+	if errors.As(err, &unsent) { // the scan could not run: its words are not GitHub's (D-738)
+		return "", nil, err
+	}
 	tip, serr := syncAfterRefusedPush(ctx, env, r.ReqID, head, err)
 	return tip, nil, serr
 }
