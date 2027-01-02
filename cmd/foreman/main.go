@@ -106,6 +106,7 @@ func runStatus(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "foreman status: %v\n", err)
 		return 1
 	}
+	raw.WriteString(shorttmp.WindowTmpStatus(home, time.Local))
 	text, n, err := app.RedactSecrets(raw.String())
 	if err != nil {
 		fmt.Fprintf(stderr, "foreman status: %v\n", err)

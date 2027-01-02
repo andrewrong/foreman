@@ -151,6 +151,8 @@ type WorktreeSweep struct {
 	Repos    []string `toml:"repos"` // empty: off
 	Interval Duration `toml:"interval"`
 	Idle     Duration `toml:"idle"`
+	// WindowTmpApply lets the cleaning inside the windows' TMPDIRs delete (D-736).
+	WindowTmpApply bool `toml:"window_tmp_apply"`
 }
 
 // Ship configures "foreman ship" (D-267): the branches it merges into and

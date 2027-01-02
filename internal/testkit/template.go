@@ -81,7 +81,7 @@ func Counted[C, R any](t testing.TB, env string, ex, fallback func(context.Conte
 // goes back to init, commit and clone per case is noticed. Raise a ceiling only
 // for new cases.
 func RunCounted(env string, ceiling int64, run func() int) int {
-	dir, err := os.MkdirTemp(ShortRoot(), "tpl")
+	dir, err := os.MkdirTemp(ShortRoot(), "foreman-tpl-") // the sweep knows the name: a killed run leaves it (D-736)
 	if err != nil {
 		panic(err)
 	}

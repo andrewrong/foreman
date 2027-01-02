@@ -130,6 +130,21 @@ func ReclaimTmp(root, home string, live map[string]bool, now time.Time) ([]strin
 	})
 }
 
+// WindowTmp is shorttmp.WindowTmp.
+type WindowTmp = shorttmp.WindowTmp
+
+// CleanWindowTmp is the cleaning inside the windows' own TMPDIRs (D-736); w
+// carries the root, the home and the switch, free and onVolume are
+// VolumeFree's reading. It returns the log lines.
+func CleanWindowTmp(w WindowTmp, now time.Time, free int, onVolume bool) []string {
+	wall, ok := shorttmp.FileTimeNow(w.Root, now)
+	if !ok {
+		return nil
+	}
+	w.Now, w.OnVolume, w.Pressed = wall, onVolume, onVolume && free < shorttmp.LowFree
+	return w.Due(now)
+}
+
 // VolumeFree is shorttmp.Gauge.VolumeFree of the tmp root.
 func VolumeFree(root string) (int, bool) { return shorttmp.Gauge{Root: root}.VolumeFree() }
 

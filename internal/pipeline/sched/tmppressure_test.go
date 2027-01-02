@@ -298,3 +298,47 @@ func TestTmpPressureOffOutsideRamDisk(t *testing.T) {
 		t.Error("a mount point was not taken for a volume of its own")
 	}
 }
+
+// test:tick-cleans-window-tmp (D-736): the daemon's Tick reports what it would
+// remove from a window's TMPDIR and removes it only once the switch is on; it
+// looks hourly, and on every sweep when the RAM disk is short.
+func TestTickCleansWindowTmp(t *testing.T) {
+	e := newPressureEnv(t)
+	if err := os.MkdirAll(filepath.Join(e.home, "windows", "demo"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	e.s.d.TmpChanged = func(string) time.Time { return time.Time{} }
+	// the real listing has its own test in shorttmp; a CI image may lack lsof
+	e.s.d.TmpOpen = func() (map[uint64]bool, error) { return map[uint64]bool{}, nil }
+	dir := shorttmp.WindowName(e.home, "demo")
+	stale := e.file(t, filepath.Join(dir, "stale", "f"), 3<<20, 4*24*time.Hour)
+	young := e.file(t, filepath.Join(dir, "young", "f"), 1, time.Hour)
+	log := func() string { out := strings.Join(e.lines, "\n"); e.lines = nil; return out }
+
+	e.sweep(t)
+	present(t, true, stale, young)
+	if got := log(); !strings.Contains(got, "window tmp demo: would remove stale (3 MiB, idle 96h)") {
+		t.Fatalf("report-only log:\n%s", got)
+	}
+	if got := shorttmp.WindowTmpStatus(e.home, time.UTC); !strings.Contains(got, "demo") || !strings.Contains(got, "平时会删 1 项") {
+		t.Fatalf("status:\n%s", got)
+	}
+
+	e.s.d.WindowTmpApply = true
+	e.sweep(t) // within the hour: nothing happens
+	present(t, true, stale)
+	e.clk.Advance(time.Hour)
+	e.sweep(t)
+	present(t, false, stale)
+	present(t, true, young)
+	if got := log(); !strings.Contains(got, "window tmp demo: removed stale (3 MiB, idle 96h)") {
+		t.Fatalf("apply log:\n%s", got)
+	}
+
+	// short of space: the next sweep does not wait for the hour
+	cache := e.file(t, filepath.Join(dir, "node-compile-cache", "f"), 1, 3*time.Hour)
+	e.free = shorttmp.LowFree - 1
+	e.sweep(t)
+	present(t, false, cache)
+	present(t, true, young)
+}
