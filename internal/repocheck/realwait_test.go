@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -69,36 +70,47 @@ func isTestSupport(fset *token.FileSet, f *ast.File) bool {
 	return false
 }
 
-// realWaitKind names what fn does to the clock, or "" when it is not a real-clock
-// call under the rules for test (test support) or production code. Methods
-// (time.Time.After) are not the package functions.
-func realWaitKind(fn *types.Func, test bool) string {
-	if fn.Pkg() == nil || fn.Type().(*types.Signature).Recv() != nil {
-		return ""
+// clockUse names what the function name of the package path does to the clock, or
+// "" when using it is allowed in test (test support) or production code.
+func clockUse(path, name string, test bool) string {
+	if slices.Contains(realWaitFuncs()[path], name) {
+		return "waits on"
 	}
-	for _, name := range realWaitFuncs()[fn.Pkg().Path()] {
-		if fn.Name() == name {
-			return "waits on"
-		}
-	}
-	if !test && fn.Pkg().Path() == "time" && fn.Name() == "Now" {
+	if !test && path == "time" && name == "Now" {
 		return "reads"
 	}
 	return ""
 }
 
+// realWaitKind is clockUse of fn. Methods (time.Time.After) are not the package
+// functions.
+func realWaitKind(fn *types.Func, test bool) string {
+	if fn.Pkg() == nil || fn.Type().(*types.Signature).Recv() != nil {
+		return ""
+	}
+	return clockUse(fn.Pkg().Path(), fn.Name(), test)
+}
+
+// realWaitRules says how f of the package pkgPath is checked: whether under the
+// rules for test support, and the marker and marked lines that allow a use.
+// checked is false for the production files of internal/clock.
+func realWaitRules(fset *token.FileSet, f *ast.File, pkgPath string) (test bool, marker string, marked map[int]bool, checked bool) {
+	test = isTestSupport(fset, f)
+	marker = realClockMarker
+	if test {
+		marker = hangGuardMarker
+	} else if pkgPath == "internal/clock" || strings.HasSuffix(pkgPath, "/internal/clock") {
+		return test, marker, nil, false
+	}
+	return test, marker, markedLines(fset, f, marker), true
+}
+
 func runRealWait(pass *analysis.Pass) (any, error) {
-	clockPkg := pass.Pkg.Path() == "internal/clock" || strings.HasSuffix(pass.Pkg.Path(), "/internal/clock")
 	for _, f := range pass.Files {
-		test := isTestSupport(pass.Fset, f)
-		if clockPkg && !test {
+		test, marker, marked, checked := realWaitRules(pass.Fset, f, pass.Pkg.Path())
+		if !checked {
 			continue
 		}
-		marker := realClockMarker
-		if test {
-			marker = hangGuardMarker
-		}
-		marked := markedLines(pass.Fset, f, marker)
 		ast.Inspect(f, func(n ast.Node) bool {
 			id, ok := n.(*ast.Ident)
 			if !ok {
@@ -192,17 +204,55 @@ func covering(pkgs []*packages.Package) []*packages.Package {
 	return out
 }
 
-// realWaitFindings type-checks every file of the module, tests included, and
-// runs the analyzer over it.
-func realWaitFindings(t *testing.T, root string) []string {
+// mayWait reports whether f can hold a finding. A waiting function is reached
+// only through an import of its package: as a qualified name, or by its bare name
+// after a dot import. It goes by syntax alone, so the type check still decides.
+func mayWait(fset *token.FileSet, f *ast.File, pkgPath string) bool {
+	test, _, marked, checked := realWaitRules(fset, f, pkgPath)
+	if !checked {
+		return false
+	}
+	found := false
+	for _, imp := range f.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil || realWaitFuncs()[path] == nil {
+			continue
+		}
+		local := path
+		if imp.Name != nil {
+			local = imp.Name.Name
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			var id *ast.Ident
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if x, ok := n.X.(*ast.Ident); ok && x.Name == local {
+					id = n.Sel
+				}
+			case *ast.Ident:
+				if local == "." {
+					id = n
+				}
+			}
+			if id != nil && clockUse(path, id.Name, test) != "" && !marked[fset.Position(id.Pos()).Line] {
+				found = true
+			}
+			return !found
+		})
+	}
+	return found
+}
+
+// loadModule loads the packages matching patterns in root, their tests included.
+func loadModule(t *testing.T, root string, mode packages.LoadMode, patterns ...string) []*packages.Package {
 	t.Helper()
 	cfg := &packages.Config{
-		Mode: packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedImports |
-			packages.NeedDeps | packages.NeedExportFile,
+		Mode: mode | packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedImports |
+			packages.NeedDeps,
 		Dir:   root,
 		Tests: true,
 	}
-	pkgs, err := packages.Load(cfg, "./...")
+	pkgs, err := packages.Load(cfg, patterns...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +261,52 @@ func realWaitFindings(t *testing.T, root string) []string {
 			t.Fatalf("%s: %v", pkg.ID, pkg.Errors[0])
 		}
 	}
-	pkgs = covering(pkgs)
+	return pkgs
+}
+
+// realWaitSuspects parses every file of the module, tests included, and returns
+// those that may wait.
+func realWaitSuspects(t *testing.T, root string) map[string]bool {
+	t.Helper()
+	suspects, seen := map[string]bool{}, map[string]bool{}
+	fset := token.NewFileSet()
+	for _, pkg := range loadModule(t, root, 0, "./...") {
+		for _, name := range pkg.GoFiles {
+			// A generated test main is outside the module and imports no clock.
+			if seen[name] {
+				continue
+			}
+			seen[name] = true
+			f, err := parser.ParseFile(fset, name, nil, parser.ParseComments)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if mayWait(fset, f, pkg.PkgPath) {
+				suspects[name] = true
+			}
+		}
+	}
+	return suspects
+}
+
+// realWaitFindings runs the analyzer over every file of the module that may wait,
+// tests included. Only their packages are compiled to export data and
+// type-checked: doing so for the whole module took over a minute on CI.
+func realWaitFindings(t *testing.T, root string) []string {
+	t.Helper()
+	suspects := realWaitSuspects(t, root)
+	if len(suspects) == 0 {
+		return nil
+	}
+	var dirs []string
+	for name := range suspects {
+		dirs = append(dirs, filepath.Dir(name))
+	}
+	slices.Sort(dirs)
+	pkgs := covering(loadModule(t, root, packages.NeedExportFile, slices.Compact(dirs)...))
+	pkgs = slices.DeleteFunc(pkgs, func(pkg *packages.Package) bool {
+		return !slices.ContainsFunc(pkg.GoFiles, func(f string) bool { return suspects[f] })
+	})
 	checked := make([]checkedPackage, len(pkgs))
 	errs := make([]error, len(pkgs))
 	var wg sync.WaitGroup
