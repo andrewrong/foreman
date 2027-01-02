@@ -86,7 +86,7 @@ func TestPrTextBuiltinRules(t *testing.T) {
 	if _, _, err := c.Check("clean"); err != nil || log.Len() != 0 {
 		t.Fatalf("a clean text: err %v log %s", err, log.String())
 	}
-	private := []string{"someone@" + "corp-fixture.io", "/" + "Us" + "ers/someone/x", "db.corp-fixture.io:" + "5432", "10.20." + "30.40", "with " + gateWord}
+	private := []string{"someone@" + "corp-fixture.io", "/" + "Us" + "ers/someone/x", "db.corp-fixture.io:" + "5432", "10.20." + "30.40", "with " + gateWord, "fd12" + ":" + "3456" + ":" + "789a" + "::" + "1f"}
 	out, n, err := c.Check("keep\n" + strings.Join(private, "\n"))
 	if err != nil || n != len(private) {
 		t.Errorf("replaced %d of %d, err %v:\n%s", n, len(private), err, out.String())
@@ -96,7 +96,7 @@ func TestPrTextBuiltinRules(t *testing.T) {
 			t.Errorf("line %d was sent or logged", i+2)
 		}
 	}
-	for _, want := range []string{"req=r9", "field=body", "2:email", "6:owner-literal", "count=5"} {
+	for _, want := range []string{"req=r9", "field=body", "2:email", "6:owner-literal", "7:ipv6", "count=6"} {
 		if !strings.Contains(log.String(), want) {
 			t.Errorf("log lacks %s: %s", want, log.String())
 		}
