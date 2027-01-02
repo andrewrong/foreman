@@ -15,13 +15,11 @@ import (
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
 )
 
-// test:external-commit-rewritten-to-merge (D-741): someone else pushes to the
-// pull request while CI runs. The new head is taken at once; the merge gate
-// refuses it without a coder, asking for a rewrite or a cancel; the rewritten
-// branch is adopted on continue and merged.
-func TestExternalCommitRewrittenToMerge(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
+// pendingPR composes a daemon and drives its requirement to ci_wait on an
+// opened pull request whose CI stays pending. tune, if set, changes the config;
+// terms, if not empty, replaces the owner's word list.
+func pendingPR(t *testing.T, tune func(*app.Config), terms string) (*Fixture, *app.App, *FakeGitHub, *clock.Fake) {
+	t.Helper()
 	q := NewScriptQueue(t)
 	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
 	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
@@ -30,13 +28,17 @@ func TestExternalCommitRewrittenToMerge(t *testing.T) {
 	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
 	cfg := f.Config(clk, ghURL, nil)
 	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, 50
-	cfg.Leaks = leaks.Scanner{Argv: []string{newSwitchedScanner(t).path()}}
-	a, err := app.Compose(ctx, cfg)
+	if tune != nil {
+		tune(&cfg)
+	}
+	a, err := app.Compose(context.Background(), cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { a.Close() })
-	writeList(t, app.TermsPath(cfg.Home), "fixtureownerword\nquxmarker\n")
+	if terms != "" {
+		writeList(t, app.TermsPath(cfg.Home), terms)
+	}
 	Seed(t, a, clk)
 	gh.Set(func() { gh.Pending = true })
 	DriveBlueprint(t, a, clk, 120, "ci_wait")
@@ -46,6 +48,18 @@ func TestExternalCommitRewrittenToMerge(t *testing.T) {
 		}
 		tickOnce(t, a, clk)
 	}
+	return f, a, gh, clk
+}
+
+// test:external-commit-rewritten-to-merge (D-741): someone else pushes to the
+// pull request while CI runs. The new head is taken at once; the merge gate
+// refuses it without a coder, asking for a rewrite or a cancel; the rewritten
+// branch is adopted on continue and merged.
+func TestExternalCommitRewrittenToMerge(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	scanner := newSwitchedScanner(t)
+	f, a, gh, clk := pendingPR(t, func(cfg *app.Config) { cfg.Leaks = leaks.Scanner{Argv: []string{scanner.path()}} }, "fixtureownerword\nquxmarker\n")
 
 	branch := "foreman/" + ReqID
 	ours := f.RemoteSHA("refs/heads/" + branch)
@@ -108,28 +122,7 @@ func TestExternalCommitRewrittenToMerge(t *testing.T) {
 // past foreman's head while CI runs hands over at once and merges nothing.
 func TestExternalCommitLostHandedOff(t *testing.T) {
 	t.Parallel()
-	q := NewScriptQueue(t)
-	q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
-	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
-	f := NewFixture(t)
-	clk := clock.NewFake(time.Unix(1_800_000_000, 0))
-	gh, ghURL := NewFakeGitHub(t, func(branch string) string { return f.RemoteSHA("refs/heads/" + branch) })
-	cfg := f.Config(clk, ghURL, nil)
-	cfg.ScriptFor, cfg.SessionMaxTurns = q.Pick, 50
-	a, err := app.Compose(context.Background(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { a.Close() })
-	Seed(t, a, clk)
-	gh.Set(func() { gh.Pending = true })
-	DriveBlueprint(t, a, clk, 120, "ci_wait")
-	for range 120 {
-		if len(gh.Created) > 0 {
-			break
-		}
-		tickOnce(t, a, clk)
-	}
+	f, a, gh, clk := pendingPR(t, nil, "")
 	testkit.Git(t, f.Remote, "update-ref", "refs/heads/foreman/"+ReqID, "refs/heads/main")
 	gh.Set(func() { gh.Pending = false })
 	DriveBlueprint(t, a, clk, 120, "handed_off")
