@@ -66,6 +66,14 @@ func TestCiWatchPollsAtBoundedInterval(t *testing.T) {
 	branch := "refs/heads/foreman/" + ReqID
 	pushed := s.F.RemoteSHA(branch)
 	base := s.F.RemoteSHA("refs/heads/main")
+	// The probe: the remote branch is behind while the pull request API still
+	// shows the pushed head (pinned), so foreman keeps waiting as for a GitHub
+	// lag. A remote rewind the pull request shows is a hand-off instead (D-741).
+	// This test guards the poll rate and no re-push of an unchanged head; no
+	// re-push while the pull request head differs is guarded by
+	// TestExternalCommitLostHandedOff.
+	headOf := s.Gh.HeadOf
+	s.Gh.Set(func() { s.Gh.HeadOf = func(string) string { return pushed } })
 	s.F.Must(s.F.Git.Run(ctx, s.F.Remote, "update-ref", branch, base))
 
 	// 20 simulated minutes: 14 polls a minute apart in the first 15 minutes,
@@ -121,7 +129,8 @@ func TestCiWatchPollsAtBoundedInterval(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.F.Must(s.F.Git.Run(ctx, s.App.Integ.Path, "update-ref", "refs/heads/foreman/"+ReqID, next, head))
-	s.Tick() // the push is not throttled
+	s.Gh.Set(func() { s.Gh.HeadOf = headOf }) // the probe is over
+	s.Tick()                                  // the push is not throttled
 	if got := s.F.RemoteSHA(branch); got != next {
 		t.Fatalf("remote branch is %s after the new head, want %s", got, next)
 	}

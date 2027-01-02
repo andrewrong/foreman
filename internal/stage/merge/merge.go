@@ -253,10 +253,11 @@ func syncLocal(ctx context.Context, env Env, reqID, head string) error {
 	if local == head {
 		return nil
 	}
-	if _, err := env.Integ.AdoptRemote(ctx, reqID); err != nil {
-		return err
+	_, err = env.Integ.AdoptPushed(ctx, reqID)
+	if errors.Is(err, wsintegrate.ErrDiverged) {
+		return ctxmd.DivergedHandoff(reqID, err)
 	}
-	return nil
+	return err
 }
 
 // rereview is S46: the head moved since the last review and the default
@@ -395,8 +396,9 @@ func headGate(ctx context.Context, env Env, reqID, head string) error {
 	err = fmt.Errorf("merge: head %s not merged: %w", short(head), err)
 	var refused *privguard.Refusal
 	if errors.As(err, &refused) {
-		err = model.NeedsAction("将要合并的提交没有通过隐私门禁，未合并。分支 foreman/"+reqID+" 上的这些提交需要改写（后续提交删掉不算）或确认词表，处理后用 foreman resume 继续：\n"+
-			wsintegrate.GateReport(refused), err)
+		err = model.NeedsAction(model.PublishedRefusalPrefix+"。位置（文件@提交号:行号 类别）：\n"+wsintegrate.GateReport(refused)+
+			"\nforeman 不派 coder：它改不了已推送的提交，foreman 也不强制推送。请推提交的人改写分支 foreman/"+reqID+
+			"，把这些内容从提交历史里去掉（另提交删掉不算），之后继续（foreman continue "+reqID+"）；或取消需求（foreman cancel "+reqID+"）", err)
 	}
 	return err
 }

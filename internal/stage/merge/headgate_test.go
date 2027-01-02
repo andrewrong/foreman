@@ -164,3 +164,16 @@ func TestMergeHeadHiddenHeader(t *testing.T) {
 		}
 	}
 }
+
+// test:external-commit-lost-never-merged (D-741): a remote branch that went back
+// past foreman's head is not merged, even though that head passed CI before.
+func TestExternalCommitLostNeverMerged(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t, map[string]string{"c.txt": "c\n"})
+	w.run("push", "-q", "--force", w.remote, "main:refs/heads/foreman/r1")
+	_, err := Run(context.Background(), w.env, w.req())
+	reason, ok := model.ActionReason(err)
+	if !ok || !strings.Contains(reason, "foreman 之外被改动") || len(w.gh.merges) != 0 {
+		t.Fatalf("want a hand-off and no merge, got %v, merges %v", err, w.gh.merges)
+	}
+}

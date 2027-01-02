@@ -116,28 +116,30 @@ type Machine struct {
 	HandoffFrom     string             `json:"handoff_from,omitempty"`     // state the requirement was in when handed off (D-291)
 	HandoffEvent    string             `json:"handoff_event,omitempty"`    // event that handed it off (D-713)
 	HandoffConflict bool               `json:"handoff_conflict,omitempty"` // the hand-off was a real content conflict with the default branch (D-298)
-	HandoffClass    string             `json:"handoff_class,omitempty"`    // who the hand-off is for: foreman | requirement | owner (D-454)
-	Fault           string             `json:"fault,omitempty"`            // event of a hand-off caused by foreman itself: the dev session's, not the owner's (D-368)
-	InfraKey        string             `json:"infra_key,omitempty"`        // the last infra error, run-specific parts removed and hashed (D-368)
-	InfraSame       int                `json:"infra_same,omitempty"`       // infra events in a row with InfraKey
-	FaultRelease    string             `json:"fault_release,omitempty"`    // the release that handed off on a fault
-	ResumedReleases []string           `json:"resumed_releases,omitempty"` // releases that have already resumed it once
-	ResumedFault    string             `json:"resumed_fault,omitempty"`    // the fault of the last automatic resume
-	ApprovedSHA     string             `json:"guardrail_approved_sha,omitempty"`
-	ReviewedSHA     string             `json:"last_reviewed_sha,omitempty"`
-	Waivers         []Waiver           `json:"waivers,omitempty"`
-	Merged          int                `json:"merged,omitempty"`
-	DropReason      string             `json:"dropped_reason,omitempty"`
-	Branch          string             `json:"branch,omitempty"`       // the one branch of the requirement (inv2)
-	Pending         []string           `json:"pending,omitempty"`      // stages a repair must still pass, in order (inv6)
-	RepairKind      string             `json:"repair_kind,omitempty"`  // event that opened the current repair round (D-301)
-	PartsTotal      int                `json:"parts_total,omitempty"`  // D-593: parts of a requirement bundle; 0 = an ordinary requirement
-	PartIdx         int                `json:"part_idx,omitempty"`     // D-593: the part being built, from 0
-	CostBase        float64            `json:"cost_base,omitempty"`    // D-593: the spend when the current part began; its cap starts there
-	BaseCap         float64            `json:"base_cap,omitempty"`     // D-642: the cap the current budget started with; a higher one was raised
-	OpusCap         bool               `json:"opus_cap,omitempty"`     // D-651: the current budget was widened for Opus coding
-	Started         Started            `json:"started,omitzero"`       // D-651: what the last started coder session runs on
-	FreshRepair     bool               `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
+	// HandoffPublished: the merge gate refused commits already on GitHub (D-741).
+	HandoffPublished bool     `json:"handoff_published,omitempty"`
+	HandoffClass     string   `json:"handoff_class,omitempty"`    // who the hand-off is for: foreman | requirement | owner (D-454)
+	Fault            string   `json:"fault,omitempty"`            // event of a hand-off caused by foreman itself: the dev session's, not the owner's (D-368)
+	InfraKey         string   `json:"infra_key,omitempty"`        // the last infra error, run-specific parts removed and hashed (D-368)
+	InfraSame        int      `json:"infra_same,omitempty"`       // infra events in a row with InfraKey
+	FaultRelease     string   `json:"fault_release,omitempty"`    // the release that handed off on a fault
+	ResumedReleases  []string `json:"resumed_releases,omitempty"` // releases that have already resumed it once
+	ResumedFault     string   `json:"resumed_fault,omitempty"`    // the fault of the last automatic resume
+	ApprovedSHA      string   `json:"guardrail_approved_sha,omitempty"`
+	ReviewedSHA      string   `json:"last_reviewed_sha,omitempty"`
+	Waivers          []Waiver `json:"waivers,omitempty"`
+	Merged           int      `json:"merged,omitempty"`
+	DropReason       string   `json:"dropped_reason,omitempty"`
+	Branch           string   `json:"branch,omitempty"`       // the one branch of the requirement (inv2)
+	Pending          []string `json:"pending,omitempty"`      // stages a repair must still pass, in order (inv6)
+	RepairKind       string   `json:"repair_kind,omitempty"`  // event that opened the current repair round (D-301)
+	PartsTotal       int      `json:"parts_total,omitempty"`  // D-593: parts of a requirement bundle; 0 = an ordinary requirement
+	PartIdx          int      `json:"part_idx,omitempty"`     // D-593: the part being built, from 0
+	CostBase         float64  `json:"cost_base,omitempty"`    // D-593: the spend when the current part began; its cap starts there
+	BaseCap          float64  `json:"base_cap,omitempty"`     // D-642: the cap the current budget started with; a higher one was raised
+	OpusCap          bool     `json:"opus_cap,omitempty"`     // D-651: the current budget was widened for Opus coding
+	Started          Started  `json:"started,omitzero"`       // D-651: what the last started coder session runs on
+	FreshRepair      bool     `json:"fresh_repair,omitempty"` // the active session is the first of a repair round: it gets the handoff note (D-301)
 }
 
 // Started is the coder session a process was last started for, with the model
@@ -170,6 +172,7 @@ type Event struct {
 	FailingTests []string      // check_fail, ci_fail: the failed gates or tests, written to the findings (D-242)
 	LogTail      string        // check_fail, ci_fail: what the gate reported, written to the findings (D-242)
 	Findings     []Finding     // review_changes: the reviewer's items, written to the findings (D-244)
+	Published    bool          // needs_action: the merge gate refused commits already on GitHub (D-741)
 	Conflict     bool          // check_fail, merge_conflict, merge_back_conflict: a real content conflict with the default branch (D-298)
 	Detail       string        // failure output or the coder's env_blocked note; told to the owner as it came, read by Decide only to tell whether two infra errors are the same one (D-368)
 	Release      string        // the foreman release applying the event (D-368)

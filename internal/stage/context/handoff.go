@@ -3,6 +3,8 @@ package context
 import (
 	"fmt"
 	"strings"
+
+	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
 // MaxHandoffBytes caps the stat inside a handoff note.
@@ -76,4 +78,11 @@ func handoffNote(in Input) []string {
 		out = append(out, fmt.Sprintf("- outcome %s: %s", a.Outcome, clipRunes(strings.TrimSpace(a.Note), 500)))
 	}
 	return out
+}
+
+// DivergedHandoff is the hand-off of a remote requirement branch that no longer
+// holds foreman's commits (D-151, D-741).
+func DivergedHandoff(reqID string, err error) error {
+	return model.NeedsAction("需求分支在 foreman 之外被改动：远端分支与 foreman 本地的提交已分叉。foreman 不会强制推送；"+
+		"请查看远端 foreman/"+reqID+" 分支上多出的提交，处理好（合并或删除该分支）之后用 foreman resume 继续", err)
 }

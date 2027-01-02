@@ -201,6 +201,7 @@ func applyGuard(m *Machine, ev *Event, dim, v string) {
 			m.HandoffFrom = Coding
 		}
 		m.HandoffConflict = v == "conflict"
+		m.HandoffPublished = v == "published"
 	case "fault":
 		m.Fault, m.FaultRelease, ev.Release = "unexpected|k", "v1", "v2"
 		if v == "held" {

@@ -213,7 +213,7 @@ blueprint:
     granted:  [new, already]            # guardrail_hit：该 head 是否已被 owner 批准过（已批准则不触发，S47 同理）
     plan:     [pending, done]           # 仅 B08 用：test_planning 阶段已于 D-282 取消，plan=pending 是取消前交接的旧需求；其余按 done
     branch:   [moved, unchanged]        # handed_off 的 owner_continue：分支 head 相对交接时是否已前进（owner 已推送修复）
-    from:     [coding, conflict, other] # handed_off 的 owner_continue：交接发生时的状态是否 coding（coder 从没给出被接受的结果，D-291），或需求在 waiting 或 queued 交接且还没有任何 coder 会话（D-509：repair 与 continue 都需要已有会话，没有会话就当 coding 类，B102）；交接是否由与默认分支或需求分支的真实内容冲突引起（conflict，D-298）；其余状态与旧需求为 other
+    from:     [coding, conflict, other, published] # handed_off 的 owner_continue：交接发生时的状态是否 coding（coder 从没给出被接受的结果，D-291），或需求在 waiting 或 queued 交接且还没有任何 coder 会话（D-509：repair 与 continue 都需要已有会话，没有会话就当 coding 类，B102）；交接是否由与默认分支或需求分支的真实内容冲突引起（conflict，D-298）；其余状态与旧需求为 other；published = 合并门禁拒绝了已推送提交的交接（D-741，先于 conflict）
     parts:    [last, more]              # D-593：需求包（requirement bundle）里正在审的部分是否还有后续部分；普通需求永远是 last（parts_total=0）
     reminded: [no, yes]                 # hold 的 H17 式提醒是否已发过
     fault:    [resumable, held]         # handed_off 的 new_release（D-368）：交接是否 foreman 自身故障（infra、silent、foreman_defect、unexpected，或 check_fail 且同一失败签名已在另一个需求的 handed_off 上，D-382），且当前版本既不是交接时的版本、也还没自动恢复过它
@@ -371,13 +371,14 @@ blueprint:
     - { id: B121, from: [handed_off], event: owner_revise, to: queued, effects: [start_over, close_findings, "set:next_session=part", release_hold], note: "D-713：需求窗口以同一 req_id 重提需求包剩余部分（收件箱发出）。只接受：handoff_class requirement，或 reviewing 里因 review_changes 且 repair_rounds 到顶的交接（旧交接没有 handoff_event 时按评审处理）；其余拒绝。start_over 把修复轮、签名、计数、pending、post_handoff 清零，close_findings 关掉针对旧文本的 review 与 check finding；下一次 dispatch 起新的 coder 会话（mode part），分支与已完成部分的提交不动。同一事务里 spec 换成重提的部分并清掉旧的重试 guidance；仍开着的交接询问按离开 handed_off 的通则置 moot" }
     # ---- owner 放弃：任何非终态 ----
     - { id: B106, from: [handed_off], event: owner_continue, guard: { plan: done, from: conflict }, to: queued, effects: ["set:repair_rounds=retry", "set:next_session=repair", release_hold], note: "D-298：交接由与默认分支或需求分支的真实内容冲突引起（B44/B43/B73/B72/B104/B105 等，事件带 conflict 标记）：不论分支 head 是否前进，都回到 queued 派 coder 合并默认分支并解决冲突（repair_rounds 置 1、签名清空、post_handoff 清除，同 B101），不再在未变的 head 上重跑 check（那会遇到同一冲突、耗尽最后一轮并再次交接）" }
+    - { id: B135, from: [handed_off], event: owner_continue, guard: { plan: done, from: published }, to: ci_wait, effects: ["set:repair_rounds=spent", "set:post_handoff=true", "create_run:ci_watch", release_hold], note: "D-741：合并门禁拒绝了已推送的提交（coder 改不了，不强制推送）：不派任何会话；推提交的人改写分支后 foreman 取改写后的远端分支，重跑 CI 与门禁；没改写则门禁再次拒绝" }
     - { id: B99, from: [queued, coding, checking, reviewing, ci_wait, merging, waiting, hold_turns, hold_cost, hold_review, hold_env, hold_guardrail, hold_privacy, handed_off], event: owner_drop, to: dropped, effects: [kill_run, drop_requirement, release_session_repo], note: "dropped_reason 必填（ACR-05）" }
   not_applicable: "table 之外的 (state, event, guard) 全部显式拒绝，含：终态的任何事件；hold_cost 的 owner_raise_cost(not_raises)（保持 hold，提示需要更高的上限）；hold_* 之外收到 owner_continue / owner_grant / owner_split；非 coding 状态收到 coder 事件；非 merging 状态收到 merged。拒绝本身不改状态，也不消耗任何计数"
   invariants:   # Transition 之后在每个状态上都成立；测试在每次转移后检查（test:blueprint-invariants-hold-after-every-transition）
     - { id: inv1,  rule: "repair_rounds ≤ 2；任何计数不超过其 cap；owner_continue 不重置 repair_rounds（B101 例外：handed_off 且分支未前进时置 1，D-243；B106 同，D-298；B117 同：新的一部分从 0 开始，D-593；B121 同：重提的部分从 0 开始，D-713）" }
     - { id: inv2,  rule: "每个需求恰有一个分支（一个 refs/foreman 分支与一个 PR）；修复轮、续行、第 2 轮新会话都在同一分支上，不新建分支" }
     - { id: inv3,  rule: "同一需求同一时刻最多一个活动 coder 会话；第 1 轮修复的会话 id 等于原会话，第 2 轮修复的会话 id 不同于原会话" }
-    - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作；handed_off 只有 owner_revise（B121，D-713）与 owner_continue（B97 from=other 且 branch=moved、B101 from=other 且 branch=unchanged、B102 from=coding，D-291；B106 from=conflict，D-298）、new_release（B111/B112，D-368）与 owner_drop 出口" }
+    - { id: inv4,  rule: "状态进入 handed_off、dropped、done、rejected 之后，不再创建任何 Run、检查、CI 观察或合并动作；handed_off 只有 owner_revise（B121，D-713）与 owner_continue（B97 from=other 且 branch=moved、B101 from=other 且 branch=unchanged、B102 from=coding，D-291；B106 from=conflict，D-298；B135 from=published，D-741）、new_release（B111/B112，D-368）与 owner_drop 出口" }
     - { id: inv5,  rule: "状态属于声明的状态集；终态没有出口；每个非终态至少有一个出口事件，并有 deadline 或有界的等待说明（C-02）" }
     - { id: inv6,  rule: "每次进入修复（queued with next_session=repair）之后，必走完整 checking → reviewing → ci_wait → merging，不跳过任何一段" }
     - { id: inv7,  rule: "coder 累计回合单调不减；hold_turns 只在累计回合达到当前上限时进入；上限起点按规模分档（D-642），每次 owner 继续 +100（或 owner 另给的数）" }

@@ -106,6 +106,16 @@ func TestPublishEqualTreeDivergenceAdoptsRemote(t *testing.T) {
 	if got, _ := w.integ.BranchSHA(ctx, "r1"); got != remoteTip || res.Head != remoteTip {
 		t.Fatalf("local %s, result head %s; want the remote tip %s", got, res.Head, remoteTip)
 	}
+
+	// D-741: a pull request showing another head
+	// while the remote branch has foreman's is only GitHub lagging.
+	w.gh.pr.Head.SHA = strings.Repeat("0", 40)
+	r := w.req(true, 7)
+	r.PushedHead = remoteTip
+	res, err = Run(ctx, w.env, r)
+	if err != nil || res.Event == nil || res.Event.Name != model.EventDeadlinePassed || res.Head != remoteTip {
+		t.Fatalf("lagging pull request: %+v %v", res, err)
+	}
 }
 
 // A branch whose remote history differs in content stays a hand-off, also when

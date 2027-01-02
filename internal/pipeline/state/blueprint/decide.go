@@ -158,6 +158,8 @@ func guardValue(dim string, m Machine, ev Event) string {
 		switch {
 		case m.HandoffFrom == Coding, len(m.SessionIDs) == 0 && (m.HandoffFrom == Waiting || m.HandoffFrom == Queued): // D-509: a requirement that never started a session has nothing to repair or resume
 			return "coding"
+		case m.HandoffPublished: // D-741
+			return "published"
 		case m.HandoffConflict: // D-298
 			return "conflict"
 		}
@@ -393,6 +395,9 @@ func applySet(n *Machine, ev Event, kv string) error {
 		n.ApprovedSHA = ev.Head
 	case "repair_rounds":
 		n.RepairRounds = RepairCap
+		if v == "spent" { // D-741: no coder is left, and no stage is redone
+			return nil
+		}
 		if v == "retry" { // D-243: the owner's retry starts over with one fresh round
 			n.RepairRounds, n.Signatures, n.PostHandoff = 1, nil, false
 		}
@@ -517,6 +522,7 @@ func enter(n *Machine, old Machine, to string, ev Event) {
 			n.HandoffHead = ev.Head
 			n.HandoffFrom, n.HandoffEvent = old.State, ev.Name
 			n.HandoffConflict = ev.Conflict
+			n.HandoffPublished = ev.Published
 		}
 		n.Pending = nil
 	case Dropped:

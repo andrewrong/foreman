@@ -185,8 +185,12 @@ func conflictEvent(ctx context.Context, env Env, m MergeBack, ev model.Event, ce
 	if _, err := env.Integ.SessionBase(ctx, m.SessionRepo, m.ReqID); err != nil {
 		return model.Event{}, err
 	}
-	files := strings.Join(ce.Files, ", ")
-	ev.Name, ev.Detail = model.EventMergeBackConfl, "real content conflict in: "+files
+	files, shown := strings.Join(ce.Files, ", "), strings.Join(ce.Files, ", ")
+	if len(ce.Files) == 0 { // D-741: ambiguous histories with equal trees
+		files = "none: no file differs; the session rewrote commits that are already on the requirement branch"
+		shown = "（没有内容不同的文件可列：会话改写了需求分支上已有的提交，两边历史对不上）"
+	}
+	ev.Name, ev.Detail = model.EventMergeBackConfl, "real content conflict in: "+shown
 	ev.FailingTests, ev.Conflict = []string{conflictLead}, true
 	ev.LogTail = "Real content conflict: this step's changes do not apply onto the requirement branch, " +
 		"which moved on after your session branch was cut (other requirements changed the same files).\n" +

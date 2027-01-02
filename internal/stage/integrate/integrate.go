@@ -177,12 +177,14 @@ func Run(ctx context.Context, env Env, r Request) (Result, error) {
 		return res, openPR(ctx, env, r, call, branch, body, &res)
 	}
 	res.PR = pr.Number
-	if !SameBody(pr.Body, ops.LimitBody(body.String())) { // D-137 4: the re-run CI reads the new body; GitHub stores the cut text (D-196)
-		if err := env.Ops.PRBodyUpdate(ctx, call, env.Repo, pr.Number, body); err != nil {
-			return res, quotaOrError(err, r, &res)
-		}
+	if err := refreshBody(ctx, env, call, pr, body); err != nil {
+		return res, quotaOrError(err, r, &res)
 	}
 	detail, ok := poll.Details[pr.Number]
+	if err := adoptForeign(ctx, env, r.ReqID, detail.PR.Head.SHA, &res); err != nil {
+		return res, err
+	}
+	head = res.Head
 	if !ok || detail.PR.Head.SHA != head {
 		return res, pending(r, &res) // GitHub has not seen our head yet
 	}
@@ -265,7 +267,7 @@ func syncAfterRefusedPush(ctx context.Context, env Env, reqID, local string, pus
 	tip, err := env.Integ.AdoptRemote(ctx, reqID)
 	switch {
 	case errors.Is(err, wsintegrate.ErrDiverged):
-		return "", divergedHandoff(reqID, err)
+		return "", ctxmd.DivergedHandoff(reqID, err)
 	case err != nil || tip == local:
 		if pushNeedsHuman(pushErr) {
 			return "", model.NeedsAction("GitHub 拒绝了推送（分支保护、仓库规则、钩子或凭据）；foreman 不会绕过它，请检查 foreman/"+reqID+" 分支的规则与 token 权限，处理好之后用 foreman resume 继续",
@@ -274,11 +276,6 @@ func syncAfterRefusedPush(ctx context.Context, env Env, reqID, local string, pus
 		return "", fmt.Errorf("integrate: push: %w", pushErr)
 	}
 	return tip, nil
-}
-
-func divergedHandoff(reqID string, err error) error {
-	return model.NeedsAction("需求分支在 foreman 之外被改动：远端分支与 foreman 本地的提交已分叉。foreman 不会强制推送；"+
-		"请查看远端 foreman/"+reqID+" 分支上多出的提交，处理好（合并或删除该分支）之后用 foreman resume 继续", err)
 }
 
 // adoptPublished brings the local requirement branch to the remote tip before the base merge
@@ -291,7 +288,7 @@ func adoptPublished(ctx context.Context, env Env, reqID, head string) (string, e
 	tip, err := env.Integ.AdoptRemote(ctx, reqID)
 	switch {
 	case errors.Is(err, wsintegrate.ErrDiverged):
-		return "", divergedHandoff(reqID, err)
+		return "", ctxmd.DivergedHandoff(reqID, err)
 	case err != nil:
 		if env.Log != nil {
 			env.Log.Warn("adopt the remote requirement branch failed; going on with the local one", "req", reqID, "err", err)
@@ -299,6 +296,37 @@ func adoptPublished(ctx context.Context, env Env, reqID, head string) (string, e
 		return head, nil
 	}
 	return tip, nil
+}
+
+// refreshBody updates a changed pull request body (D-137 4): the re-run CI reads
+// the new one; GitHub stores the cut text (D-196).
+func refreshBody(ctx context.Context, env Env, call ops.Call, pr *ops.PR, body privguard.Checked) error {
+	if SameBody(pr.Body, ops.LimitBody(body.String())) {
+		return nil
+	}
+	return env.Ops.PRBodyUpdate(ctx, call, env.Repo, pr.Number, body)
+}
+
+// adoptForeign takes the remote tip of a pushed branch whose pull request shows
+// another head (D-741): commits added on top are the new head, lost commits are
+// a hand-off. Right after a push the pull request only lags. A fetch that fails
+// changes nothing, and the next poll looks again.
+func adoptForeign(ctx context.Context, env Env, reqID, prHead string, res *Result) error {
+	if prHead == "" || prHead == res.Head || res.Pushed {
+		return nil
+	}
+	tip, err := env.Integ.AdoptPushed(ctx, reqID)
+	switch {
+	case errors.Is(err, wsintegrate.ErrDiverged):
+		return ctxmd.DivergedHandoff(reqID, err)
+	case err != nil:
+		if env.Log != nil {
+			env.Log.Warn("fetch the remote requirement branch failed", "req", reqID, "err", err)
+		}
+	case tip != res.Head:
+		res.Head, res.Pushed = tip, true
+	}
+	return nil
 }
 
 // checkedBody makes body privguard.Checked and matches the checked text against

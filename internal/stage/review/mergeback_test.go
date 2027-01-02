@@ -198,3 +198,23 @@ func TestReviewMergeBackTwoMergeBasesRealConflict(t *testing.T) {
 		t.Errorf("requirement branch moved to %s on a conflict", got)
 	}
 }
+
+// test:merge-back-conflict-names-cause (D-741): a session that rewrote a commit
+// already on the requirement branch leaves no file to name; the conflict says
+// so instead of ending in an empty list.
+func TestMergeBackConflictNamesCause(t *testing.T) {
+	w := newWorld(t)
+	ctx := context.Background()
+	w.commit("a.txt", "from step\n")
+	if ev, err := Run(ctx, w.env, w.request(approve, true)); err != nil || ev.Name != model.EventReviewApprove {
+		t.Fatalf("first merge-back: %+v %v", ev, err)
+	}
+	w.mustLine(w.sess.Dir, "commit", "--amend", "-q", "-m", w.mustLine(w.sess.Dir, "log", "-1", "--format=%B")+"\nreworded")
+	ev, err := Run(ctx, w.env, w.request(approve, true))
+	if err != nil || ev.Name != model.EventMergeBackConfl {
+		t.Fatalf("event %+v err %v", ev, err)
+	}
+	if !strings.Contains(ev.Detail, "没有内容不同的文件") || !strings.Contains(ev.LogTail, "no file differs") {
+		t.Fatalf("the cause is not said: %q / %q", ev.Detail, ev.LogTail)
+	}
+}

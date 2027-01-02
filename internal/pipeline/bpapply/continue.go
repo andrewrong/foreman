@@ -34,6 +34,9 @@ func (b *Blueprint) Continue(ctx context.Context, reqID string) (string, error) 
 	if out.RowID == "B120" { // D-684 6
 		return fmt.Sprintf("已继续 %s：马上重跑 CI；如果额度还没恢复，会继续等", reqID), nil
 	}
+	if out.RowID == "B135" { // D-741
+		return fmt.Sprintf("已继续 %s：取改写后的分支重跑 CI 与门禁，不派 coder", reqID), nil
+	}
 	if out.RowID == "B101" { // D-243: the branch did not move, foreman retries by itself
 		return fmt.Sprintf("已重试 %s：分支没有前进，修复轮重新计数，coder 会带着上次的失败原因再修一轮", reqID), nil
 	}
