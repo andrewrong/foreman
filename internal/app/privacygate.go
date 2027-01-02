@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 
 	"github.com/andrewrong/foreman/internal/app/stages"
+	"github.com/andrewrong/foreman/internal/spec/model"
 	stagecheck "github.com/andrewrong/foreman/internal/stage/check"
 	wsgit "github.com/andrewrong/foreman/internal/workspace/git"
 	"github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -22,10 +24,26 @@ func (a *App) pushGuard(cfg Config) integrate.PushGuard {
 	return func(ctx context.Context, dir, base, head string) error {
 		proof := proof
 		proof.Whole = integrate.MergeCheck(ctx)
-		return passed.Run(ctx, gate, dir, base, head, proof.Whole, func() error {
-			return proof.Scan(ctx, gate, strings.TrimPrefix(integrate.PushBranch(ctx), "foreman/"), "", dir, base, head)
+		branch := integrate.PushBranch(ctx)
+		err := passed.Run(ctx, gate, dir, base, head, proof.Whole, func() error {
+			return proof.Scan(ctx, gate, strings.TrimPrefix(branch, "foreman/"), "", dir, base, head)
 		})
+		if err != nil || proof.Whole {
+			return err
+		}
+		return branchName(gate, branch)
 	}
+}
+
+// branchName hands a requirement whose branch name must not be shown to the
+// owner: the id is in the name, so nothing here repeats it (D-740).
+func branchName(gate privguard.PushGate, branch string) error {
+	err := leaks.BranchName(gate, branch)
+	var refused *privguard.Refusal
+	if errors.As(err, &refused) {
+		err = model.NeedsAction("分支名（foreman/需求号）"+leaks.Where(refused.Findings)+"命中词表或隐私规则，没有推送；请检查词表里的词是否出现在项目名或需求号里，处理好后用 foreman resume 继续", err)
+	}
+	return err
 }
 
 func (a *App) gateProof(cfg Config) stagecheck.GateProof {

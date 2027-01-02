@@ -250,3 +250,24 @@ func TestPrivacyPushMessageRefused(t *testing.T) {
 		t.Errorf("pushed: %s", out)
 	}
 }
+
+// test:push-branch-name-gate (D-740): a requirement id holding a listed word or
+// what a built-in rule knows is not pushed as a branch name; the owner is
+// asked, and the reason repeats neither.
+func TestPushBranchNameGate(t *testing.T) {
+	t.Parallel()
+	a, home := composeScripted(t)
+	writeList(t, app.TermsPath(home), exitWord+"\n")
+	for id, ok := range map[string]bool{"R-" + exitWord + "-1": false, "R-10.20." + "30.40-1": false, "R-p-1": true} {
+		testkit.Git(t, a.Integ.Path, "branch", "-f", "foreman/"+id, "refs/remotes/mirror/"+a.Integ.Default)
+		err := a.Integ.Push(context.Background(), id)
+		sent := testkit.Git(t, a.Integ.Path, "ls-remote", "--heads", "origin", "foreman/"+id) != ""
+		reason, human := model.ActionReason(err)
+		if sent != ok || human == ok {
+			t.Errorf("%s: on the remote %v, err %v", id, sent, err)
+		}
+		if !ok && (!strings.Contains(reason, "分支名") || strings.Contains(reason+err.Error(), exitWord) || strings.Contains(reason, "30.40")) {
+			t.Errorf("%s: reason %q err %v", id, reason, err)
+		}
+	}
+}

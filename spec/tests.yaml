@@ -1636,6 +1636,7 @@ tests:
 - {"name":"test:publish-adopts-remote-before-base-merge","covers":["D-333"]}
 - {"name":"test:publish-equal-tree-divergence-adopts-remote","covers":["D-333"]}
 - {"name":"test:push-asserts-default-unchanged","covers":["D-050"]}
+- {"name":"test:push-branch-name-gate","covers":["D-740"]}
 - {"name":"test:push-gate-file-types","covers":["D-663"]}
 - {"name":"test:push-non-fast-forward-syncs-or-holds","covers":["D-151"]}
 - {"name":"test:push-refspec-only","covers":["D-050","D-056","D-718"]}

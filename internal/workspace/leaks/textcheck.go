@@ -56,3 +56,14 @@ func (c listedChecker) Check(text string) (out privguard.Checked, n int, err err
 	})
 	return out, n, err
 }
+
+// BranchName refuses a name GitHub would show that the word lists or
+// privguard's rules match (D-740); the error is a *privguard.Refusal then, its
+// findings without what matched.
+func BranchName(gate privguard.PushGate, name string) error {
+	found, err := TextFindings(gate, name)
+	if err == nil && len(found) > 0 {
+		err = &privguard.Refusal{Findings: found}
+	}
+	return err
+}
