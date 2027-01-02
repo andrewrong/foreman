@@ -22,12 +22,3 @@ func LiveApprovedImages(project func(string) schema.Project, name string) func()
 	}
 	return func() []privguard.ApprovedImage { return ApprovedImages(project(name)) }
 }
-
-// LiveCIRows reads the [[ci]] rows in force (D-732), as LiveApprovedImages
-// reads the images.
-func LiveCIRows(project func(string) schema.Project, name string) func() []schema.CICheck {
-	if project == nil {
-		return nil
-	}
-	return func() []schema.CICheck { return project(name).CI }
-}

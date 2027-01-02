@@ -15,32 +15,32 @@ import (
 	"github.com/andrewrong/foreman/internal/store/sqlite"
 )
 
+const (
+	ciFile  = ".github/workflows/ci.yml"
+	proving = "on: pull_request\njobs:\n  unit:\n    runs-on: x\n    steps:\n      - run: go test ./" + "...\n"
+)
+
+// goClaim asks to leave the Go suite of head to CI for requirement r1.
+func goClaim(head string) suite.Claim {
+	return suite.Claim{Req: "r1", Dir: ".", Argv: []string{"go", "test", "./..."}, Base: "base", Head: head}
+}
+
 // D-732: the recorded proof must hold in the workflows of the default branch
 // and of the head; once it does not, the requirement is not left to CI again.
 func TestCiProofHoldsAtHead(t *testing.T) {
 	t.Parallel()
-	const wf = ".github/workflows/ci.yml"
-	proving := "on: pull_request\njobs:\n  unit:\n    runs-on: x\n    steps:\n      - run: go test ./" + "...\n"
 	weak := "on: pull_request\njobs:\n  unit:\n    runs-on: x\n    steps:\n      - run: go vet ./" + "...\n"
 	for name, branch := range map[string]string{"head kept": "", "head lost": weak} {
 		e := newSyncEnv(t)
-		if err := os.MkdirAll(filepath.Join(e.work, ".github", "workflows"), 0o700); err != nil {
-			t.Fatal(err)
-		}
-		e.commit("main", wf, proving)
-		e.commit(syncBranch, "a.go", "package a\n")
-		e.git(e.work, "merge", "origin/main", "-m", "sync")
-		e.git(e.work, "push", "origin", "HEAD:refs/heads/"+syncBranch)
-		e.git(e.work, "fetch", "origin")
-		head := e.sync()
+		head := e.branched(map[string]string{ciFile: proving}, map[string]string{"a.go": "package a\n"})
 		s := e.suites()
-		claim := suite.Claim{Req: "r1", Dir: ".", Argv: []string{"go", "test", "./..."}, Base: "base", Head: head}
+		claim := goClaim(head)
 		jobs, why, err := s.Cover(e.ctx, claim)
 		if err != nil || !slices.Equal(jobs, []string{"unit"}) {
 			t.Fatalf("%s: cover: %v %q %v", name, jobs, why, err)
 		}
 		if branch != "" {
-			e.commit(syncBranch, wf, branch)
+			e.commit(syncBranch, ciFile, branch)
 			head = e.sync()
 		}
 		reason, err := s.Holds(e.ctx, "r1", head)
@@ -72,13 +72,10 @@ func TestCiProofHoldsAtHead(t *testing.T) {
 // D-732: a requirement that edits the workflows is not proven by them.
 func TestCiProofNotByOwnWorkflows(t *testing.T) {
 	t.Parallel()
-	const wf = ".github/workflows/ci.yml"
-	proving := "on: pull_request\njobs:\n  unit:\n    runs-on: x\n    steps:\n      - run: go test ./" + "...\n"
-	for file, proven := range map[string]bool{"a.go": true, wf: false} {
+	for file, proven := range map[string]bool{"a.go": true, ciFile: false} {
 		e := newSyncEnv(t)
-		head := e.branched(map[string]string{wf: proving}, map[string]string{file: proving + "# edited\n"})
-		claim := suite.Claim{Req: "r1", Dir: ".", Argv: []string{"go", "test", "./..."}, Base: "base", Head: head}
-		jobs, why, err := e.suites().Cover(e.ctx, claim)
+		head := e.branched(map[string]string{ciFile: proving}, map[string]string{file: proving + "# edited\n"})
+		jobs, why, err := e.suites().Cover(e.ctx, goClaim(head))
 		if err != nil || (len(jobs) > 0) != proven || (why == "") != proven {
 			t.Errorf("changed %s: jobs %v, why %q, %v", file, jobs, why, err)
 		}
@@ -92,9 +89,9 @@ func TestCiProofByDeclaredStepSuites(t *testing.T) {
 	t.Parallel()
 	argv := []string{"sh", "-c", "exec npx tsx --test $(ls tests/*.test.ts)"}
 	files := map[string]string{"package.json": `{"scripts":{"test":"node scripts/run-tests.mjs"}}` + "\n",
-		"scripts/run-tests.mjs":    "// every test\n",
-		"tests/x.test.ts":          "// x\n",
-		".github/workflows/ci.yml": "on: pull_request\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - name: Tests\n        run: npm test\n"}
+		"scripts/run-tests.mjs": "// every test\n",
+		"tests/x.test.ts":       "// x\n",
+		ciFile:                  "on: pull_request\njobs:\n  ci:\n    runs-on: x\n    steps:\n      - name: Tests\n        run: npm test\n"}
 	row := schema.CICheck{Name: "Tests", Workflow: "ci.yml", Job: "ci", Step: "Tests", SameAs: argv,
 		ScriptHash: "e1c9e54fb497e731e809f30841bd79184b732ed9f0591174ac75ea7422d3b04c"}
 	fewer := map[string]string{"scripts/run-tests.mjs": "// fewer tests\n"}

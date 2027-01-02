@@ -256,24 +256,16 @@ func TestCiProofScriptHash(t *testing.T) {
 		"another package root": {"pnpm -C web test", "src/a.ts", "x", false},
 	} {
 		wf := workflow(" pull_request", "    steps:\n      - run: "+c.run+"\n")
-		_, why := Prove(wf, row).Cover(".", local, files, nil, reader(tree))
-		m := pasted.FindStringSubmatch(why)
 		if name == "another package root" {
-			if why == "" {
+			if _, why := Prove(wf, row).Cover(".", local, files, nil, reader(tree)); why == "" {
 				t.Errorf("%s: proven", name)
 			}
 			continue
 		}
-		if m == nil {
-			t.Errorf("%s: unpinned: %q", name, why)
-			continue
-		}
-		pin := row
-		pin.ScriptHash = m[1]
+		pin := pinned(t, wf, row, ".", local, reader(tree))
 		now := maps.Clone(tree)
 		now[c.file] = c.now
-		_, why = Prove(wf, pin).Cover(".", local, files, nil, reader(now))
-		if (why == "") != c.holds {
+		if _, why := Prove(wf, pin).Cover(".", local, files, nil, reader(now)); (why == "") != c.holds {
 			t.Errorf("%s: reason %q, want holds %v", name, why, c.holds)
 		}
 	}
