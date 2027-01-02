@@ -2038,3 +2038,9 @@ decisions:
     enforced_by: "test:ship-revert-gate-moves；test:ship-revert-gate-moved-content-ships"
     status: active
     # end D-739
+  - id: D-738
+    date: 2027-01-02
+    statement: "（任务 750；owner 要求对隐私门禁有覆盖性的证据。补充 D-126、D-708、D-715，只在文本里引用，F8。）D-738：① foreman 发往 GitHub 的出口按下游实际收到的内容测试：推送的内容与提交信息（命中即不推送）；PR 标题、正文（建与改）与合并信息（词表命中按 D-126 ② 把整行换成占位后照发，gitleaks 与带标记的行命中则不发送）；合并信息在发出时按当时的词表检查。② 行为修正：推送前的扫描没能跑成（扫描器起不来、报告不可用、词表读不了）时远端什么都没收到，按 D-708 的一般基建错误重试，不再按扫描器的出错文字当成 GitHub 拒绝推送而交接。③ 不在本条内、仍无检查或无测试：分支名；合并时 PR head 上由 foreman 之外推入的提交；GitHub 上被人改过的 PR 标题。"
+    enforced_by: "test:privacy-gate-at-every-github-exit；test:privacy-push-message-refused；test:pr-body-update-privacy"
+    status: active
+    # end D-738

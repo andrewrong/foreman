@@ -20,10 +20,17 @@ var (
 	ErrNoPushGuard = errors.New("integrate: no push guard set, nothing is pushed")
 )
 
+// GuardError is a push the guard stopped: nothing was sent to the remote, so
+// no answer of GitHub is in Err (D-738).
+type GuardError struct{ Err error }
+
+func (e *GuardError) Error() string { return e.Err.Error() }
+func (e *GuardError) Unwrap() error { return e.Err }
+
 // PushGuard inspects what a push would publish: dir is the integration
 // checkout and base..head the commits it would send. A non-nil error refuses
-// the push; the error is returned by Push unchanged (wrapped only with %w) so
-// the caller can tell a refusal from a failure to check.
+// the push; Push returns it as a *GuardError so that the caller can tell a
+// refusal from a failure to check, and both from a refused push.
 type PushGuard func(ctx context.Context, dir, base, head string) error
 
 type pushBranchKey struct{}
@@ -77,7 +84,7 @@ func (d *Dir) Push(ctx context.Context, reqID string) error {
 		return err
 	}
 	if err := d.runGuard(ctx, branch); err != nil {
-		return err
+		return &GuardError{Err: err}
 	}
 	pr, err := d.authRunner(ctx)
 	if err != nil {
