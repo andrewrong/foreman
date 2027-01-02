@@ -51,6 +51,16 @@ import (
 	"testing"
 )
 
+// D-735: the rehearsal's tests run capped to the CPU share.
+func TestShare(t *testing.T) {
+	share := os.Getenv("FOREMAN_CPU_SHARE")
+	for _, n := range []string{"GOMAXPROCS", "CARGO_BUILD_JOBS", "RUST_TEST_THREADS", "PYTEST_XDIST_AUTO_NUM_WORKERS"} {
+		if share == "" || os.Getenv(n) != share || os.Getenv("NODE_OPTIONS") == "" {
+			t.Fatalf("%s=%q, share %q", n, os.Getenv(n), share)
+		}
+	}
+}
+
 func TestListen(t *testing.T) {
 	if os.Getenv("FAKE_SANDBOX_NO_BIND") != "" {
 		t.Fatal("listen tcp 127.0.0.1:0: bind: operation not permitted")
@@ -71,7 +81,7 @@ func TestRehearsalRunsL0InProjectSandbox(t *testing.T) {
 	run := func(localBind bool) string {
 		f, a, _, _ := kit.WorldTuned(t, &kit.ScriptQueue{}, func(c *app.Config) {
 			writeFakeSandbox(t, c)
-			c.Profiles, c.LocalBind = profiles, localBind
+			c.Profiles, c.LocalBind, c.L0MaxProcs = profiles, localBind, 2
 		})
 		f.PushMain(map[string]string{"p.go": "package p\n", "p_test.go": bindTest}, "add bind test")
 		report, err := a.OnboardRehearse(context.Background(), "p")

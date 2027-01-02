@@ -326,6 +326,7 @@ tests:
 - {"name":"test:cancel-closes-open-hold-ask","covers":["D-281"]}
 - {"name":"test:cancelled-lang-warm-leaves-no-warmed-version","covers":["D-687"]}
 - {"name":"test:cancelled-warm-kills-tool-children","covers":["D-687"]}
+- {"name":"test:cap-lowers-explicit-parallelism","covers":["D-735"]}
 - {"name":"test:cargo-target-follows-short-tmpdir","covers":["D-502"]}
 - {"name":"test:check-base-branch-baseline","covers":["D-538"]}
 - {"name":"test:check-base-branch-local","covers":["D-538"]}
@@ -1171,7 +1172,10 @@ tests:
 - {"name":"test:lang-warm-empty-cache-counts-as-failed","covers":["D-159"]}
 - {"name":"test:lang-warms-fetch-only-for-pnpm","covers":["D-549"]}
 - {"name":"test:lang-warms-speak-npm-for-npm-roots","covers":["D-359","D-544","D-545","D-550"]}
+- {"name":"test:launch-caps-node-test-concurrency","covers":["D-735"]}
+- {"name":"test:launch-caps-test-parallelism","covers":["D-735"]}
 - {"name":"test:launch-holds-go-cache-lock","covers":["D-629"]}
+- {"name":"test:launch-keeps-lower-tool-env","covers":["D-735"]}
 - {"name":"test:launch-node-dir-beats-system-node-without-pin","covers":["D-532"]}
 - {"name":"test:launch-pass-through-ignores-node-dir","covers":["D-532"]}
 - {"name":"test:launch-spec-carries-js-worker-cap","covers":["D-607","D-730"]}
@@ -1404,7 +1408,7 @@ tests:
 - {"name":"test:onboarding-rechecks-in-parallel","covers":["D-364"]}
 - {"name":"test:onboarding-unsettled-matches-dispatch-gate","covers":["D-546","D-729"]}
 - {"name":"test:one-merge-at-a-time","covers":["resources:RES-SLOTS"]}
-- {"name":"test:one-test-process-four-languages","covers":["D-731"]}
+- {"name":"test:one-test-process-four-languages","covers":["D-731","D-735"]}
 - {"name":"test:only-transition-writes-state","covers":["C-01","D-070"]}
 - {"name":"test:open-requirements-daily","covers":["D-363"]}
 - {"name":"test:open-requirements-fault-listed-as-dev-session","covers":["D-368"]}
@@ -1680,7 +1684,7 @@ tests:
 - {"name":"test:rehearsal-privguard-rule-paths","covers":["D-634"]}
 - {"name":"test:rehearsal-privguard-strict-tree","covers":["D-425"]}
 - {"name":"test:rehearsal-report-conclusion-first","covers":["D-425"]}
-- {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464"]}
+- {"name":"test:rehearsal-runs-l0-in-project-sandbox","covers":["D-464","D-735"]}
 - {"name":"test:rehearsal-runs-shell-l0-verbatim","covers":["D-463"]}
 - {"name":"test:rehearsal-warm-retries-failed-head","covers":["D-484"]}
 - {"name":"test:rehearsal-warms-cache-first","covers":["D-484"]}

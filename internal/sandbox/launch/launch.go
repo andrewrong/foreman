@@ -20,6 +20,7 @@ import (
 	"github.com/andrewrong/foreman/internal/sandbox/nodemods"
 	"github.com/andrewrong/foreman/internal/sandbox/policy"
 	"github.com/andrewrong/foreman/internal/sandbox/reap"
+	"github.com/andrewrong/foreman/internal/spec/suite"
 )
 
 // Spec is a fully resolved process to start.
@@ -238,7 +239,13 @@ func (l Launcher) spec(ctx context.Context, pol policy.Policy, argv []string, io
 	if err := writePrivate(pol.GitConfigPath(), pol.GitConfig()); err != nil {
 		return Spec{}, err
 	}
+	// D-735: the preload NODE_OPTIONS names, and the command's own parallelism
+	// lowered to the same share.
+	if err := writePrivate(pol.NodeCapPath(), []byte(suite.NodeCap)); err != nil {
+		return Spec{}, err
+	}
 	base := pol.Env()
+	argv = suite.Cap(argv, base)
 	base = append(base, uvEnv...) // reserved: an ExtraEnv entry of these names is refused
 	if lease != nil {
 		base = append(base, nodemods.VersionEnv+"="+lease.Dir) // D-673
