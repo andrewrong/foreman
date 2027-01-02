@@ -2544,6 +2544,7 @@ tests:
 - {"name":"test:window-statusline-throttle","covers":["D-521"]}
 - {"name":"test:window-tmp-keeps-git-trees","covers":["D-736"]}
 - {"name":"test:window-tmp-keeps-open","covers":["D-736"]}
+- {"name":"test:window-tmp-keeps-open-real","covers":["D-736"]}
 - {"name":"test:window-tmp-keeps-recent","covers":["D-736"]}
 - {"name":"test:window-tmp-log-lines","covers":["D-736"]}
 - {"name":"test:window-tmp-pressure-caches-first","covers":["D-736"]}

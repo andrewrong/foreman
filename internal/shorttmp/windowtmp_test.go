@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -160,8 +161,32 @@ func TestWindowTmpStaysInside(t *testing.T) {
 	there(t, false, filepath.Join(r.dir, "tree"))
 }
 
-// test:window-tmp-keeps-open (D-736): with the real process listing.
+// test:window-tmp-keeps-open (D-736): what the listing names stays, and without
+// a listing nothing goes.
 func TestWindowTmpKeepsOpen(t *testing.T) {
+	r := newWinRig(t)
+	held := r.file("open/f", 9*days)
+	idle := r.file("idle/f", 9*days)
+	fi, err := os.Stat(held)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ino := fi.Sys().(*syscall.Stat_t).Ino
+	r.pass.Open = func() (map[uint64]bool, error) { return map[uint64]bool{uint64(ino): true}, nil }
+	r.run()
+	there(t, true, held)
+	there(t, false, idle)
+
+	again := r.file("later/f", 9*days)
+	r.pass.Open = func() (map[uint64]bool, error) { return nil, errors.New("boom") }
+	if _, rep := r.run(); !strings.Contains(rep.Error, "boom") {
+		t.Errorf("error = %q", rep.Error)
+	}
+	there(t, true, again)
+}
+
+// test:window-tmp-keeps-open-real (D-736): with the real process listing.
+func TestWindowTmpKeepsOpenReal(t *testing.T) {
 	if _, err := exec.LookPath("lsof"); err != nil {
 		t.Skip("no lsof")
 	}
@@ -194,14 +219,6 @@ func TestWindowTmpKeepsOpen(t *testing.T) {
 	}
 	there(t, true, open, cwd)
 	there(t, false, idle)
-
-	// When the open files cannot be listed nothing is deleted.
-	again := r.file("later/f", 9*days)
-	r.pass.Open = func() (map[uint64]bool, error) { return nil, errors.New("boom") }
-	if _, rep := r.run(); !strings.Contains(rep.Error, "boom") {
-		t.Errorf("error = %q", rep.Error)
-	}
-	there(t, true, again)
 }
 
 // test:window-tmp-keeps-git-trees (D-736)

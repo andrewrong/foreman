@@ -308,6 +308,8 @@ func TestTickCleansWindowTmp(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.s.d.TmpChanged = func(string) time.Time { return time.Time{} }
+	// the real listing has its own test in shorttmp; a CI image may lack lsof
+	e.s.d.TmpOpen = func() (map[uint64]bool, error) { return map[uint64]bool{}, nil }
 	dir := shorttmp.WindowName(e.home, "demo")
 	stale := e.file(t, filepath.Join(dir, "stale", "f"), 3<<20, 4*24*time.Hour)
 	young := e.file(t, filepath.Join(dir, "young", "f"), 1, time.Hour)
@@ -315,11 +317,7 @@ func TestTickCleansWindowTmp(t *testing.T) {
 
 	e.sweep(t)
 	present(t, true, stale, young)
-	got := log()
-	if strings.Contains(got, "list open files") {
-		t.Skipf("process listing unavailable here:\n%s", got)
-	}
-	if !strings.Contains(got, "window tmp demo: would remove stale (3 MiB, idle 96h)") {
+	if got := log(); !strings.Contains(got, "window tmp demo: would remove stale (3 MiB, idle 96h)") {
 		t.Fatalf("report-only log:\n%s", got)
 	}
 	if got := shorttmp.WindowTmpStatus(e.home, time.UTC); !strings.Contains(got, "demo") || !strings.Contains(got, "本来会删 1 项") {

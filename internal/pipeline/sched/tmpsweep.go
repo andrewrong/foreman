@@ -44,7 +44,7 @@ func (s *Scheduler) sweepTmp(ctx context.Context) (bool, error) {
 			s.logf("tmp pressure sweep of %s: %v", s.d.TmpRoot, err)
 		}
 	}
-	window := recover.WindowTmp{Root: s.d.TmpRoot, Home: s.d.Home, Apply: s.d.WindowTmpApply, Changed: s.d.TmpChanged}
+	window := recover.WindowTmp{Root: s.d.TmpRoot, Home: s.d.Home, Apply: s.d.WindowTmpApply, Changed: s.d.TmpChanged, Open: s.d.TmpOpen}
 	for _, line := range recover.CleanWindowTmp(window, now, free, onVolume) {
 		s.logf("%s", line)
 	}
