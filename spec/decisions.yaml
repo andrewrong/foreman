@@ -2020,3 +2020,9 @@ decisions:
     enforced_by: "test:cap-lowers-explicit-parallelism；test:launch-caps-test-parallelism；test:launch-keeps-lower-tool-env；test:launch-caps-node-test-concurrency；test:one-test-process-four-languages；test:rehearsal-runs-l0-in-project-sandbox"
     status: active
     # end D-735
+  - id: D-734
+    date: 2027-01-02
+    statement: "（任务 746；事因：2027-01-02 清扫删掉了一个暂停中 worker 的工作目录，里面有未提交的改动，虽存了 patch，该 worker 已无法续做。修订 D-450 的 idle 规则（D-450 已被 D-670 修订，F8 只许一条 amends，故只在文本里引用），其余不改。）D-734：有未提交改动（含未跟踪文件）的 worktree 要空闲满 72 小时才按原样处理（存 patch 后移除），之前保留，每次清扫为它输出一行 keep（dry run 与 foremand 日志同样）；干净的仍按 6 小时。72 小时是固定值；--idle 大于它时以 --idle 为准。限度：foreman ship 收尾只显示 removed 行（D-598），保留的行在那里看不到。"
+    enforced_by: "test:worktree-sweep-keeps-dirty-for72h；test:worktree-sweep-saves-dirty-patch；test:worktree-sweep-dry-run；test:worktree-sweep-daemon-tick"
+    status: active
+    # end D-734

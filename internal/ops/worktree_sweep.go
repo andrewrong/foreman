@@ -17,6 +17,11 @@ import (
 // DefaultSweepUnder is where Claude Code agents keep their worktrees.
 const DefaultSweepUnder = ".claude/worktrees"
 
+// sweepDirtyIdle is how long a worktree with uncommitted changes must be idle
+// before it is removed: a paused worker cannot resume without its directory
+// (D-734).
+const sweepDirtyIdle = 72 * time.Hour
+
 // SweepOptions configure SweepWorktrees (D-450).
 type SweepOptions struct {
 	Repo      string        // any directory of the repository
@@ -38,7 +43,8 @@ type sweepWorktree struct {
 // SweepWorktrees removes the stale checkouts of the repository's worktrees
 // under o.Under (D-450) and prints one line per candidate. Liveness is the lock
 // and file mtimes only: HEAD or merged state says nothing about a live agent.
-// Changes in a removed checkout are first saved as a patch. Afterwards merged
+// A dirty checkout is kept for sweepDirtyIdle (D-734); changes in a removed one
+// are first saved as a patch. Afterwards merged
 // agent and task branches no worktree holds are deleted (sweepBranches).
 func SweepWorktrees(ctx context.Context, o SweepOptions, out io.Writer) error {
 	main, list, err := listWorktrees(ctx, o.Repo)
@@ -95,6 +101,10 @@ func sweepOne(ctx context.Context, o SweepOptions, main, leftovers string, cutof
 		return err
 	}
 	dirty := strings.TrimSpace(status) != ""
+	if keep := max(o.Idle, sweepDirtyIdle); dirty && modifiedSince(w.path, o.Clk.Now().Add(-keep)) {
+		fmt.Fprintf(out, "keep %s (dirty, modified within %s)\n", w.path, keep)
+		return nil
+	}
 	if !o.Apply {
 		removable[w.path] = true
 		fmt.Fprintf(out, "would remove %s (%s)\n", w.path, map[bool]string{true: "dirty", false: "clean"}[dirty])

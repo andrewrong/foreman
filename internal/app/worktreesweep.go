@@ -36,8 +36,8 @@ func (a *App) startWorktreeSweep(ctx context.Context, cfg Config, out io.Writer)
 			var buf bytes.Buffer
 			err := ops.SweepWorktrees(ctx, ops.SweepOptions{Repo: repo, Idle: w.Idle.D(), Apply: true, Clk: cfg.Clock}, &buf)
 			for _, l := range strings.Split(buf.String(), "\n") {
-				// Only what changed or failed is worth a line; "keep" is the normal case.
-				if strings.HasPrefix(l, "removed ") || strings.Contains(l, "(error:") {
+				// What changed, failed or holds unfinished work (D-734); "keep" is the normal case.
+				if strings.HasPrefix(l, "removed ") || strings.Contains(l, "(dirty, ") || strings.Contains(l, "(error:") {
 					a.say(out, "worktree sweep: "+l, "repo", repo)
 				}
 			}

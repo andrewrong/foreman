@@ -2543,14 +2543,15 @@ tests:
 - {"name":"test:worktree-sweep-branch-target","covers":["D-670"]}
 - {"name":"test:worktree-sweep-config","covers":["D-450"]}
 - {"name":"test:worktree-sweep-daemon-off","covers":["D-450"]}
-- {"name":"test:worktree-sweep-daemon-tick","covers":["D-450"]}
+- {"name":"test:worktree-sweep-daemon-tick","covers":["D-450","D-734"]}
 - {"name":"test:worktree-sweep-deletes-merged-agent-branches","covers":["D-670"]}
-- {"name":"test:worktree-sweep-dry-run","covers":["D-450"]}
+- {"name":"test:worktree-sweep-dry-run","covers":["D-450","D-734"]}
+- {"name":"test:worktree-sweep-keeps-dirty-for72h","covers":["D-734"]}
 - {"name":"test:worktree-sweep-keeps-locked","covers":["D-450"]}
 - {"name":"test:worktree-sweep-keeps-recently-modified","covers":["D-450"]}
 - {"name":"test:worktree-sweep-only-under-subdir","covers":["D-450"]}
 - {"name":"test:worktree-sweep-removes-idle-clean","covers":["D-450"]}
-- {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450"]}
+- {"name":"test:worktree-sweep-saves-dirty-patch","covers":["D-450","D-734"]}
 - {"name":"test:xdg-runtime-dir-follows-run-tmpdir","covers":["D-545"]}
 uncovered_active_items: []
 not_testable_or_v2:
