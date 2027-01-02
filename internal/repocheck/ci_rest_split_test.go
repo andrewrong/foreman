@@ -22,3 +22,19 @@ func TestCiShardSplitsRest(t *testing.T) {
 		}
 	}
 }
+
+// TestCiShardShipcmdAlone (D-737): beside the other packages of "rest" the ship
+// command tests took 152 to 232s, over the 180s of C-06 (run 53243502093).
+func TestCiShardShipcmdAlone(t *testing.T) {
+	t.Parallel()
+	owner := shardOwners(t, repoRoot(t))
+	const pkg = "github.com/andrewrong/foreman/internal/cli/shipcmd"
+	if owner[pkg] == "" {
+		t.Fatal("internal/cli/shipcmd is in no shard")
+	}
+	for other, shard := range owner {
+		if other != pkg && shard == owner[pkg] {
+			t.Errorf("%s shares shard %q with internal/cli/shipcmd", other, shard)
+		}
+	}
+}

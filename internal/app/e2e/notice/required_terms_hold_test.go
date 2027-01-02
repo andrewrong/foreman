@@ -13,11 +13,18 @@ import (
 	"github.com/andrewrong/foreman/internal/spec/model"
 )
 
-// TestRequiredTermsHoldsOnlyItsProject: a project whose declared word list is
-// gone is held by itself, the others are dispatched, and writing the list back
-// lifts the hold without a restart (D-692).
-func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
-	t.Parallel()
+// termsWorld is two projects that require a word list, of which only p has
+// one, with one requirement of each.
+type termsWorld struct {
+	a    *app.App
+	cfg  app.Config
+	list string // p's word list
+	runs func(id string) int
+	tick func(n int)
+}
+
+func newTermsWorld(t *testing.T) termsWorld {
+	t.Helper()
 	q := NewScriptQueue(t)
 	for range 4 {
 		q.Push(api.RoleCoder, CoderCommits("implement Sum", OkFiles()))
@@ -62,6 +69,16 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	}
 	insert("R-p-1")
 	insert("R-q-1")
+	return termsWorld{a: a, cfg: cfg, list: list, runs: runs, tick: tick}
+}
+
+// TestRequiredTermsHoldsOnlyItsProject: a project whose declared word list is
+// gone is held by itself, the others are dispatched, and writing the list back
+// lifts the hold without a restart (D-692).
+func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
+	t.Parallel()
+	w := newTermsWorld(t)
+	a, cfg, list, runs, tick := w.a, w.cfg, w.list, w.runs, w.tick
 	tick(6)
 	if runs("R-p-1") == 0 || !a.Onboard.Served("p") {
 		t.Fatalf("healthy project: %d runs, served %v: %q", runs("R-p-1"), a.Onboard.Served("p"), a.OnboardLines())
@@ -86,10 +103,18 @@ func TestRequiredTermsHoldsOnlyItsProject(t *testing.T) {
 	if a.Onboard.Served("p") || !a.Onboard.Served("q") {
 		t.Errorf("list emptied: p served %v, q served %v", a.Onboard.Served("p"), a.Onboard.Served("q"))
 	}
+}
 
-	// The global list broken: every project holds, the development window is
-	// told once, nothing is handed off, and the repair alone resumes (D-708).
-	writeList(t, list, "axolotl\n")
+// test:required-terms-broken-global-list-holds-all (D-708): with the global list
+// broken every project holds, the development window is told once, nothing is
+// handed off, and the repair alone resumes. A test of its own: together with the
+// per-project one it took 60-62s on a loaded CI runner (D-268, D-737).
+func TestRequiredTermsBrokenGlobalListHoldsAll(t *testing.T) {
+	t.Parallel()
+	w := newTermsWorld(t)
+	a, cfg, tick := w.a, w.cfg, w.tick
+	writeList(t, app.ProjectTermsPath(cfg.Home, "q"), "quokka\n")
+	tick(1) // both have work under way
 	states := func() (s string) {
 		Query(t, a, `SELECT group_concat(id || ':' || COALESCE(json_extract(bp, '$.state'), '') || ':' || COALESCE(json_extract(bp, '$.errs'), 0), ' ') FROM requirements`, &s)
 		return s

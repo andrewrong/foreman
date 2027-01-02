@@ -419,6 +419,7 @@ tests:
 - {"name":"test:ci-same-as-follows-profile-override","covers":["D-167"]}
 - {"name":"test:ci-shard-isolates-heavy-packages","covers":["D-520"]}
 - {"name":"test:ci-shard-one-heavy-package-each","covers":["D-627"]}
+- {"name":"test:ci-shard-shipcmd-alone","covers":["D-737"]}
 - {"name":"test:ci-shard-splits-rest","covers":["D-627"]}
 - {"name":"test:ci-shard-trims-before-save","covers":["D-627"]}
 - {"name":"test:ci-verdict-conclusion-classes","covers":["D-196"]}
@@ -1708,6 +1709,7 @@ tests:
 - {"name":"test:req-verdict-judge","covers":["D-363"]}
 - {"name":"test:req-verdict-load","covers":["D-363"]}
 - {"name":"test:require-terms-reaches-project-gate","covers":["D-692"]}
+- {"name":"test:required-terms-broken-global-list-holds-all","covers":["D-737"]}
 - {"name":"test:required-terms-holds-only-its-project","covers":["D-692","D-708"]}
 - {"name":"test:requirement-branch-merges-main","covers":["D-154"]}
 - {"name":"test:requirement-cache-pruned","covers":["D-549"]}
@@ -1926,6 +1928,7 @@ tests:
 - {"name":"test:ship-ci-fail-slow-passes","covers":["D-330"]}
 - {"name":"test:ship-ci-fail-waits-for-slow-gate","covers":["D-330"]}
 - {"name":"test:ship-ci-fails-after-rerun","covers":["D-267"]}
+- {"name":"test:ship-ci-first-failure-recorded","covers":["D-737"]}
 - {"name":"test:ship-ci-rerun-once","covers":["D-267"]}
 - {"name":"test:ship-ci-run-selection","covers":["D-267"]}
 - {"name":"test:ship-ci-timeout","covers":["D-267"]}
@@ -1936,6 +1939,7 @@ tests:
 - {"name":"test:ship-command-cosourced-lag","covers":["D-498"]}
 - {"name":"test:ship-command-cosourced-output","covers":["D-498"]}
 - {"name":"test:ship-command-flow","covers":["D-267","D-610"]}
+- {"name":"test:ship-command-names-first-ci-failure","covers":["D-737"]}
 - {"name":"test:ship-command-parity-flags","covers":["D-330"]}
 - {"name":"test:ship-command-red-and-dry-run","covers":["D-329"]}
 - {"name":"test:ship-command-refusals","covers":["D-267"]}
@@ -1954,6 +1958,7 @@ tests:
 - {"name":"test:ship-dry-run-restores","covers":["D-267"]}
 - {"name":"test:ship-dry-run-same-decisions","covers":["D-329"]}
 - {"name":"test:ship-forge-ci","covers":["D-267"]}
+- {"name":"test:ship-forge-ci-names-failures","covers":["D-737"]}
 - {"name":"test:ship-forge-ci-says-why-a-test-failed","covers":["D-722"]}
 - {"name":"test:ship-gate-advisor","covers":["D-267","D-334"]}
 - {"name":"test:ship-gate-advisor-per-branch","covers":["D-330","D-334"]}

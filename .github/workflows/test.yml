@@ -94,7 +94,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, prod-api, rest]
+        shard: [merge, retry, loop, notice, bpfault, bpsession, app, e2e, stage-sandbox, prod-api, ship, rest]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
