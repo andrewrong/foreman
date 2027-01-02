@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/andrewrong/foreman/internal/forge/ops"
 	"github.com/andrewrong/foreman/internal/spec/model"
 	"github.com/andrewrong/foreman/internal/testkit"
 	wsintegrate "github.com/andrewrong/foreman/internal/workspace/integrate"
@@ -120,6 +121,13 @@ func TestPrBodyUpdatedOnOpenPr(t *testing.T) {
 	_, err = Run(ctx, w.env, req)
 	if reason, ok := model.ActionReason(err); !ok || strings.Contains(reason, "zorptag") || patches() != 1 || w.gh.pr.Body != "old" {
 		t.Fatalf("a refused body was sent: err %v patches %d body %q", err, patches(), w.gh.pr.Body)
+	} else if !strings.Contains(reason, "正文第 ") || !strings.Contains(reason, "owner-literal") { // D-740
+		t.Errorf("the reason does not say where: %s", reason)
+	}
+	// D-740: a refused title is named as the title, with its line and kind.
+	err = openPR(ctx, w.env, Request{ReqID: "r1", Title: "the zorptag"}, ops.Call{}, "foreman/r1", privguard.Checked{}, &Result{})
+	if reason, ok := model.ActionReason(err); !ok || !strings.Contains(reason, "标题第 1 行（owner-literal）") || patches() != 1 {
+		t.Errorf("a refused title: reason %q err %v", reason, err)
 	}
 	terms := filepath.Join(t.TempDir(), "terms.txt")
 	testkit.WriteFile(t, terms, "zorptag\n")
@@ -170,7 +178,8 @@ func TestPrBodyUpdatedBeforePush(t *testing.T) {
 func refusing(word string) checkerFunc {
 	return func(text string) error {
 		if strings.Contains(text, word) {
-			return &privguard.Refusal{}
+			line := strings.Count(text[:strings.Index(text, word)], "\n") + 1
+			return &privguard.Refusal{Findings: []privguard.Finding{{Kind: "owner-literal", Line: line}}}
 		}
 		return nil
 	}

@@ -2,6 +2,8 @@ package integrate
 
 import (
 	"context"
+	"fmt"
+	"strings"
 
 	"github.com/andrewrong/foreman/internal/workspace/leaks"
 	"github.com/andrewrong/privguard"
@@ -10,8 +12,12 @@ import (
 // GateStops are the refusals of the privacy gate that no setting turns off
 // (D-708) in the commits of base..head GitHub does not have yet: what is
 // neither on defaultRef ("" when unknown) nor on a published requirement
-// branch. See leaks.Commits.
-func GateStops(ctx context.Context, gate privguard.PushGate, identities []string, dir, base, head, defaultRef string) ([]privguard.Finding, error) {
+// branch. See leaks.Commits. whole (before a merge, D-740) is leaks.Whole
+// instead, which covers all of that and the published commits too.
+func GateStops(ctx context.Context, gate privguard.PushGate, identities []string, dir, base, head, defaultRef string, whole bool) ([]privguard.Finding, error) {
+	if whole {
+		return leaks.Whole(ctx, gate, dir, base, head)
+	}
 	revs := []string{head, "^" + base}
 	if defaultRef != "" {
 		revs = append(revs, "^"+defaultRef)
@@ -53,3 +59,25 @@ func SessionCheck(ctx context.Context, gate privguard.PushGate, dir, base, head 
 
 // RefusalReport is leaks.Report, the refusal as the coder reads it.
 func RefusalReport(r *privguard.Refusal, what string) string { return leaks.Report(r, what) }
+
+// GateField and GateWhere are leaks.Field and leaks.Where, for the merge step
+// (MD-12).
+func GateField(c privguard.Checker, req, field string) privguard.Checker {
+	return leaks.Field(c, req, field)
+}
+
+func GateWhere(r *privguard.Refusal) string { return leaks.Where(r.Findings) }
+
+// GateReport names findings by file, line and kind, short enough that a message
+// to the owner keeps them.
+func GateReport(r *privguard.Refusal) string {
+	var out []string
+	for i, f := range r.Findings {
+		if i == 5 {
+			out = append(out, fmt.Sprintf("另有 %d 处", len(r.Findings)-i))
+			break
+		}
+		out = append(out, fmt.Sprintf("%s:%d %s", f.File, f.Line, f.Kind))
+	}
+	return strings.Join(out, "；")
+}

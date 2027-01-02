@@ -53,6 +53,9 @@ type GateProof struct {
 	// without either, nothing passes.
 	Leaks       LeakScanner
 	LeaksWaived string
+	// Whole: the stops look at commits GitHub already has too (before a merge,
+	// D-740).
+	Whole bool
 	// Marks holds what the owner let through; nil: nothing, and no question.
 	Marks *integrate.MarkStore
 	// DefaultRef is the default branch in the scanned repository, if known.
@@ -98,7 +101,7 @@ func (p GateProof) Scan(ctx context.Context, gate privguard.PushGate, requiremen
 // both runs the stops no setting turns off (D-708), privguard and, unless
 // waived, gitleaks; one refusal holds them all.
 func (p GateProof) both(ctx context.Context, gate privguard.PushGate, dir, base, head string) error {
-	stopped, err := integrate.GateStops(ctx, gate, p.Identities, dir, base, head, p.DefaultRef)
+	stopped, err := integrate.GateStops(ctx, gate, p.Identities, dir, base, head, p.DefaultRef, p.Whole)
 	if err != nil {
 		return err
 	}

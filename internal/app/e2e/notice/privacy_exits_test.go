@@ -161,7 +161,7 @@ func TestPrivacyGateAtEveryGithubExit(t *testing.T) {
 	// A credential in the goal: no pull request, the owner is asked.
 	scanner.set(t, "ok")
 	DriveBlueprint(t, a, clk, 120, "handed_off")
-	if why := holdText(t, a); !strings.Contains(why, "标题或正文") || strings.Contains(why, secret) {
+	if why := holdText(t, a); !strings.Contains(why, "正文第 2 行") || strings.Contains(why, secret) {
 		t.Errorf("body finding asked %q", why)
 	}
 	if len(gh.Created) != 0 || len(gh.Comments) != 0 || len(gh.Merges) != 0 {
@@ -192,7 +192,26 @@ func TestPrivacyGateAtEveryGithubExit(t *testing.T) {
 	// moment: a word listed after the pull request went out is replaced too.
 	gh.Set(func() { gh.Pending = false })
 	DriveBlueprint(t, a, clk, 120, "merging")
+	// D-740: a commit someone else pushes to the pull request is checked before
+	// the merge: refused, nothing is merged; the word gone, it goes.
+	outside := t.TempDir()
+	testkit.Git(t, outside, "clone", "-q", "-b", "foreman/"+ReqID, f.Remote, ".")
+	testkit.WriteFile(t, filepath.Join(outside, "outside.txt"), "one\nfor quxmarker\n")
+	testkit.Git(t, outside, "add", "-A")
+	testkit.Git(t, outside, "commit", "-q", "-m", "by hand")
+	testkit.Git(t, outside, "push", "-q")
+	writeList(t, list, listed+"quxmarker\n")
+	DriveBlueprint(t, a, clk, 120, "handed_off")
+	if why := holdText(t, a); len(gh.Merges) != 0 || !strings.Contains(why, "outside.txt@") || !strings.Contains(why, ":2") || strings.Contains(why, "quxmarker") {
+		t.Fatalf("merges %v, asked %q", gh.Merges, why)
+	}
 	writeList(t, list, listed+"co-authored\n")
+	q.Push(api.RoleCoder, CoderCommits("go on", map[string]string{"more.txt": "more\n"}))
+	q.Push(api.RoleReviewer, ReviewerSays("approve", "sum.go", 3))
+	if _, err := a.Resume(ctx, ReqID, ""); err != nil {
+		t.Fatal(err)
+	}
+	DriveBlueprint(t, a, clk, 120, "merging")
 	head := f.RemoteSHA("refs/heads/foreman/" + ReqID)
 	DriveBlueprint(t, a, clk, 120, "done")
 	if len(gh.Merges) != 1 || gh.Merges[0]["sha"] != head {
@@ -229,5 +248,26 @@ func TestPrivacyPushMessageRefused(t *testing.T) {
 	}
 	if out, _ := exec.Command("git", "-C", a.Integ.Path, "ls-remote", "--heads", "origin", "foreman/r1").Output(); len(out) != 0 {
 		t.Errorf("pushed: %s", out)
+	}
+}
+
+// test:push-branch-name-gate (D-740): a requirement id holding a listed word or
+// what a built-in rule knows is not pushed as a branch name; the owner is
+// asked, and the reason repeats neither.
+func TestPushBranchNameGate(t *testing.T) {
+	t.Parallel()
+	a, home := composeScripted(t)
+	writeList(t, app.TermsPath(home), exitWord+"\n")
+	for id, ok := range map[string]bool{"R-" + exitWord + "-1": false, "R-10.20." + "30.40-1": false, "R-p-1": true} {
+		testkit.Git(t, a.Integ.Path, "branch", "-f", "foreman/"+id, "refs/remotes/mirror/"+a.Integ.Default)
+		err := a.Integ.Push(context.Background(), id)
+		sent := testkit.Git(t, a.Integ.Path, "ls-remote", "--heads", "origin", "foreman/"+id) != ""
+		reason, human := model.ActionReason(err)
+		if sent != ok || human == ok {
+			t.Errorf("%s: on the remote %v, err %v", id, sent, err)
+		}
+		if !ok && (!strings.Contains(reason, "分支名") || strings.Contains(reason+err.Error(), exitWord) || strings.Contains(reason, "30.40")) {
+			t.Errorf("%s: reason %q err %v", id, reason, err)
+		}
 	}
 }

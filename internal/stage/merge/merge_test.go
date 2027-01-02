@@ -67,7 +67,7 @@ func newEnv(t *testing.T, f *fake) Env {
 	if err := o.EnsureFresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	return Env{Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: filepath.Join(t.TempDir(), "sensitive-terms.txt")}}
+	return Env{Gate: func(context.Context, string, string) error { return nil }, Ops: o, Repo: ops.Repo{Owner: "acme", Name: "widgets"}, Check: privguard.TermsChecker{Path: filepath.Join(t.TempDir(), "sensitive-terms.txt")}}
 }
 
 func TestMergeStagePinsHeadAndIsIdempotent(t *testing.T) {
